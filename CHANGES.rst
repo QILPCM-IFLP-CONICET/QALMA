@@ -8,6 +8,22 @@ follow `Semantic Versioning <https://semver.org>`_.
 Unreleased
 ------------------
 
+Benchmarks
+++++++++++
+
+* New ``make benchmark-dense`` target, with benchmarks of dense linear algebra
+  (raw ``matmul``/``eigh``/``expm``, exact Gibbs states, RPA, symmetry-breaking
+  mean field and DMRG). Each benchmark stores the active BLAS thread pools
+  in ``extra_info``.
+* Every benchmark (``test/conftest.py``) records in ``extra_info["blas"]`` the
+  BLAS libraries, their threads and the available CPUs, and warns if the
+  threads of all the libraries add up to more than the CPUs, or if several
+  BLAS libraries are loaded (for instance numpy and scipy from pip wheels):
+  in that case the benchmarks with small matrices can become orders of
+  magnitude slower.
+* The ``make benchmark-*`` targets accept ``THREADS=n`` to fix the threads of
+  BLAS (``OPENBLAS_NUM_THREADS``, ``MKL_NUM_THREADS``, ``OMP_NUM_THREADS``).
+
 Bug fixes
 +++++++++
 
