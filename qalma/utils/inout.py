@@ -1,14 +1,63 @@
 """Utility functions for export objects into different formats."""
 
+import numbers
+from typing import Union, cast
+
 import numpy as np
 import qutip  # type: ignore[import-untyped]
 
 
 def operator_to_wolfram(operator) -> str:
-    """WL representation of the operator.
+    """Wolfram Language (WL) representation of an operator.
 
     Produce a string with a Wolfram Mathematica expression representing the
-    operator.
+    operator. The expression depends on the type of ``operator``:
+
+    * If it has a ``to_wolfram`` method, that method is used.
+    * A ``qutip.Qobj`` is exported as a matrix, as
+      :func:`~qalma.utils.matrix_to_wolfram` does.
+    * A sum operator is exported as the sum of its terms. Null terms are skipped.
+    * A local operator or a product operator is exported as a
+      ``KroneckerProduct`` with one factor for each site of the system, in the
+      order of the sites of the system. The sites on which the operator does not
+      act contribute with the identity. A prefactor different from 1 multiplies
+      the product.
+    * Any other operator is converted to a ``Qobj`` and exported as a matrix.
+
+    Parameters
+    ----------
+    operator: Operator or qutip.Qobj
+        The operator to be exported.
+
+    Returns
+    -------
+    str
+        A WL expression that can be pasted into a Mathematica notebook.
+
+    Examples
+    --------
+    >>> import qutip
+    >>> print(operator_to_wolfram(qutip.sigmax()))
+    {
+    {0.0, 1.0},
+    {1.0, 0.0}
+    }
+
+    For a system of two spins 1/2 (:func:`~qalma.model.build_spin_chain`), the
+    operator :math:`S^x_0` is exported as a Kronecker product with the identity
+    on the second site:
+
+    >>> from qalma.model import build_spin_chain
+    >>> system = build_spin_chain(2)
+    >>> print(operator_to_wolfram(system.site_operator("Sx", "1[0]")))
+    KroneckerProduct[{
+    {0.0, 0.5},
+    {0.5, 0.0}
+    }, {
+    {1.0, 0.0},
+    {0.0, 1.0}
+    }]
+
     """
     # pylint: disable=import-outside-toplevel
     from qutip import Qobj
@@ -62,7 +111,7 @@ def operator_to_wolfram(operator) -> str:
         local_site = operator.site
         factors = [
             operator.operator_qutip if site == local_site else get_site_identity(site)
-            for site in sorted(dimensions)
+            for site in dimensions
         ]
         factors_str = [operator_to_wolfram(factor) for factor in factors]
 
@@ -71,7 +120,7 @@ def operator_to_wolfram(operator) -> str:
     if isinstance(operator, ProductOperator):
         factors = [
             operator.site_factors_qutip.get(site, get_site_identity(site))
-            for site in sorted(dimensions)
+            for site in dimensions
         ]
         factors_str = [operator_to_wolfram(factor) for factor in factors]
 
@@ -88,34 +137,75 @@ def operator_to_wolfram(operator) -> str:
     return operator_to_wolfram(operator.to_qutip())
 
 
-def matrix_to_wolfram(matr: np.ndarray):
-    """Produce a string representing the data in the matrix."""
+def _number_to_wolfram(num) -> str:
+    """WL representation of an integer, real or complex number.
+
+    Integers are exported as WL integers (``3``), reals as machine reals
+    (``3.0``, ``1.5*^-10``) and complex numbers using ``I`` for the imaginary
+    unit.
+    """
+    assert isinstance(num, numbers.Number) and not isinstance(
+        num, (bool, np.bool_)
+    ), f"{type(num)} {num} is not an integer, float or complex."
+
+    if isinstance(num, numbers.Integral):
+        return str(int(num))
+    if isinstance(num, numbers.Real):
+        return str(num).replace("e", "*^")
+    # At this point ``num`` is a complex number.
+    cnum = cast(numbers.Complex, num)
+    if cnum.imag == 0:
+        return str(cnum.real).replace("e", "*^")
+    return (
+        str(cnum).replace("(", "").replace(")", "").replace("e", "*^").replace("j", "I")
+    )
+
+
+def matrix_to_wolfram(matr: Union[np.ndarray, numbers.Number]) -> str:
+    """Produce a string representing the data in the matrix.
+
+    Parameters
+    ----------
+    matr: numpy.ndarray or number
+        A two-dimensional array of integer, real or complex numbers, or a
+        single number.
+
+    Returns
+    -------
+    str
+        A WL expression: a list of lists for an array, or the number.
+        Integer entries are exported as WL integers, and the remaining real
+        entries as machine reals. Complex numbers are written with ``I`` as the
+        imaginary unit, and ``e`` in the exponent is replaced by ``*^``.
+
+    Raises
+    ------
+    AssertionError
+        If ``matr`` is not a number or a two-dimensional array of numbers.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> print(matrix_to_wolfram(np.array([[1, 0], [0, -2]])))
+    {
+    {1, 0},
+    {0, -2}
+    }
+    >>> print(matrix_to_wolfram(np.array([[1.5, 2j]])))
+    {
+    {1.5, 2I}
+    }
+
+    """
     assert isinstance(
-        matr, (np.ndarray, complex, float)
+        matr, (np.ndarray, numbers.Number)
     ), f"{type(matr)} is not ndarray or number"
 
-    def process_number(num):
-        """evaluate a number."""
-        assert isinstance(
-            num, (float, complex)
-        ), f"{type(num)} {num} is not float or complex."
-        if isinstance(num, np.ndarray) and len(num) == 1:
-            num = num[0]
-
-        if isinstance(num, complex):
-            if num.imag == 0:
-                return str(num.real).replace("e", "*^")
-        return (
-            str(num)
-            .replace("(", "")
-            .replace(")", "")
-            .replace("e", "*^")
-            .replace("j", "I")
-        )
-
     if isinstance(matr, np.ndarray):
-        rows = []
-        for row in matr:
-            rows.append("{" + (", ".join(process_number(elem) for elem in row)) + "}")
-            return "{\n" + ",\n".join(rows) + "\n}"
-    return f"{matr}"
+        assert matr.ndim == 2, f"the shape {matr.shape} is not a matrix"
+        rows = [
+            "{" + (", ".join(_number_to_wolfram(elem) for elem in row)) + "}"
+            for row in matr
+        ]
+        return "{\n" + ",\n".join(rows) + "\n}"
+    return _number_to_wolfram(matr)

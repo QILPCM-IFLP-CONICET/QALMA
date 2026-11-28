@@ -4,9 +4,10 @@
 cff-version: 1.2.0
 message: "If you use QALMA in your research, please cite it using these metadata."
 type: software
-title: "QALMA: Quantum Algebra for Lattice Models and Applications"
+title: "QALMA: Quantum Algebras for Lattice Models and Applications"
 version: "0.9.0"
-# date-released: "YYYY-MM-DD"   # set on the day of the release
+date-released: "2026-11-24"
+doi: "10.5281/zenodo.24508535"
 abstract: >-
   QALMA is a Python library that connects ALPS model and lattice definitions
   with QuTiP quantum objects. It provides an algebraic representation of
@@ -41,7 +42,7 @@ references:
       - {family-names: Pérez, given-names: F. T. B.}
       - {family-names: Bartolomé, given-names: I. L.}
       - {family-names: Lamas, given-names: C. A.}
-    title: "QALMA: Quantum Algebra for Lattice Models and Applications. A Python library for Max-Ent projections, self-consistent mean field, and projected dynamics of quantum many-body systems"
+    title: "QALMA: Quantum Algebras for Lattice Models and Applications. A Python library for Max-Ent projections, self-consistent mean field, and projected dynamics of quantum many-body systems"
     year: 2026
   # Method implemented by the Max-Ent projections and restricted dynamics.
   - type: article

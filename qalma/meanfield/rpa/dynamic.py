@@ -1,6 +1,7 @@
 """Dynamical RPA: imaginary-time kernel and generator correction."""
 
 import logging
+import math
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -28,6 +29,14 @@ TAU_RTOL = 1e-6
 MAX_N_TAU = 1024
 """Maximum number of nodes of the adaptive imaginary-time quadrature."""
 
+_NODES_PER_SQRT_OMEGA = 3.0
+"""Nodes per ``sqrt(omega)`` needed to resolve ``exp(-omega u)`` on ``(0, 1)``.
+
+The nodes of a Gauss-Legendre rule cluster at the ends of the interval, with a
+spacing of order ``1/n**2``: ``n = 3 sqrt(omega)`` integrates ``exp(-omega u)``
+with a relative error below ``1e-7`` for ``omega`` up to ``1e6``.
+"""
+
 # Smallest population (relative to the largest one) kept when the corrected
 # reduced state is converted back into a generator.
 _POPULATION_FLOOR = 1e-14
@@ -49,7 +58,10 @@ def _dynamic_correction(
     The imaginary-time quadrature starts with ``n_tau`` nodes, which are
     doubled until the correction converges (see :data:`TAU_RTOL` and
     :data:`MAX_N_TAU`): at low temperature the kernel varies on scales
-    :math:`1/\omega` much shorter than the imaginary-time interval.
+    :math:`1/\omega` much shorter than the imaginary-time interval. The
+    initial number of nodes is raised to resolve the largest frequency of the
+    environment, since two coarse quadratures can agree on missing the same
+    sharp features of the kernel.
     """
     system = structure.system
     modes = environment_modes(structure, sites, environment)
@@ -72,7 +84,9 @@ def _dynamic_correction(
             return None
         return dynamic_generator_correction(k0, d_ops, sigma_tau, nodes, weights)
 
-    n_nodes = max(int(n_tau), 1)
+    omega_max = float(np.max(np.abs(modes.lam))) if len(modes.lam) else 0.0
+    n_resolve = math.ceil(_NODES_PER_SQRT_OMEGA * math.sqrt(omega_max))
+    n_nodes = max(int(n_tau), 1, min(n_resolve, MAX_N_TAU))
     d_k = correction(n_nodes)
     if d_k is None:
         return None
@@ -220,9 +234,17 @@ def dynamic_generator_correction(
 
         e^{-K_A'} = e^{-(K_0+\delta K)} + \sum_k e^{-\epsilon'_k} R_k ,
         \qquad R_k = e^{\epsilon_k} Y^{adm,k},
-        \qquad \epsilon'_k = \epsilon_k + \delta K_{kk}.
+        \qquad \epsilon'_k = \lambda_k ,
 
-    Both forms coincide at second order in the coupling. At high
+    where :math:`\lambda_k` is the :math:`k`-th eigenvalue (in increasing
+    order) of :math:`\mathrm{diag}(\epsilon) + \delta K^{sec}`, the dressed
+    level that corresponds to :math:`\epsilon_k`. Both forms coincide at
+    second order in the coupling (the diagonal element
+    :math:`\epsilon_k+\delta K_{kk}` is not used because it differs from
+    :math:`\lambda_k` by the level repulsion due to the off-diagonal part of
+    :math:`\delta K^{sec}`: fourth order in the coupling, but it grows with
+    :math:`\beta`, and the admixture populations would drift with the
+    temperature). At high
     temperature the admixture is negligible and this is the first-order
     (Kubo-Mori) correction of the generator; at low temperature the
     admixture gives the populations of the excited states, which a
@@ -280,7 +302,7 @@ def dynamic_generator_correction(
 
     k_sec = np.diag(eps) + d_sec
     lam_sec, u_sec = np.linalg.eigh(k_sec)
-    eps_dressed = np.real(np.diag(k_sec))
+    eps_dressed = lam_sec
     shift = min(lam_sec.min(), eps_dressed.min())
     rho = (u_sec * np.exp(-(lam_sec - shift))) @ u_sec.conj().T
     rho += np.einsum("k,kij->ij", np.exp(-(eps_dressed - shift)), r_adm)

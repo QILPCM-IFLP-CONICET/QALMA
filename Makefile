@@ -13,6 +13,11 @@ RM  ?= rm
 PYTEST_OPTIONS ?=
 DOCTEST_OPTIONS ?=
 PYTEST_WORKERS ?=
+# Number of threads of the BLAS libraries for the benchmarks, e.g.
+# `make benchmark-dense THREADS=4`. If empty, the environment is not modified.
+# The threads of all the BLAS libraries loaded add up (see test/conftest.py).
+THREADS ?=
+THREADS_ENV = $(if $(THREADS),OPENBLAS_NUM_THREADS=$(THREADS) MKL_NUM_THREADS=$(THREADS) OMP_NUM_THREADS=$(THREADS))
 
 
 SPHINXOPTS    =
@@ -29,6 +34,7 @@ CURRENT_GIT_BRANCH := $(shell git rev-parse --abbrev-ref HEAD)
     benchmark-clean\
     benchmark-expect \
     benchmark-commutators \
+    benchmark-dense \
     benchmark-gram \
     benchmark-projections \
     benchmark-show \
@@ -87,36 +93,39 @@ docs-clean:
 	rm -rf $(BUILDDIR)
 
 
-benchmark: benchmark-expect benchmark-commutators benchmark-gram benchmark-projections
+benchmark: benchmark-expect benchmark-commutators benchmark-gram benchmark-projections benchmark-dense
 
 benchmark-expect:
-	PYTHONOPTIMIZE=TRUE BENCHMARKS=1 QALMA_ALLTESTS=1 CHAIN_SIZE=20 pytest -x --benchmark-enable --profile-svg --benchmark-save="expect_$(BENCHMARK_FILE)" --benchmark-columns=min test/states/test_expect_benchmark.py
+	$(THREADS_ENV) PYTHONOPTIMIZE=TRUE BENCHMARKS=1 QALMA_ALLTESTS=1 CHAIN_SIZE=20 pytest -x --benchmark-enable --profile-svg --benchmark-save="expect_$(BENCHMARK_FILE)" --benchmark-columns=min test/states/test_expect_benchmark.py
 	mkdir -p "prof/$(CURRENT_GIT_BRANCH)"
 	-mv prof/*.prof  "prof/$(CURRENT_GIT_BRANCH)"
 	-mv prof/*.svg  "prof/$(CURRENT_GIT_BRANCH)"
 	-mv prof/*.png  "prof/$(CURRENT_GIT_BRANCH)"
 
 benchmark-gram:
-	PYTHONOPTIMIZE=TRUE BENCHMARKS=1 QALMA_ALLTESTS=1 CHAIN_SIZE=20 pytest --benchmark-enable --profile-svg --benchmark-save="gram_$(BENCHMARK_FILE)" --benchmark-columns=min test/scalar_product/test_gram.py
+	$(THREADS_ENV) PYTHONOPTIMIZE=TRUE BENCHMARKS=1 QALMA_ALLTESTS=1 CHAIN_SIZE=20 pytest --benchmark-enable --profile-svg --benchmark-save="gram_$(BENCHMARK_FILE)" --benchmark-columns=min test/scalar_product/test_gram.py
 	mkdir -p "prof/$(CURRENT_GIT_BRANCH)"
 	-mv prof/*.prof  "prof/$(CURRENT_GIT_BRANCH)"
 	-mv prof/*.svg  "prof/$(CURRENT_GIT_BRANCH)"
 	-mv prof/*.png  "prof/$(CURRENT_GIT_BRANCH)"
 
 benchmark-commutators:
-	PYTHONOPTIMIZE=TRUE BENCHMARKS=1 QALMA_ALLTESTS=1 CHAIN_SIZE=20 pytest --benchmark-enable --profile-svg --benchmark-save="commutators_$(BENCHMARK_FILE)" --benchmark-columns=min test/basic_operators/test_operator_functions_benchmarks.py
+	$(THREADS_ENV) PYTHONOPTIMIZE=TRUE BENCHMARKS=1 QALMA_ALLTESTS=1 CHAIN_SIZE=20 pytest --benchmark-enable --profile-svg --benchmark-save="commutators_$(BENCHMARK_FILE)" --benchmark-columns=min test/basic_operators/test_operator_functions_benchmarks.py
 	mkdir -p "prof/$(CURRENT_GIT_BRANCH)"
 	-mv prof/*.prof  "prof/$(CURRENT_GIT_BRANCH)"
 	-mv prof/*.svg  "prof/$(CURRENT_GIT_BRANCH)"
 	-mv prof/*.png  "prof/$(CURRENT_GIT_BRANCH)"
 
 benchmark-projections:
-	PYTHONOPTIMIZE=TRUE BENCHMARKS=1 QALMA_ALLTESTS=1 CHAIN_SIZE=20 pytest -s --ff -x --benchmark-enable --profile-svg --benchmark-save="projections_$(BENCHMARK_FILE)" --benchmark-columns=min test/states/test_projections_benchmark.py
+	$(THREADS_ENV) PYTHONOPTIMIZE=TRUE BENCHMARKS=1 QALMA_ALLTESTS=1 CHAIN_SIZE=20 pytest -s --ff -x --benchmark-enable --profile-svg --benchmark-save="projections_$(BENCHMARK_FILE)" --benchmark-columns=min test/states/test_projections_benchmark.py
 	mkdir -p "prof/$(CURRENT_GIT_BRANCH)"
 	-mv prof/*.prof  "prof/$(CURRENT_GIT_BRANCH)"
 	-mv prof/*.svg  "prof/$(CURRENT_GIT_BRANCH)"
 	-mv prof/*.png  "prof/$(CURRENT_GIT_BRANCH)"
 
+
+benchmark-dense:
+	$(THREADS_ENV) PYTHONOPTIMIZE=TRUE BENCHMARKS=1 pytest -x --benchmark-enable --benchmark-save="dense_$(BENCHMARK_FILE)" --benchmark-columns=min,median,mean test/dense/test_dense_benchmarks.py
 
 benchmark-set-reference:
 	$(PYTHON) tools/set_benchmark_reference.py

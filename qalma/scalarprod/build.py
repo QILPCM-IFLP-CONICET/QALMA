@@ -1,4 +1,14 @@
-"""Functions to fetch specific scalar product functions."""
+"""Scalar products between operators.
+
+Functions that build scalar product functions ``sp(op1, op2)``: the
+Hilbert-Schmidt scalar product, the covariance scalar product associated to a
+state, and the Kubo-Mori-Bogoliubov (KMB) scalar product. All of them are
+antilinear in the first argument and linear in the second one, and can be
+used to build Gram matrices (:func:`~qalma.scalarprod.gram.gram_matrix`) and to
+orthogonalize bases of operators
+(:func:`~qalma.scalarprod.orthogonalize.orthogonalize_basis`).
+
+"""
 
 # from datetime import datetime
 from typing import Callable
@@ -20,12 +30,72 @@ __all__ = [
 ]
 
 
-def fetch_kubo_scalar_product(sigma: Operator, threshold=0) -> Callable:
+# Gauss-Legendre nodes and weights for the integral over tau in [0, 1].
+_TAU_NODES, _TAU_WEIGHTS = np.polynomial.legendre.leggauss(32)
+_TAU_NODES = 0.5 * (_TAU_NODES + 1.0)
+_TAU_WEIGHTS = 0.5 * _TAU_WEIGHTS
+
+
+def _to_qutip(op):
+    """Return the ``qutip.Qobj`` representation of ``op`` (an Operator or a Qobj)."""
+    return op.to_qutip() if hasattr(op, "to_qutip") else op
+
+
+def _log_mean(p1: float, p2: float) -> float:
+    """Logarithmic mean ``(p1 - p2) / log(p1 / p2)`` of two positive numbers.
+
+    Written with ``log1p`` so it stays accurate for almost degenerate values,
+    where ``log(p1 / p2)`` loses all its significant digits.
     """
-    Fetch a KMB scalar product callable. Spectral implementation.
+    if p1 == p2:
+        return p1
+    return (p1 - p2) / np.log1p((p1 - p2) / p2)
+
+
+def fetch_kubo_scalar_product(sigma: Operator, threshold=0) -> Callable:
+    r"""Fetch a KMB scalar product callable. Spectral implementation.
 
     Build a Kubo-Mori-Bogoliubov (KMB) scalar product function associated
-    to the state ``sigma`` :cite:p:`Kubo1957,PetzToth1993`.
+    to the state ``sigma`` :cite:p:`Kubo1957,PetzToth1993`:
+
+    .. math::
+
+        \langle A, B\rangle_\sigma
+        = \int_0^1 \mathrm{Tr}\left(\sigma^{1-\tau} A^\dagger \sigma^\tau B\right)
+          d\tau
+        = \sum_{i,j} \overline{\langle j|A|i\rangle}\,\langle j|B|i\rangle\,
+          \frac{p_i-p_j}{\ln p_i-\ln p_j},
+
+    where :math:`\sigma|i\rangle=p_i|i\rangle`, and the fraction is
+    replaced by :math:`p_i` when :math:`p_i=p_j`. The sum runs over the
+    eigenvalues :math:`p_i>0`, and it is evaluated from the spectral decomposition
+    of ``sigma``. The integral form is implemented in
+    :func:`~qalma.scalarprod.build.fetch_kubo_integral_representation_scalar_product`.
+
+    Parameters
+    ----------
+    sigma: Operator
+        The reference state: a positive semidefinite operator with unit trace.
+        Its spectral decomposition is obtained from ``sigma.eigenstates()``, so
+        the cost of building the function is that of a dense diagonalization.
+    threshold: float, optional
+        The eigenvalues of ``sigma`` are sorted from the largest to the smallest,
+        and the sum is truncated as soon as the weight of the remaining ones is
+        below ``threshold``. With the default, ``0``, only the eigenvalues that
+        are zero (or negative by round-off) are dropped.
+
+    Returns
+    -------
+    Callable
+        A function ``f(op1, op2) -> complex`` that computes the scalar product of
+        two operators. The operators can be qalma operators or ``qutip.Qobj``.
+
+    See Also
+    --------
+    qalma.scalarprod.build.fetch_kubo_integral_representation_scalar_product
+    qalma.scalarprod.build.fetch_covar_scalar_product
+    qalma.scalarprod.build.fetch_hs_scalar_product
+
     """
     evals_evecs = sorted(zip(*sigma.eigenstates()), key=lambda x: -x[0])
     w = 1
@@ -38,12 +108,9 @@ def fetch_kubo_scalar_product(sigma: Operator, threshold=0) -> Callable:
 
     def ksp(op1, op2):
         """Spectral KMB scalar product of ``op1`` and ``op2``."""
+        q1, q2 = _to_qutip(op1), _to_qutip(op2)
         result = sum(
-            (
-                np.conj((v2.dag() * op1 * v1).tr())
-                * ((v2.dag() * op2 * v1).tr())
-                * (p1 if p1 == p2 else (p1 - p2) / np.log(p1 / p2))
-            )
+            (np.conj(v2.dag() * q1 * v1) * (v2.dag() * q2 * v1) * _log_mean(p1, p2))
             for p1, v1 in evals_evecs
             for p2, v2 in evals_evecs
             if (p1 > 0 and p2 > 0)
@@ -56,27 +123,57 @@ def fetch_kubo_scalar_product(sigma: Operator, threshold=0) -> Callable:
 
 
 def fetch_kubo_integral_representation_scalar_product(sigma: Operator) -> Callable:
-    """
-    Fetch a KMB scalar product callable. Integral implementation.
+    r"""Fetch a KMB scalar product callable. Integral implementation.
 
     Build a Kubo-Mori-Bogoliubov (KMB) scalar product function associated
     to the state ``sigma`` :cite:p:`Kubo1957,PetzToth1993`, from its integral
-    form.
+    form:
+
+    .. math::
+
+        \langle A, B\rangle_\sigma
+        = \int_0^1 \mathrm{Tr}\left(\sigma^{1-\tau} A^\dagger \sigma^\tau B\right)
+          d\tau
+        = \sum_{i,j} \overline{\langle j|A|i\rangle}\,\langle j|B|i\rangle\,
+          \int_0^1 p_i^{1-\tau} p_j^\tau d\tau,
+
+    where :math:`\sigma|i\rangle=p_i|i\rangle`. The integral over :math:`\tau`
+    is computed with a 32-point Gauss-Legendre rule, and the sum runs over the
+    eigenvalues :math:`p_i>0`. It gives the same result as
+    :func:`~qalma.scalarprod.build.fetch_kubo_scalar_product`, and is slower. It is useful to check the
+    spectral implementation.
+
+    Parameters
+    ----------
+    sigma: Operator
+        The reference state: a positive semidefinite operator with unit trace.
+        Its spectral decomposition is obtained from ``sigma.eigenstates()``.
+
+    Returns
+    -------
+    Callable
+        A function ``f(op1, op2) -> complex`` that computes the scalar product of
+        two operators. The operators can be qalma operators or ``qutip.Qobj``.
+
+    See Also
+    --------
+    qalma.scalarprod.build.fetch_kubo_scalar_product
+
     """
     evals, evecs = sigma.eigenstates()
 
     def return_func(op1, op2):
         """Integral-form KMB scalar product of ``op1`` and ``op2``."""
-        return 0.01 * sum(
-            (
-                np.conj((v2.dag() * op1 * v1).tr())
-                * ((v2.dag() * op2 * v1).tr())
-                * ((p1) ** (1.0 - tau))
-                * ((p1) ** (tau))
+        q1, q2 = _to_qutip(op1), _to_qutip(op2)
+        return sum(
+            np.conj(v2.dag() * q1 * v1)
+            * (v2.dag() * q2 * v1)
+            * sum(
+                w * p1 ** (1.0 - tau) * p2**tau
+                for tau, w in zip(_TAU_NODES, _TAU_WEIGHTS)
             )
             for p1, v1 in zip(evals, evecs)
             for p2, v2 in zip(evals, evecs)
-            for tau in np.linspace(0.0, 1.0, 100)
             if (p1 > 0.0 and p2 > 0.0)
         )
 
@@ -114,5 +211,17 @@ def fetch_covar_scalar_product(sigma: DensityOperatorProtocol) -> Callable:
 
 
 def fetch_hs_scalar_product() -> Callable:
-    """Fetch a HS scalar product function."""
+    r"""Fetch a HS scalar product function.
+
+    The Hilbert-Schmidt scalar product of two operators is
+    :math:`\langle A, B\rangle=\mathrm{Tr}(A^\dagger B)`. It is not normalized by
+    the dimension of the Hilbert space.
+
+    Returns
+    -------
+    Callable
+        A function ``f(op1, op2) -> complex`` that computes the scalar product of
+        two operators.
+
+    """
     return lambda op1, op2: (op1.dag() * op2).tr()
