@@ -12,13 +12,17 @@ Run with::
 
 Compare the effect of the number of threads with::
 
-    OPENBLAS_NUM_THREADS=1 make benchmark-dense BENCHMARK_FILE=bench_st
+    make benchmark-dense THREADS=1 BENCHMARK_FILE=bench_st
     make benchmark-dense BENCHMARK_FILE=bench_mt
     python tools/compare_benchmarks.py <st json> <mt json>
 
 Every benchmark stores in ``extra_info["blas"]`` the thread pools that were
-actually active (needs ``threadpoolctl``; otherwise the environment variables
-are stored), so the saved files tell which configuration they correspond to.
+actually active and the CPUs available (see ``test/conftest.py``), so the
+saved files tell which configuration they correspond to. A warning is emitted
+if the pools add up to more threads than CPUs, or if several BLAS libraries
+are loaded: their thread pools add up, and that can make the benchmarks that
+call BLAS with small matrices (DMRG, RPA, small exact Gibbs states) orders of
+magnitude slower.
 
 The sizes can be changed through environment variables with comma separated
 lists: ``DENSE_RAW_SIZES`` (matrix dimensions), ``DENSE_SITES`` (sites of the
@@ -61,26 +65,6 @@ RPA_SITES = _int_list("DENSE_RPA_SITES", "8,12,16")
 DMRG_CASES = _dmrg_cases()
 
 ROUNDS = 5
-ENV_VARS = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")
-
-
-def _annotate(benchmark):
-    """Record in the benchmark which thread pools were active."""
-    info = {name: os.environ.get(name) for name in ENV_VARS}
-    try:
-        from threadpoolctl import threadpool_info
-
-        info["pools"] = [
-            {
-                "api": pool.get("user_api"),
-                "lib": pool.get("internal_api"),
-                "threads": pool.get("num_threads"),
-            }
-            for pool in threadpool_info()
-        ]
-    except ImportError:  # pragma: no cover
-        info["pools"] = "threadpoolctl not installed"
-    benchmark.extra_info["blas"] = info
 
 
 def _run(benchmark, setup, func, rounds=ROUNDS):
@@ -89,7 +73,6 @@ def _run(benchmark, setup, func, rounds=ROUNDS):
     A fresh state per round keeps cached results (normalization, RPA
     structure, DMRG solution) from hiding the cost that is being measured.
     """
-    _annotate(benchmark)
     return benchmark.pedantic(
         func,
         setup=lambda: (setup(), {}),

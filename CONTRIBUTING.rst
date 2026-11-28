@@ -24,9 +24,34 @@ Running the tests
 The benchmarks need the ``bench`` extra and are run through the
 ``make benchmark-*`` targets. ``make benchmark-dense`` (not part of
 ``make benchmark``) covers the code paths that use dense linear algebra, and
-it is the one sensitive to the number of BLAS threads. See the docstring of
-``test/dense/test_dense_benchmarks.py`` to compare runs with and without
-``OPENBLAS_NUM_THREADS=1``.
+it is the one sensitive to the number of BLAS threads.
+
+Threads of BLAS and benchmarks
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The threads of **all** the BLAS libraries loaded in the process add up. A
+process can hold several of them: the wheels of ``numpy`` and ``scipy`` ship
+each its own OpenBLAS, and every one starts a pool with as many threads as
+CPUs. When the total exceeds the CPUs, the calls that are short and frequent
+(DMRG, RPA, exact Gibbs states of a few sites, projections with small
+matrices) can get two orders of magnitude slower, while the large dense
+operations do not notice. With a single BLAS library, the default number of
+threads is adequate.
+
+Every benchmark stores the pools it ran with in ``extra_info["blas"]`` of the
+JSON files (libraries, threads, available CPUs), and the first one warns if
+the total exceeds the CPUs or if there is more than one BLAS library. To see
+the pools::
+
+    python -c "from threadpoolctl import threadpool_info as t; [print(p['filepath'], p['num_threads']) for p in t()]"
+
+To fix the number of threads of a run (``OPENBLAS_NUM_THREADS``,
+``MKL_NUM_THREADS`` and ``OMP_NUM_THREADS``), and to compare two settings on
+the same commit, pass explicit files to the comparison tool::
+
+    make benchmark-dense THREADS=1 BENCHMARK_FILE=bench_t1
+    make benchmark-dense THREADS=4 BENCHMARK_FILE=bench_t4
+    python tools/compare_benchmarks.py <json of t1> <json of t4>
 
 Code conventions
 ----------------
