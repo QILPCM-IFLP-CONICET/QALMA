@@ -17,6 +17,24 @@ from qalma.operators.states.utils import compute_expectation_values
 
 # from qalma.settings import VERBOSITY_LEVEL
 
+#: Largest number of sites for which the exact Gibbs states are measured: the
+#: cost of their dense representation grows as ``2**sites``.
+MAX_GIBBS_SITES = 8
+
+
+def _is_measurable(rho) -> bool:
+    """Tell whether the expectation values over ``rho`` are benchmarked.
+
+    The states that are not measurable are left out when the tests are
+    generated (instead of being skipped when they run), so every generated
+    test measures something.
+    """
+    return not (
+        isinstance(rho, GibbsDensityOperator)
+        and len(rho.system.sites) > MAX_GIBBS_SITES
+    )
+
+
 if os.environ.get("BENCHMARKS", 0):
     OBSERVABLE_CASES["sx_total^2"] = SX_TOTAL * SX_TOTAL
     OBSERVABLE_CASES["sz_total^2"] = SZ_TOTAL * SZ_TOTAL
@@ -36,7 +54,8 @@ if os.environ.get("BENCHMARKS", 0):
             name_rho,
             name_obs,
         )
-        for name_rho in TEST_CASES_STATES
+        for name_rho, rho in TEST_CASES_STATES.items()
+        if _is_measurable(rho)
         for name_obs in OBSERVABLE_CASES
     ]
 else:
@@ -53,8 +72,6 @@ def test_benchmark_expect(benchmark, name_rho, name_obs):
     rho = TEST_CASES_STATES[name_rho]
     obs = OBSERVABLE_CASES[name_obs]
     print(type(rho), type(obs))
-    if isinstance(rho, (GibbsDensityOperator,)) and len(rho.system.sites) > 8:
-        return
 
     if rho is None:
 

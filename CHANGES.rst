@@ -24,6 +24,13 @@ Benchmarks
   magnitude slower.
 * The ``make benchmark-*`` targets accept ``THREADS=n`` to fix the threads of
   BLAS (``OPENBLAS_NUM_THREADS``, ``MKL_NUM_THREADS``, ``OMP_NUM_THREADS``).
+* The benchmarks of ``expect`` and ``fidelity`` no longer generate the cases
+  that cannot be measured (exact Gibbs states of more than 8 sites, and pairs
+  of states that are not product operators). Before, those tests returned
+  without calling the ``benchmark`` fixture, so they "passed" without
+  measuring anything (308 of 616 in ``expect``, 1911 of 1936 in ``fidelity``
+  with ``CHAIN_SIZE=20``). The identifiers of the remaining tests, and then
+  the saved benchmark files, are the same as before.
 
 Bug fixes
 +++++++++
