@@ -108,26 +108,27 @@ def test_iterated_commutator_benchmark(benchmark, case, op1, op2, deep):
     benchmark.pedantic(impl, rounds=3, iterations=1)
 
 
+#: Pairs of states for which the fidelity is benchmarked. The pairs where some
+#: state is not a product operator are left out when the tests are generated
+#: (instead of being skipped when they run), so every generated test measures
+#: something.
+FIDELITY_CASES = [
+    (name_rho, name_sigma)
+    for name_rho, rho in TEST_CASES_STATES.items()
+    if isinstance(rho, ProductOperator)
+    for name_sigma, sigma in TEST_CASES_STATES.items()
+    if isinstance(sigma, ProductOperator)
+]
+
+
 @pytest.mark.skipif(
     not os.environ.get("BENCHMARKS", 0), reason="only run for benchmarks."
 )
-@pytest.mark.parametrize(
-    ["name_rho", "name_sigma"],
-    [
-        (
-            name_rho,
-            name_sigma,
-        )
-        for name_rho in TEST_CASES_STATES
-        for name_sigma in TEST_CASES_STATES
-    ],
-)
+@pytest.mark.parametrize(["name_rho", "name_sigma"], FIDELITY_CASES)
 def test_fidelity(benchmark, name_rho, name_sigma):
 
     rho = TEST_CASES_STATES[name_rho]
     sigma = TEST_CASES_STATES[name_sigma]
-    if not (isinstance(rho, ProductOperator) and isinstance(sigma, ProductOperator)):
-        return
 
     def impl():
         fidelity1 = fidelity(rho, sigma)
