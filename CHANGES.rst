@@ -15,8 +15,9 @@ Benchmarks
   (raw ``matmul``/``eigh``/``expm``, exact Gibbs states, RPA, symmetry-breaking
   mean field and DMRG). Each benchmark stores the active BLAS thread pools
   in ``extra_info``.
-* Every benchmark (``test/conftest.py``) records in ``extra_info["blas"]`` the
-  BLAS libraries, their threads and the available CPUs, and warns if the
+* Every benchmark (``test/conftest.py``) records in ``extra_info["backend versions"]``
+  and ``extra_info["blas"]`` repectively the versions of the backend libraries and
+  the BLAS libraries, their threads and the available CPUs, and warns if the
   threads of all the libraries add up to more than the CPUs, or if several
   BLAS libraries are loaded (for instance numpy and scipy from pip wheels):
   in that case the benchmarks with small matrices can become orders of
