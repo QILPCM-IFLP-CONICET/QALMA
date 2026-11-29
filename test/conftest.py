@@ -17,7 +17,11 @@ see the pools; otherwise only the environment variables are recorded.
 import os
 import warnings
 
+import h5py
+import numpy
 import pytest
+import qutip
+import scipy
 
 THREAD_ENV_VARS = (
     "OPENBLAS_NUM_THREADS",
@@ -110,15 +114,25 @@ def _warnings_for(info: dict) -> list:
 
 
 @pytest.fixture(autouse=True)
-def _record_blas_info(request):
+def _record_library_info(request):
     """Store the BLAS thread pools in the benchmarks (and warn, once)."""
     global _WARNED  # pylint: disable=global-statement
     if "benchmark" not in request.fixturenames:
         yield
         return
     info = blas_info()
+    versions = {
+        name: module.__version__
+        for name, module in (
+            ("numpy", numpy),
+            ("scipy", scipy),
+            ("qutip", qutip),
+            ("h5py", h5py),
+        )
+    }
     benchmark = request.getfixturevalue("benchmark")
     benchmark.extra_info["blas"] = info
+    benchmark.extra_info["backend versions"] = versions
     if not _WARNED:
         _WARNED = True
         for message in _warnings_for(info):
