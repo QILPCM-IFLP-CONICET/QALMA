@@ -367,7 +367,33 @@ class Operator:  # pylint: disable=too-many-public-methods
         return self
 
     def to_qutip(self, block: Optional[Tuple[str, ...]] = None):
-        """Convert to a Qutip object."""
+        """Convert to a Qutip object.
+
+        Parameters
+        ----------
+        block : tuple of str, optional
+            Sites over which the Qutip object is defined, in the order of its
+            tensor factors. If ``None``, all the sites of the system.
+
+        Returns
+        -------
+        qutip.Qobj
+            The operator over the sites of ``block``, followed by the sites
+            where the operator acts that are not in ``block``, if there are
+            any. So ``block`` is a minimum, not a restriction. With an empty
+            block, the result is defined over the sites where the operator
+            acts.
+
+        Notes
+        -----
+        Several operators converted with the same ``block`` can be added and
+        multiplied as Qutip objects, and each result represents the same sites
+        in the same order, if ``block`` contains the sites where all of them
+        act (for instance, the sorted union of their ``acts_over``). Otherwise,
+        each operator adds its own sites after the block, in an order that
+        depends on its class, so the results may have the same dimensions and
+        still represent different sites.
+        """
         raise NotImplementedError
 
     def to_qutip_operator(self):

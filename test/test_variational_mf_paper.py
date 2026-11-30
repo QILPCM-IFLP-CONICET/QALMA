@@ -28,6 +28,7 @@ import json
 import os
 import time
 from pathlib import Path
+from test.benchmark_utils import BENCHMARKS
 from typing import List, Optional, Tuple
 
 import numpy as np
@@ -494,7 +495,7 @@ def run_numfields_sweep(
 
 
 @pytest.mark.skipif(
-    not os.environ.get("BENCHMARKS"),
+    not BENCHMARKS,
     reason="set BENCHMARKS=1 to run",
 )
 @pytest.mark.parametrize("J2_ratio,label", J1J2_CASES)

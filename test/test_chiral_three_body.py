@@ -48,6 +48,7 @@ import json
 import os
 import time
 from pathlib import Path
+from test.benchmark_utils import BENCHMARKS
 from typing import List, Optional, Tuple, cast
 
 import numpy as np
@@ -450,7 +451,7 @@ def test_exact_lower_bound(label, J, chi, L, beta):
 
 
 @pytest.mark.skipif(
-    not os.environ.get("BENCHMARKS"),
+    not BENCHMARKS,
     reason="set BENCHMARKS=1 to run",
 )
 @pytest.mark.parametrize("label,J,chi", CHIRAL_CASES)
@@ -477,7 +478,7 @@ def test_numfields_convergence(label, J, chi, L, beta):
 
 
 @pytest.mark.skipif(
-    not os.environ.get("BENCHMARKS"),
+    not BENCHMARKS,
     reason="set BENCHMARKS=1 to run",
 )
 @pytest.mark.parametrize("label,J,chi", CHIRAL_CASES)
@@ -521,7 +522,7 @@ def test_field_sweep_b0_matches_zero_field(label, J, chi, L, beta):
 
 
 @pytest.mark.skipif(
-    not os.environ.get("BENCHMARKS"),
+    not BENCHMARKS,
     reason="set BENCHMARKS=1 to run",
 )
 @pytest.mark.parametrize("label,J,chi", CHIRAL_CASES)

@@ -11,7 +11,7 @@ These tests exercise cases that are too slow for the regular test suite:
 - Many auxiliary fields (numfields=6, 8)
 """
 
-import os
+from test.benchmark_utils import BENCHMARKS
 
 import numpy as np
 import pytest
@@ -57,7 +57,7 @@ def _free_energy_mixed(system, H, beta):
 
 
 skipif_no_benchmarks = pytest.mark.skipif(
-    not os.environ.get("BENCHMARKS", 0),
+    not BENCHMARKS,
     reason="set BENCHMARKS=1 to run benchmark tests",
 )
 

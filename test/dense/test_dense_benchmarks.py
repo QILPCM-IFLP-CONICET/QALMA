@@ -30,6 +30,10 @@ exact Gibbs states), ``DENSE_RPA_SITES``, ``DENSE_DMRG`` (``sites:chi`` pairs).
 """
 
 import os
+from test.benchmark_utils import (  # noqa: F401
+    run_benchmark,
+    test_reference_benchmark,
+)
 
 import numpy as np
 import pytest
@@ -42,12 +46,7 @@ from qalma.meanfield.symmetry_breaking import symmetry_breaking_mfa
 from qalma.mps import MPSGSOperator
 from qalma.operators.states import GibbsDensityOperator
 
-BENCHMARKS = bool(os.environ.get("BENCHMARKS", 0))
-
-pytestmark = [
-    pytest.mark.skipif(not BENCHMARKS, reason="run only in benchmarks"),
-    pytest.mark.benchmark(group="bench_dense"),
-]
+pytestmark = pytest.mark.benchmark(group="bench_dense")
 
 
 def _int_list(name, default):
@@ -73,13 +72,7 @@ def _run(benchmark, setup, func, rounds=ROUNDS):
     A fresh state per round keeps cached results (normalization, RPA
     structure, DMRG solution) from hiding the cost that is being measured.
     """
-    return benchmark.pedantic(
-        func,
-        setup=lambda: (setup(), {}),
-        rounds=rounds,
-        iterations=1,
-        warmup_rounds=1,
-    )
+    return run_benchmark(benchmark, func, setup=setup, rounds=rounds)
 
 
 def _spin_chain(length, **params):
@@ -104,12 +97,12 @@ def _random_matrices(size, hermitian=False):
 
 
 @pytest.mark.parametrize("size", RAW_SIZES)
-def test_raw_matmul(benchmark, size):
+def test_raw_matmul_benchmark(benchmark, size):
     _run(benchmark, lambda: _random_matrices(size), lambda a, b: a @ b)
 
 
 @pytest.mark.parametrize("size", RAW_SIZES)
-def test_raw_eigh(benchmark, size):
+def test_raw_eigh_benchmark(benchmark, size):
     _run(
         benchmark,
         lambda: (_random_matrices(size, hermitian=True)[0],),
@@ -118,7 +111,7 @@ def test_raw_eigh(benchmark, size):
 
 
 @pytest.mark.parametrize("size", RAW_SIZES)
-def test_raw_expm(benchmark, size):
+def test_raw_expm_benchmark(benchmark, size):
     _run(
         benchmark,
         lambda: (0.01 * _random_matrices(size, hermitian=True)[0],),
@@ -138,7 +131,7 @@ def _gibbs_state(length):
 
 
 @pytest.mark.parametrize("length", GIBBS_SITES)
-def test_exact_diagonalization(benchmark, length):
+def test_exact_diagonalization_benchmark(benchmark, length):
     system, hamiltonian, _ = _gibbs_state(length)
     block = tuple(sorted(system.sites))
 
@@ -149,7 +142,7 @@ def test_exact_diagonalization(benchmark, length):
 
 
 @pytest.mark.parametrize("length", GIBBS_SITES)
-def test_gibbs_to_qutip(benchmark, length):
+def test_gibbs_to_qutip_benchmark(benchmark, length):
     system, hamiltonian, _ = _gibbs_state(length)
     _run(
         benchmark,
@@ -159,7 +152,7 @@ def test_gibbs_to_qutip(benchmark, length):
 
 
 @pytest.mark.parametrize("length", GIBBS_SITES)
-def test_gibbs_expect(benchmark, length):
+def test_gibbs_expect_benchmark(benchmark, length):
     system, hamiltonian, _ = _gibbs_state(length)
     _run(
         benchmark,
@@ -169,7 +162,7 @@ def test_gibbs_expect(benchmark, length):
 
 
 @pytest.mark.parametrize("length", GIBBS_SITES)
-def test_gibbs_exact_pair_reduction(benchmark, length):
+def test_gibbs_exact_pair_reduction_benchmark(benchmark, length):
     system, hamiltonian, _ = _gibbs_state(length)
     pair = frozenset(sorted(system.sites)[:2])
     _run(
@@ -192,7 +185,7 @@ RPA_VARIANTS = {
 
 @pytest.mark.parametrize("variant", list(RPA_VARIANTS))
 @pytest.mark.parametrize("length", RPA_SITES)
-def test_rpa_pair_reduction(benchmark, length, variant):
+def test_rpa_pair_reduction_benchmark(benchmark, length, variant):
     system = _spin_chain(length, Jxy0=0.5, Gamma=1.0)
     generator = 1.0 * system.global_operator("Hamiltonian")
     pair = frozenset(sorted(system.sites)[:2])
@@ -205,7 +198,7 @@ def test_rpa_pair_reduction(benchmark, length, variant):
 
 
 @pytest.mark.parametrize("length", [n for n in RPA_SITES if n <= 8] or [8])
-def test_rpa_hybrid_three_sites(benchmark, length):
+def test_rpa_hybrid_three_sites_benchmark(benchmark, length):
     system = _spin_chain(length, Jxy0=0.5, Gamma=1.0)
     generator = 1.0 * system.global_operator("Hamiltonian")
     block = frozenset(sorted(system.sites)[:3])
@@ -222,7 +215,7 @@ def test_rpa_hybrid_three_sites(benchmark, length):
 
 
 @pytest.mark.parametrize("length", [8])
-def test_symmetry_breaking_mfa(benchmark, length):
+def test_symmetry_breaking_mfa_benchmark(benchmark, length):
     system = _spin_chain(length, Gamma=0.0)
     generator = 3.0 * system.global_operator("Hamiltonian")
 
@@ -247,7 +240,7 @@ def test_symmetry_breaking_mfa(benchmark, length):
 
 
 @pytest.mark.parametrize("length,chi", DMRG_CASES)
-def test_dmrg_ground_state(benchmark, length, chi):
+def test_dmrg_ground_state_benchmark(benchmark, length, chi):
     system = build_system("chain lattice", "spin", L=length)
     hamiltonian = system.global_operator("Hamiltonian")
 
