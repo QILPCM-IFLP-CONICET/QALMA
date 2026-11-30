@@ -31,6 +31,166 @@ Benchmarks
   measuring anything (308 of 616 in ``expect``, 1911 of 1936 in ``fidelity``
   with ``CHAIN_SIZE=20``). The identifiers of the remaining tests, and then
   the saved benchmark files, are the same as before.
+* ``tools/set_benchmark_reference.py`` took ``main`` as the reference branch
+  (the branch is ``master``) and ignored the ``dense`` benchmarks.
+* ``tools/compare_benchmarks.py`` reports the tolerance actually applied to each
+  benchmark (before, it printed the ``--threshold`` argument), and the
+  benchmarks that are not in the reference. New options: ``--stat
+  {mean,median,min}`` (statistic used as the time, ``mean`` by default) and
+  ``--fail-on-regression`` (exit status 2 if any benchmark became slower).
+* ``test_brute_force_gram_matrix_benchmark`` computed each diagonal scalar
+  product twice; it now computes each one once, so this benchmark is slightly
+  faster than in the previous saved files.
+* The commutator benchmarks ``[H, SX_A]`` (they use the Hamiltonian alone)
+  were labelled ``[H+Sz_Total, SX_A]``. Their identifiers changed, so
+  ``compare_benchmarks`` reports them as missing once.
+* The benchmarks of projections no longer fail at import with ``CHAIN_SIZE`` below
+  8: the one- and many-site terms are built only for the sites available.
+* New ``test/benchmark_utils.py`` with the tools shared by the benchmarks:
+  ``run_benchmark`` makes an unmeasured call before the rounds (so the first
+  call, slower because of lazy initializations and caches, does not inflate the
+  mean and the standard deviation) and repeats the calls of the fast functions
+  in each round until it lasts 1 ms (before, some benchmarks of a few
+  microseconds were timed with one call per round). The statistics are still
+  per call. It is used by every timing benchmark, and ``test_reference_benchmark``
+  is now in all of them (before, only in ``gram`` and ``commutators``).
+* The timing benchmarks are skipped by a hook of ``test/conftest.py`` (also if
+  ``pytest-benchmark`` is not installed) instead of a ``skipif`` in each
+  module. ``BENCHMARKS=0``, ``false``, ``no`` and ``off`` now disable the
+  benchmarks (before, any non-empty value enabled them), also in the
+  validation tests that use the variable.
+* The identifiers of the benchmarks are names, not positions. They changed in
+  ``gram`` (``test_gram_matrix_benchmark``, ``test_brute_force_...`` and
+  ``test_compute_cross_gram_matrix_benchmark``), in the iterated commutators
+  and in ``test_benchmark_nbody_projection`` (before, ``basis44``, ``op10``,
+  ``sigma0319``): ``compare_benchmarks`` will report them as missing once, so
+  regenerate the reference with ``make benchmark`` on ``master``.
+* ``test_cross_gram_matrix_benchmark`` tested ``hasattr(sp, "cross_gram_matrix")``,
+  which never exists (the method is ``compute_cross_gram_matrix``), so it always
+  timed a brute force loop. It is now ``test_compute_cross_gram_matrix_benchmark``
+  and times ``compute_cross_gram_matrix`` (or the generic computation if the
+  scalar product has no such method).
+* New target ``make benchmark-check``: runs every benchmark once, without timing,
+  on a short chain (``BENCHMARK_CHECK_CHAIN_SIZE``, 10 by default), to check that
+  they work before the long runs.
+* ``run_benchmark`` adds rounds to the short benchmarks until they last
+  ``BENCHMARK_MIN_TIME`` seconds (0.02 by default), up to 30 rounds, so the
+  benchmarks of a few milliseconds are not decided by three samples. ``rounds``
+  is now the minimum. The benchmarks of ``test_dense_benchmarks.py`` keep their
+  five rounds as a minimum.
+* New ``cold`` in ``test/benchmark_utils.py``: a ``setup`` that gives each round a
+  deep copy of the operators, because they cache the results of ``simplify``,
+  ``to_qutip``, ``partial_trace`` (the second call is up to 3600 times faster) and
+  a deep copy of a used object copies the cache too. The templates must be snapshots
+  taken at import.
+* The tools of the benchmarks are tested (``test/test_benchmark_utils.py``, with a
+  fake clock and a fake ``benchmark`` fixture, so ``pytest-benchmark`` is not needed).
+* The structure of a benchmark module is described in ``CONTRIBUTING.rst``.
+* New benchmarks of the interface of the operators
+  (``test/basic_operators/test_operator_methods_benchmarks.py``, ``make
+  benchmark-operators``): ``simplify``, ``partial_trace``, ``reduce``, ``tr``,
+  ``dag``, ``to_qutip`` on a block, ... and ``+`` and ``*``, over the main families
+  of operators, on fresh copies. They previously had no benchmark, and the
+  quadratic forms are expensive (about 0.5 s for ``simplify`` and 1.1 s for ``*``
+  with ``CHAIN_SIZE=10``). The combinations that take less than 3 microseconds
+  are left out because they cannot be measured.
+* The benchmarks of the interface of the operators failed with ``CHAIN_SIZE=20``
+  (an error, and then the process was killed for lack of memory): the ``qutip
+  operator`` of ``test.helper`` is a dense block over the whole chain, so its cost is
+  exponential in the size, and ``to_qutip`` of an operator that acts on sites outside
+  the block returns an operator over the block and those sites (the whole system for
+  the one body, three body and quadratic operators), so ``to_qutip_block`` of them
+  timed the whole conversion. The family was replaced by a dense block of four sites, and
+  ``to_qutip_block`` is only measured for the operators that act on at most four
+  sites (checked by a test). With 20 sites, ``make benchmark-operators`` takes
+  2 min 18 s in a desktop with 6 cores; most of it is ``simplify`` and ``*`` of the
+  quadratic forms, which the profiler of the target slows down 2.5 to 3 times.
+* New ``tools/benchmark_scaling.py`` (``make benchmark-scaling``): runs every case of
+  the benchmark modules once with chains of several lengths, with a limit of time and
+  memory, projects the cost of each case to ``BENCHMARK_CHAIN_SIZE`` (repeating the
+  growth per site of the last steps), and reports the cases that fail, that do not
+  finish, or that are projected to take more than 60 s per call, together with the
+  projected total time. It does not ask for a growth slower than a given polynomial: an
+  input of N**4 terms, as the operators of ``test_projections_benchmark.py``, grows
+  with N**4 to N**5. A run that exceeds ``--timeout`` is not blamed on the test that
+  was running, unless it had been running for much longer than before. It reports
+  the two cases above in the previous version of the module.
+* The targets ``make benchmark-<set>`` no longer run under the profiler: it
+  multiplied by 2.5 to 3 the time of the cases of pure Python (``simplify`` of the
+  quadratic forms: 1008 to 2528 ms; ``partial_trace``: 106 to 334 ms), not by the
+  same factor in all of them, and the times that ``pytest-benchmark`` saved were the
+  profiled ones. Add ``BENCHMARK_PROFILE=1`` to profile (the profiles go to
+  ``prof/<branch>``, which git ignores): the results are saved with the suffix
+  ``_profiled`` and ``extra_info["profiled"]``, and ``tools/compare_benchmarks.py``
+  does not compare profiled and not profiled files (exit status 3). The references
+  saved before this change were profiled: regenerate them.
+* In the ``Makefile``, the targets ``benchmark-<set>`` are generated from
+  ``BENCHMARK_SETS`` (the commands are the same as before), and
+  ``benchmark-check`` runs all the sets.
+* The size of the chain of the benchmarks is the ``make`` variable
+  ``BENCHMARK_CHAIN_SIZE`` (20 by default, as before; it is not ``CHAIN_SIZE``,
+  which may be exported in the shell for the regular tests). The size is stored
+  in ``extra_info["chain_size"]`` of each benchmark, and
+  ``tools/compare_benchmarks.py`` refuses to compare files run with different
+  sizes (exit status 3), since the identifiers do not depend on it and the
+  times would look like improvements or regressions of the code. It warns if
+  one of the files does not record the size (saved by older versions).
+* ``test_one_body_product_projector`` and ``test_product_projectors`` selected the
+  terms with ``hasattr(term, "sites_op")``, an attribute that ``ProductOperator``
+  does not have (it is ``site_factors``), so no case was generated and they never
+  measured anything. Now they generate 64 and 1024 cases (with ``CHAIN_SIZE`` of
+  8 or more), so ``make benchmark-projections`` takes longer.
+* The projector benchmarks skip the cases that cannot measure anything: those
+  where ``nbody`` is not smaller than the number of sites of the term, for which
+  the projection returns the operator untouched (1248 of the 3313 cases at
+  ``CHAIN_SIZE=10``; every state and operator is kept). ``make
+  benchmark-projections`` no longer uses ``--ff``, which reordered the tests
+  according to the failures of the previous run.
+* ``test_projections_benchmark.py`` follows the structure of the other modules:
+  it has a docstring, the cases have explicit identifiers (the same as before),
+  the terms and the squares of the operators are built the first time that a
+  test uses them (collecting it with ``CHAIN_SIZE=20`` takes 20 s instead of
+  more than 50 s), and each round receives copies of the operator and of the
+  state (``cold``), so the benchmarks measure the computation and not the
+  caches that the objects fill (the first call of ``project_operator_to_n_body``
+  was up to 1.8 times slower than the following ones, measured with
+  ``CHAIN_SIZE=10``). New test ``test_term_sites_match_name``
+  checks that the number of sites that the name of a term promises is the real
+  one. Compare these results only with files saved after this change.
+* ``test_expect_benchmark.py`` follows the same structure, and it renamed the
+  test ``test_benchmark_expect`` to ``test_expect_benchmark`` (the saved files
+  do not match by name; the identifiers of the cases are the same). It no
+  longer modifies ``OBSERVABLE_CASES`` and ``TEST_CASES_STATES`` of
+  ``test.helper`` (it replaced the ``mixture`` state, and added observables, in
+  the dictionaries that the other tests share, when ``BENCHMARKS`` was set), the
+  squares of the observables and the mixture are built when they are used, and
+  each round receives copies of the state and the observable. The branch of the
+  test for ``rho is None``, that no case reached, is gone. New helper
+  ``case`` in ``test/benchmark_utils.py`` for the explicit identifiers.
+* ``test/scalar_product/test_gram.py`` is now ``test_gram_benchmarks.py`` (it
+  only has benchmarks). It has the same structure: the bases and the scalar
+  products are built when they are used (collecting it takes 3 s less), the
+  rounds receive copies of the operators and of the scalar product, and the
+  identifiers are ``<scalar product>-<generator>-<depth>``. It no longer
+  generates the cases that measure nothing: the basis generated by ``Sz_total``
+  has one operator (it commutes with ``H + Sz_total``), and the bases of
+  ``SX_TOTAL`` of depth 3 and 4 are the one of depth 2, so 20 of the 45 cases
+  of each test remain. ``test_bases_are_not_trivial`` checks that the bases of
+  the cases add something. The bases that remain are small (3 to 5 operators,
+  less than 5 ms with ``CHAIN_SIZE=10``); depths of ``SX_A`` of 5 and 6 would
+  cover larger matrices (the basis of depth 6 takes 11 s to build and its Gram
+  matrix 1.5 s).
+* ``test_operator_functions_benchmarks.py`` has the same structure (copies of
+  the operands and of the states in each round, identifiers made with
+  ``case``). ``test_fidelity`` is now ``test_fidelity_benchmark``. The
+  commutator ``[H+Sz_Total, Sz_Total]`` is zero, so the depths 6 and 8 repeated
+  the first commutator on zero: only depth 2 remains
+  (``test_commutators_do_not_vanish`` checks that the other cases do not
+  vanish). The tests of ``test_dense_benchmarks.py`` are renamed to
+  ``test_<function>_benchmark``.
+* ``fidelity`` and the projections are checked outside of the timed function,
+  and the benchmarks no longer print per test. The scalar products of
+  ``test_gram_benchmarks.py`` are built only if ``BENCHMARKS`` is set.
 
 Bug fixes
 +++++++++
@@ -122,6 +282,13 @@ Bug fixes
   level repulsion that separates them is of fourth order in the coupling but
   grows as ``beta``. They are now dressed with the eigenvalues, and the
   low-temperature limit is reached (and stays) as the state becomes gapped.
+* The 2-body projection of a product operator (``n_body_projection`` and
+  ``project_operator_to_n_body`` with ``n_max=2``) failed with an
+  ``AttributeError`` if the reference state was not a product state (for
+  instance, an exact ``GibbsDensityOperator``): the fast path of
+  ``_project_product_operator_recursive`` assumed the local states of a product
+  state. It is used only for ``ProductDensityOperator``; the other states use
+  the general approach, as for ``n_max`` 1 and 3.
 
 Changes
 +++++++
@@ -150,12 +317,23 @@ Changes
   with ``I``.
 * ``convex_fit_derivative`` returns the derivatives in the order of the input
   data, instead of sorted by ``x``.
+* ``qalma.projections.nbody.n_body_product_projection`` and
+  ``n_body_qutip_projection`` were removed: they only called the private
+  ``_project_product_operator_recursive`` and ``_project_qutip_operator_recursive``,
+  were not exported, and nothing used them.
 
 Documentation
 +++++++++++++
 
 * New pages of the user guide: *Scalar products and operator bases*, and
   *Utilities: export, drawing and fits*.
+* The docstring of ``Operator.to_qutip`` describes the ``block``: the result covers
+  the block and then the sites where the operator acts that are not in it, so the
+  Qutip objects of several operators converted with the same block can be added and
+  multiplied if the block contains all their sites. A test checks it for the main
+  classes of operators. If the block does not contain them, each class adds its own
+  sites in its own order, and objects with the same dimensions can represent
+  different sites.
 * The docstrings of the Kubo-Mori-Bogoliubov and Hilbert-Schmidt scalar
   products, of ``orthogonalize_basis`` and the functions of its module, and of
   the functions of ``qalma.utils`` document their parameters, return values
