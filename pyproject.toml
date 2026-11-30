@@ -74,6 +74,7 @@ dev = [
 bench = [
     "pytest-benchmark",
     "pytest-profiling",
+    "threadpoolctl",   # records the BLAS thread pools (see test/conftest.py)
 ]
 docs = [
     "sphinx>=7",

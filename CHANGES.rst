@@ -126,6 +126,20 @@ Bug fixes
 Changes
 +++++++
 
+* The variational mean field (``variational_quadratic_mfa`` and
+  ``symmetry_breaking_mfa``) evaluates the free energy of the trial states
+  and its analytic gradient with arrays, instead of building the states with
+  the operator algebra and estimating the gradient by finite differences. The
+  new module ``qalma.meanfield.product_kernel`` (class ``ProductStateKernel``)
+  also provides the Hessian of the free energy and the Kubo-Mori covariance.
+  On spin chains of 8 and 32 sites with three fields, the minimization is
+  about 50 and 140 times faster, and the whole call about 4 and 5 times (the
+  self-consistent refinement is not changed). The results coincide with the
+  previous ones up to the tolerance of the optimizer. Hamiltonians with
+  operators that the kernel does not support (Pauli sums, tensor products)
+  use the previous evaluation, and the choice is logged at ``INFO`` level.
+  The ``method`` of the optimizer receives the gradient and, if it uses it,
+  the Hessian, and no longer receives derivatives that it does not use.
 * ``orthogonalize_basis_cholesky`` raises ``numpy.linalg.LinAlgError`` if the
   operators are linearly dependent, as ``orthogonalize_basis_svd`` does. It
   used to return an empty list or a single operator.
