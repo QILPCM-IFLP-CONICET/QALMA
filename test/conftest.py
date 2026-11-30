@@ -89,6 +89,12 @@ def blas_info() -> dict:
 def _warnings_for(info: dict) -> list:
     """Return the messages about the configuration of the thread pools."""
     pools = info["pools"]
+    if pools is None:
+        return [
+            "threadpoolctl is not installed: the BLAS thread pools are not "
+            "recorded in the benchmarks, and the thread configuration is not "
+            "checked (`pip install threadpoolctl`, or the `bench` extra)."
+        ]
     if not pools:
         return []
     messages = []

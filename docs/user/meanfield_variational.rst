@@ -78,6 +78,26 @@ When sweeping over ``numfields``, passing the previous solution as
        f = compute_free_energy(sigma_ref, beta * ham)
        print(f"nf={nf:2d}:  F = {f:.6f}")
 
+Evaluation of the free energy
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The optimization over the auxiliary fields does not build the trial states
+with the operator algebra. The data of the problem (the local matrices of the
+generators and the terms of the Hamiltonian as dense blocks) are extracted
+once into arrays, and the free energy :math:`F`, its gradient and its Hessian
+are evaluated with batched ``numpy`` operations on the local matrices
+(:class:`~qalma.meanfield.product_kernel.ProductStateKernel`). The gradient is
+analytic, :math:`\partial F/\partial\phi_a = \sum_i
+\mathrm{Tr}[(K_i - h_i) R_{a,i}]`, where :math:`h_i` is the mean-field
+operator of the site :math:`i` and :math:`R_{a,i}` is the Kubo-Mori response
+of its local state to the generator. Methods of ``scipy.optimize.minimize``
+that use the gradient or the Hessian (``method="BFGS"``, ``"trust-exact"``,
+...) receive them.
+
+Hamiltonians with operators that the kernel does not support (Pauli sums and
+tensor products) are evaluated through the operator algebra, with the same
+results but more slowly; the choice is logged at ``INFO`` level.
+
 Convergence diagnostics
 ------------------------
 

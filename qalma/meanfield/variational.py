@@ -6,7 +6,7 @@ truncation of :cite:t:`Bartolome2026`.
 """
 
 import logging
-from typing import Callable, Optional, Tuple, cast
+from typing import Any, Callable, Dict, Optional, Tuple, cast
 
 import numpy as np
 from numpy.random import random_sample as _random_sample
@@ -22,6 +22,8 @@ from qalma.operators.states.gibbs import GibbsProductDensityOperator
 from qalma.projections import n_body_projection
 from qalma.qutip_tools.tools import safe_exp_and_normalize
 from qalma.settings import DEFAULT_MAX_NUMBER_OF_FIELDS, QALMA_TOLERANCE
+
+from .product_kernel import ProductStateKernel, UnsupportedOperatorError
 
 logger = logging.getLogger(__name__)
 
@@ -237,6 +239,48 @@ def compute_free_energy(state: ProductDensityOperator, ham: Operator) -> float:
     return state.variational_free_energy(ham)
 
 
+# Methods of ``scipy.optimize.minimize`` (compared in lower case) according to
+# the derivatives that they use. The rest of the methods do not use derivatives.
+_GRADIENT_METHODS = frozenset(
+    {"bfgs", "cg", "l-bfgs-b", "tnc", "slsqp", "trust-constr"}
+)
+_HESSIAN_METHODS = frozenset(
+    {"newton-cg", "dogleg", "trust-ncg", "trust-krylov", "trust-exact"}
+)
+
+
+def _build_kernel(
+    ham: Operator, generators: Tuple[Operator, ...], k0: Optional[Operator]
+) -> Optional[ProductStateKernel]:
+    """Build the vectorized kernel of the free energy, if it is possible.
+
+    Return ``None`` if the problem has operators that the kernel cannot
+    represent. The generic evaluation through the operator algebra gives the
+    same results, only more slowly, so this is not an approximation.
+    """
+    try:
+        return ProductStateKernel.from_operators(ham, generators, k0)
+    except UnsupportedOperatorError as exc:
+        logger.info("%s Using the generic evaluation of the free energy.", exc)
+        return None
+
+
+def _derivative_options(
+    kernel: ProductStateKernel, method: Optional[str]
+) -> Dict[str, Any]:
+    """Return the analytic derivatives that ``method`` can use."""
+    if method is None:
+        return {"jac": kernel.gradient}
+    if not isinstance(method, str):
+        return {}
+    name = method.lower()
+    if name in _HESSIAN_METHODS:
+        return {"jac": kernel.gradient, "hess": kernel.hessian}
+    if name in _GRADIENT_METHODS:
+        return {"jac": kernel.gradient}
+    return {}
+
+
 def mf_quadratic_form_exponential(
     qf_op: QuadraticFormOperator,
     num_fields: int = 1,
@@ -260,8 +304,12 @@ def mf_quadratic_form_exponential(
         The number of terms of terms of qf_op to be kept in the approximation.
         The default is 1.
     method : Optional[str], optional
-        The numerical optimization method. T
-        he default is None.
+        The numerical optimization method, as in
+        :func:`scipy.optimize.minimize`. The default is None (BFGS).
+        The free energy, its gradient and (for the methods that use it) its
+        Hessian are evaluated by
+        :class:`~qalma.meanfield.product_kernel.ProductStateKernel`, unless
+        the Hamiltonian has operators that the kernel does not support.
     callback_optimizer : Callable, optional
         The callback function to be called on each evaluation.
         The default is None.
@@ -318,13 +366,22 @@ def mf_quadratic_form_exponential(
         return ProductDensityOperator({}, system=qf_op.system)
 
     # Now, optimize the relative entropy over states of the form
-    # sigma = exp(-k0 - sum_a phi_a Q_a)
+    # sigma = exp(-k0 - sum_a phi_a Q_a). The free energy and its analytic
+    # gradient are evaluated with arrays (see ProductStateKernel), which is
+    # orders of magnitude faster than building the state with operators and
+    # estimating the gradient by finite differences.
+    kernel = _build_kernel(hamiltonian, generators, k0)
+    objective: Callable[[np.ndarray], float] = test_state_re
+    options: Dict[str, Any] = {}
+    if kernel is not None:
+        objective = kernel.free_energy
+        options = _derivative_options(kernel, method)
 
     # Generate a initial guess for the coefficients.
     phis = 2 * _random_sample(len(generators)) - 1
     try:
         result = _minimize(
-            test_state_re, phis, method=method, callback=callback_optimizer
+            objective, phis, method=method, callback=callback_optimizer, **options
         )
         phis = result.x
     except ValueError as val_exc:

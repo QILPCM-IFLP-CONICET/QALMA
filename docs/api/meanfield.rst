@@ -30,6 +30,14 @@ qalma.meanfield.variational
    :undoc-members:
    :show-inheritance:
 
+qalma.meanfield.product\_kernel
+-------------------------------
+
+.. automodule:: qalma.meanfield.product_kernel
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 qalma.meanfield.gibbs\_partial\_trace
 --------------------------------------
 
