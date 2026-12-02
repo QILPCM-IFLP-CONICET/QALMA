@@ -232,12 +232,10 @@ Benchmarks
   and a mixture; ``Simulation.save_hdf5`` and ``Simulation.load`` for a
   simulation with twenty-one stored states; and ``write_system`` and
   ``read_system`` alone. With ``CHAIN_SIZE=20``, saving takes from 2 ms to
-  0.15 s, but loading takes at least 0.26 s whatever the file contains:
-  ``read_system`` builds the ``SystemDescriptor`` again, and with it its global
-  operators (``global_operator`` → ``bond_operator`` →
-  ``simplify_qutip_sums``), while ``write_system`` takes 1 ms. This is where a
-  faster ``load`` would start (for instance, building the global operators
-  only when they are used).
+  0.15 s. Before the lazy evaluation of the global operators (see below),
+  loading took at least 0.26 s whatever the file contained, because
+  ``read_system`` built the ``SystemDescriptor`` again and with it all its
+  global operators; now it takes 2 ms.
 * New benchmarks of the Gaussian states of bosonic modes
   (``make benchmark-gaussian``, ``test/gaussian/test_gaussian_benchmarks.py``):
   ``bogoliubov_transformation`` (stable form), ``bogoliubov_reduced`` (form
@@ -262,6 +260,22 @@ Benchmarks
   is built, and almost all the time is the evaluation of the bond terms
   (``bond_operator`` → ``simplify_qutip_sums``). Evaluating the Hamiltonian of
   a system that does not have it takes as long as building the system.
+  (Both numbers are those before the lazy evaluation, see below.)
+* The global operators of a ``SystemDescriptor`` are evaluated when they are
+  requested, not when the system is built, copied or loaded from a file.
+  ``global_operator(name)`` evaluates only ``name`` (and the conserved
+  quantities of the model, which are cheap), instead of all the operators of
+  the model; reading ``system.operators["global_operators"]`` as a whole
+  (looking up a key, iterating) still evaluates all of them. Building a system
+  takes 4 ms instead of 0.26 s to 0.45 s for the spin models (47 ms instead of
+  0.14 s for the Hubbard chain), the first ``Hamiltonian`` takes half as long
+  as before, and ``load_operators`` and ``Simulation.load`` no longer pay for
+  the operators of the model (2 ms instead of 0.26 s for a system alone). A
+  description of the model that cannot be evaluated (a crafted file, for
+  instance) is now reported when its operator is first requested, not when the
+  system is loaded; no code is run in either case. The tests
+  ``test_lazy_global_operators.py`` check what the system evaluates and that
+  each operator is the same as with the full evaluation.
 * New benchmarks of the covariance scalar product between sums of operators
   (``make benchmark-covariance``, ``test_covariance_benchmarks.py``): the fast
   kernel (``fast_cov_prod_sp``) and the general implementation, relative to a

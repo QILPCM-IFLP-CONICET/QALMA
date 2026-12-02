@@ -147,8 +147,10 @@ def test_expressions_cannot_run_code(tmp_path):
         write_system(h5file.create_group("system"), system)
     edit_spec(filename, edit)
     with h5py.File(filename, "r") as h5file:
-        with pytest.raises(SyntaxError):
-            read_system(h5file["system"])
+        loaded = read_system(h5file["system"])
+    # The operators of the model are evaluated when they are requested.
+    with pytest.raises(SyntaxError):
+        loaded.global_operator("Hamiltonian")
     assert not marker.exists()
 
 
