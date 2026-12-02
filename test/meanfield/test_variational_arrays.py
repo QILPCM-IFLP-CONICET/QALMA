@@ -32,6 +32,7 @@ from qalma.model import SystemDescriptor, build_system
 from qalma.operators.quadratic import build_quadratic_form_from_operator
 from qalma.operators.states import ProductDensityOperator
 from qalma.projections import n_body_projection
+from scipy.optimize import minimize
 
 LOGGER_NAME = "qalma.meanfield.variational"
 
@@ -197,6 +198,64 @@ def test_quadratic_form_depends_on_the_reference_state(model):
     assert diff_linear > 1e-3
 
 
+@pytest.mark.parametrize("count", [3, 4])
+def test_closed_multiplets_give_the_same_family_of_states(count):
+    """If ``count`` does not cut a degenerate multiplet, the families coincide.
+
+    The weights of this case are ``-0.65, -0.52, -0.52, -0.375, ...``: with
+    three or four modes the degenerate pair is complete. The modes of each
+    route can be rotated inside the pair, so the generators span the same
+    space (of traceless operators) and reach the same optimal free energy,
+    but they are not equal one by one.
+    """
+    system, ham = _chain(5)
+    sigma = _random_state(system, 3)
+    rhos = _local_matrices(sigma, system)
+    names = list(system.sites)
+    index = {name: pos for pos, name in enumerate(names)}
+    dimensions = dict(system.dimensions)
+
+    def flat(local):
+        parts = []
+        for pos, name in enumerate(names):
+            dim = dimensions[name]
+            matrix = _traceless(local.get(pos, np.zeros((dim, dim))))
+            parts += [matrix.real.ravel(), matrix.imag.ravel()]
+        return np.concatenate(parts)
+
+    kernel = ProductStateKernel.from_operators(ham, [], None)
+    gens_a, k0_a = kernel.reference_generators(rhos, count)
+    projected = n_body_projection(ham, n_max=2, sigma=sigma).hermitian_part()
+    form = build_quadratic_form_from_operator(
+        projected, isherm=True, sigma_ref=sigma, sort_fn=lambda x: x, count=count
+    )
+    form = -variational.reduced_quadratic_form_operator(-form, count)
+    gens_q = [_one_body_matrices(gen, index, dimensions) for gen in form.basis]
+    assert len(gens_a) == len(gens_q) == count
+
+    basis_a = np.linalg.qr(np.array([flat(g) for g in gens_a]).T)[0]
+    basis_q = np.linalg.qr(np.array([flat(g) for g in gens_q]).T)[0]
+    cosines = np.linalg.svd(basis_a.T @ basis_q, compute_uv=False)
+    assert cosines.min() > 1 - 1e-8
+
+    mine = kernel.with_generators(gens_a, k0_a)
+    reference = ProductStateKernel.from_operators(
+        ham, form.basis, form.linear_term.tidyup()
+    )
+
+    def best(kern):
+        return min(
+            minimize(
+                kern.free_energy,
+                np.random.default_rng(seed).uniform(-1, 1, count),
+                jac=kern.gradient,
+                method="BFGS",
+            ).fun
+            for seed in range(4)
+        )
+
+    assert best(mine) == pytest.approx(best(reference), abs=1e-7)
+    
 def test_generators_have_the_free_energy_and_gradient_of_the_operator_route():
     """At equal fields, both routes define the same family of states.
 
