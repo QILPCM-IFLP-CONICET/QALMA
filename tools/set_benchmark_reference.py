@@ -26,6 +26,7 @@ def main():
         "projections",
         "expect",
         "operators",
+        "orthogonalize",
         "dense",
     ]
     platform_path = get_platform_path()

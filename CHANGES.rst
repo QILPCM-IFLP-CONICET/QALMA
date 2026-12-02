@@ -188,6 +188,16 @@ Benchmarks
   (``test_commutators_do_not_vanish`` checks that the other cases do not
   vanish). The tests of ``test_dense_benchmarks.py`` are renamed to
   ``test_<function>_benchmark``.
+* New benchmarks of the orthogonalization of bases of operators
+  (``make benchmark-orthogonalize``, ``test_orthogonalize_benchmarks.py``):
+  ``orthogonalize_basis_gs`` (the default method), ``_cholesky`` and ``_svd``,
+  ``build_hermitian_basis`` and ``operator_components``, over the local
+  operators of the chain and over a two-body basis of six sites, with the
+  covariance and the Hilbert-Schmidt scalar products. With ``CHAIN_SIZE=10``
+  the symmetric method (``_svd``) took 6.6 s on 81 two-body operators with the
+  covariance scalar product, 12 times the Cholesky one on the same basis;
+  the benchmarks keep that basis at six sites so that they do not grow with the
+  chain.
 * ``fidelity`` and the projections are checked outside of the timed function,
   and the benchmarks no longer print per test. The scalar products of
   ``test_gram_benchmarks.py`` are built only if ``BENCHMARKS`` is set.
