@@ -1,4 +1,4 @@
-"""Benchmark and validation tests for the chiral three-body Hamiltonian
+"""Validation tests for the chiral three-body Hamiltonian
 on a triangular strip.
 
 The model Hamiltonian is
@@ -30,14 +30,14 @@ mean-field approach: the n_body_projection step in
 The Zeeman term ``-B * sum_i S^z_i`` is a uniform field applied to all sites.
 Sweeping B at fixed (J, chi, beta) maps out the competition between exchange,
 chirality, and Zeeman energy, and is the main subject of the ``run_field_sweep``
-benchmark.
+study.
 
 Usage
 -----
 Quick validation (no BENCHMARKS env var needed):
     pytest test_chiral_three_body.py -v
 
-Full benchmark suite (saves JSON):
+Slow checks (``BENCHMARKS=1`` enables them; they do not time anything):
     BENCHMARKS=1 pytest test_chiral_three_body.py -v
 
 Or run directly:
@@ -101,7 +101,7 @@ def _append_jsonl(path, records):
 #: Lengths (in unit cells, so 2*L sites total) for quick tests with exact ED.
 LENGTHS_EXACT = [2, 3, 4]  # 4, 6, 8 sites → feasible for full diagonalisation
 
-#: Lengths for the large-scale MF benchmark (no exact reference needed).
+#: Lengths for the large-scale MF check (no exact reference needed).
 LENGTHS_MF = [6, 8, 12]  # 12, 16, 24 sites
 
 BETAS = [0.5, 1.0, 2.0, 5.0]
@@ -872,7 +872,7 @@ def run_field_sweep(
 
 
 # ---------------------------------------------------------------------------
-# Main: full benchmark run
+# Main: full run
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":

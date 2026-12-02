@@ -62,7 +62,7 @@ Benchmarks
 * The identifiers of the benchmarks are names, not positions. They changed in
   ``gram`` (``test_gram_matrix_benchmark``, ``test_brute_force_...`` and
   ``test_compute_cross_gram_matrix_benchmark``), in the iterated commutators
-  and in ``test_benchmark_nbody_projection`` (before, ``basis44``, ``op10``,
+  and in ``test_nbody_projection_benchmark`` (before, ``basis44``, ``op10``,
   ``sigma0319``): ``compare_benchmarks`` will report them as missing once, so
   regenerate the reference with ``make benchmark`` on ``master``.
 * ``test_cross_gram_matrix_benchmark`` tested ``hasattr(sp, "cross_gram_matrix")``,
@@ -135,7 +135,8 @@ Benchmarks
   sizes (exit status 3), since the identifiers do not depend on it and the
   times would look like improvements or regressions of the code. It warns if
   one of the files does not record the size (saved by older versions).
-* ``test_one_body_product_projector`` and ``test_product_projectors`` selected the
+* ``test_one_body_product_projector_benchmark`` and
+  ``test_product_projectors_benchmark`` selected the
   terms with ``hasattr(term, "sites_op")``, an attribute that ``ProductOperator``
   does not have (it is ``site_factors``), so no case was generated and they never
   measured anything. Now they generate 64 and 1024 cases (with ``CHAIN_SIZE`` of
@@ -188,6 +189,17 @@ Benchmarks
   (``test_commutators_do_not_vanish`` checks that the other cases do not
   vanish). The tests of ``test_dense_benchmarks.py`` are renamed to
   ``test_<function>_benchmark``.
+* The tests of ``test_projections_benchmark.py`` are renamed to
+  ``test_<function>_benchmark`` (``test_benchmark_nbody_projection`` is now
+  ``test_nbody_projection_benchmark``, and the others get the suffix).
+* ``test/meanfield/test_symmetry_breaking_benchmarks.py`` is now
+  ``test_symmetry_breaking_large.py``, and its tests lost the ``benchmark``
+  prefix: they check the free energies on large systems, they do not time
+  anything (they do not use the ``benchmark`` fixture). The docstrings of
+  ``test_chiral_three_body.py`` and ``test_variational_mf_paper.py``, which
+  also only check results, no longer call them benchmarks. The three are still
+  enabled by ``BENCHMARKS=1``, and their output directory is still
+  ``benchmark_results`` (``tools/plot_variational_mf_paper.py`` reads it).
 * New benchmarks of the orthogonalization of bases of operators
   (``make benchmark-orthogonalize``, ``test_orthogonalize_benchmarks.py``):
   ``orthogonalize_basis_gs`` (the default method), ``_cholesky`` and ``_svd``,

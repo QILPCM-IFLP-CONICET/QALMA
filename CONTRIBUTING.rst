@@ -106,6 +106,11 @@ tests of the same subject. It has the following structure (see
    lists of ``tools/compare_benchmarks.py`` and
    ``tools/set_benchmark_reference.py``.
 
+A test that runs a slow case to check its result (a free energy, say) but does
+not time it is not a benchmark: it does not use the ``benchmark`` fixture, and
+its file and tests do not have ``benchmark`` in the name (for instance
+``test/meanfield/test_symmetry_breaking_large.py``).
+
 The helpers are in ``test/benchmark_utils.py``:
 
 * ``BENCHMARKS`` is true if the environment variable ``BENCHMARKS`` asks for
