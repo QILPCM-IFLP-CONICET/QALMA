@@ -180,6 +180,15 @@ benchmark-check:
 benchmark-dense:
 	$(THREADS_ENV) PYTHONOPTIMIZE=TRUE BENCHMARKS=1 pytest -x --benchmark-enable --benchmark-save="dense_$(BENCHMARK_FILE)" --benchmark-columns=min,median,mean $(BENCHMARK_FILES_dense)
 
+# The benchmarks of the dashboard (test/dashboard_benchmarks.py), run by the
+# workflow .github/workflows/benchmark.yml, which publishes the results. They
+# are few, and small enough for a runner of GitHub (BENCHMARK_DASHBOARD_CHAIN_SIZE),
+# and the results are written in BENCHMARK_DASHBOARD_JSON.
+BENCHMARK_DASHBOARD_CHAIN_SIZE ?= 10
+BENCHMARK_DASHBOARD_JSON ?= output.json
+benchmark-dashboard:
+	$(THREADS_ENV) PYTHONOPTIMIZE=TRUE BENCHMARKS=1 QALMA_ALLTESTS=1 CHAIN_SIZE=$(BENCHMARK_DASHBOARD_CHAIN_SIZE) pytest -m dashboard --benchmark-enable --benchmark-json="$(BENCHMARK_DASHBOARD_JSON)" --benchmark-columns=min,median,mean $$($(PYTHON) -c "from test.dashboard_benchmarks import FILES; print(*FILES)")
+
 benchmark-set-reference:
 	$(PYTHON) tools/set_benchmark_reference.py
 

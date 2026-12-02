@@ -8,7 +8,8 @@ What is measured
     (``variational_quadratic_mfa`` with 0, 1 and 4 fields), the quantities of a
     mean field state against a generator (``compute_free_energy`` and
     ``compute_variance``), and the reduction of a Gibbs state in mean field
-    (``gibbs_meanfield_partial_trace`` with ``max_exact_sites=0``).
+    (``gibbs_meanfield_partial_trace`` with ``max_exact_sites=0``), and
+    ``variational_quadratic_mfa`` for a generator with three-body terms.
     ``symmetry_breaking_mfa`` and the exact reductions are measured in
     ``test_dense_benchmarks.py``, and ``compute_t_score`` needs the exact free
     energy (a dense diagonalization).
@@ -19,7 +20,11 @@ Inputs
     ``test.helper`` and fields along ``z`` and ``x`` (without them the mean
     field state of the isotropic Heisenberg chain is the maximally mixed
     state), and its mean field state ``sigma``. The Gibbs reductions keep
-    ``2`` and ``CHAIN_SIZE // 2`` sites. The generator, the state and the Gibbs
+    ``2`` and ``CHAIN_SIZE // 2`` sites. The three-body generator is the
+    ``chiral spin`` model (Heisenberg plus the scalar chirality of each
+    triangle, ``S_i . (S_j x S_k)``) on an open triangular strip of
+    ``CHIRAL_CELLS`` cells (twice as many sites), with a field along ``z``; it
+    does not depend on ``CHAIN_SIZE``. The generators, the state and the Gibbs
     state are built the first time that a test uses them.
 
 How
@@ -30,7 +35,8 @@ How
     ``test_meanfield_inputs_are_not_trivial`` checks that the mean field state
     is polarized, that the variational optimization with fields does not
     increase the free energy, and that the Gibbs reductions keep part of the
-    chain.
+    chain; ``test_chiral_generator_has_three_body_terms`` checks that the other
+    generator has terms on three sites.
 """
 
 import copy
@@ -47,6 +53,8 @@ from test.helper import HAMILTONIAN, SITES, SX_TOTAL, SYSTEM, SZ_TOTAL
 import numpy as np
 import pytest
 
+from qalma.alpsmodels import model_from_alps_xml
+from qalma.geometry import graph_from_alps_xml
 from qalma.meanfield import (
     compute_free_energy,
     compute_variance,
@@ -55,6 +63,7 @@ from qalma.meanfield import (
 )
 from qalma.meanfield.gibbs_partial_trace import gibbs_meanfield_partial_trace
 from qalma.meanfield.variational import self_consistent_mf
+from qalma.model import SystemDescriptor
 from qalma.operators.states import GibbsDensityOperator
 
 #: Inverse temperature and fields of the generator.
@@ -64,6 +73,16 @@ FIELD_X = 0.3
 
 #: Numbers of fields of the variational mean field.
 NUM_FIELDS = (0, 1, 4)
+
+#: Unit cells of the triangular strip of the three-body generator, and the
+#: couplings: Heisenberg, chirality and field along ``z``.
+CHIRAL_CELLS = 8
+CHIRAL_J = 1.0
+CHIRAL_WILSON = 1.0
+CHIRAL_FIELD = 0.3
+
+#: Numbers of fields of the variational mean field with the three-body generator.
+CHIRAL_NUM_FIELDS = (0, 2)
 
 #: Searches that take the generator and return the state or the operator.
 SEARCHES = {
@@ -100,6 +119,27 @@ def generator():
 
 
 @functools.lru_cache(maxsize=None)
+def chiral_generator():
+    """The generator of the three-body model. A template."""
+    parms = {
+        "L": CHIRAL_CELLS,
+        "a": 1,
+        "J0": CHIRAL_J,
+        "J1": CHIRAL_J,
+        "J2": CHIRAL_J,
+        "J3": CHIRAL_J,
+        "Wilson2": CHIRAL_WILSON,
+        "Wilson20": CHIRAL_WILSON,
+        "Wilson21": CHIRAL_WILSON,
+        "h": CHIRAL_FIELD,
+    }
+    graph = graph_from_alps_xml(name="triangular strip open", parms=parms)
+    model = model_from_alps_xml(name="chiral spin")
+    system = SystemDescriptor(graph, model, parms)
+    return (BETA * system.global_operator("Hamiltonian")).simplify()
+
+
+@functools.lru_cache(maxsize=None)
 def mean_field_state():
     """The mean field state of the generator. A template."""
     return self_consistent_mf(copy.deepcopy(generator()))[0]
@@ -121,11 +161,13 @@ if BENCHMARKS:
     VARIATIONAL_CASES = [case(fields) for fields in NUM_FIELDS]
     QUANTITY_CASES = [case(name) for name in QUANTITIES]
     GIBBS_CASES = [case(size) for size in KEPT_SITES]
+    CHIRAL_CASES = [case(fields) for fields in CHIRAL_NUM_FIELDS]
 else:
     SEARCH_CASES = []
     VARIATIONAL_CASES = []
     QUANTITY_CASES = []
     GIBBS_CASES = []
+    CHIRAL_CASES = []
 
 
 @pytest.mark.skipif(not BENCHMARKS, reason="the inputs are built only for benchmarks")
@@ -139,6 +181,18 @@ def test_meanfield_inputs_are_not_trivial():
     assert compute_free_energy(optimized, generator()) <= free_energy + 1e-8
     for size in KEPT_SITES:
         assert 0 < size < len(SITES)
+
+
+@pytest.mark.skipif(not BENCHMARKS, reason="the inputs are built only for benchmarks")
+def test_chiral_generator_has_three_body_terms():
+    """The generator has terms on three sites, and the optimization with
+    fields does not raise the free energy."""
+    generator_op = chiral_generator()
+    supports = {len(term.acts_over()) for term in generator_op.terms}
+    assert 3 in supports
+    reference = self_consistent_mf(copy.deepcopy(generator_op))[1]
+    optimized = variational_quadratic_mfa(copy.deepcopy(generator_op), numfields=2)
+    assert compute_free_energy(optimized, generator_op) <= reference + 1e-8
 
 
 @pytest.mark.benchmark(group="bench_meanfield")
@@ -178,4 +232,15 @@ def test_gibbs_meanfield_partial_trace_benchmark(benchmark, size):
         benchmark,
         lambda state: gibbs_meanfield_partial_trace(state, sites, max_exact_sites=0),
         setup=cold(gibbs_state()),
+    )
+
+
+@pytest.mark.benchmark(group="bench_meanfield")
+@pytest.mark.parametrize("fields", CHIRAL_CASES)
+def test_chiral_variational_quadratic_mfa_benchmark(benchmark, fields):
+    """``variational_quadratic_mfa`` of a generator with three-body terms."""
+    run_benchmark(
+        benchmark,
+        lambda ham: variational_quadratic_mfa(ham, numfields=fields),
+        setup=cold(chiral_generator()),
     )

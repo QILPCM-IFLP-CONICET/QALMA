@@ -18,6 +18,17 @@ how to add one, is in ``CONTRIBUTING.rst``.
 Running and comparing
 ~~~~~~~~~~~~~~~~~~~~~
 
+* New dashboard of the performance: ``.github/workflows/benchmark.yml`` runs
+  ``make benchmark-dashboard`` on each push to ``master`` (and on demand) and
+  publishes the history of the times in the GitHub Pages of the repository
+  (``gh-pages``, ``dev/bench``, with ``github-action-benchmark``; the alerts
+  do not fail the job). It runs eight cases chosen in
+  ``test/dashboard_benchmarks.py``, in about 20 s with 10 sites: a reference
+  benchmark to calibrate the runner, the variational mean field of a generator
+  with three-body terms (see *New benchmarks*), two MaxEnt evolutions (adaptive
+  with memory from a local perturbation, and single basis from a polarized
+  state) and three projections. The tests are marked with ``dashboard`` and
+  ``test/test_dashboard_benchmarks.py`` checks that they exist.
 * The sets are defined only in the ``Makefile`` (``BENCHMARK_SETS`` and
   ``BENCHMARK_FILES_<set>``), and the targets ``benchmark-<set>`` are generated
   from them. ``tools/compare_benchmarks.py`` and
@@ -276,6 +287,11 @@ The times are for one call with ``CHAIN_SIZE=20``, unless said otherwise.
   (BFGS) estimates the gradient by finite differences, which takes most of the
   time (84 evaluations of the free energy in the profile). An analytic gradient
   would be the first thing to try to speed it up.
+  ``test_chiral_variational_quadratic_mfa_benchmark`` measures the variational
+  mean field (0 and 2 fields) of a generator with three-body terms: the
+  ``chiral spin`` model (Heisenberg plus the scalar chirality of each triangle)
+  on a triangular strip of 8 cells, 16 sites (0.24 s and 0.46 s), independent of
+  ``CHAIN_SIZE``.
 
 
 Bug fixes

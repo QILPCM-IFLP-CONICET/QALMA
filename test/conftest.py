@@ -27,6 +27,7 @@ import os
 import sys
 import warnings
 from test.benchmark_utils import BENCHMARKS
+from test.dashboard_benchmarks import DASHBOARD, NODE_IDS
 
 import h5py
 import numpy
@@ -164,13 +165,40 @@ def _record_library_info(request):
     yield
 
 
+def _mark_dashboard(items):
+    """Mark with ``dashboard`` the benchmarks listed in ``dashboard_benchmarks``.
+
+    Warns about the entries of the modules that were collected that match no
+    test (only if the benchmarks are enabled: otherwise their cases do not
+    exist).
+    """
+    wanted = set(NODE_IDS)
+    found = set()
+    for item in items:
+        if item.nodeid in wanted:
+            item.add_marker(pytest.mark.dashboard)
+            found.add(item.nodeid)
+    if not BENCHMARKS:
+        return
+    collected = {item.nodeid.split("::")[0] for item in items}
+    for (module, _, _), node in zip(DASHBOARD, NODE_IDS):
+        if module in collected and node not in found:
+            warnings.warn(
+                f"The benchmark of the dashboard {node} does not exist.",
+                RuntimeWarning,
+                stacklevel=1,
+            )
+
+
 def pytest_collection_modifyitems(config, items):  # pylint: disable=unused-argument
-    """Skip the timing benchmarks unless ``BENCHMARKS`` is set.
+    """Mark the benchmarks of the dashboard, and skip the timing benchmarks
+    unless ``BENCHMARKS`` is set.
 
     The tests that use the ``benchmark`` fixture, or are marked with
     ``benchmark``, are skipped before their fixtures are set up, so this works
     also if ``pytest-benchmark`` is not installed.
     """
+    _mark_dashboard(items)
     if BENCHMARKS:
         return
     skip = pytest.mark.skip(reason="run only in benchmarks (set BENCHMARKS=1)")
