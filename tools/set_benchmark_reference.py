@@ -31,6 +31,7 @@ def main():
         "covariance",
         "evolution",
         "correlations",
+        "io",
         "dense",
     ]
     platform_path = get_platform_path()

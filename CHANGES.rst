@@ -225,6 +225,19 @@ Benchmarks
   changes). With ``CHAIN_SIZE=20`` one call takes from 0.04 s to 5.7 s (the
   adaptive solver with memory and order 3 from the local perturbation); the
   cost hardly depends on the chain because the evolution stays near the site.
+* New benchmarks of the storage in HDF5 files
+  (``make benchmark-io``, ``test/io/test_io_benchmarks.py``):
+  ``save_operators`` and ``load_operators`` for a scalar, the Hamiltonian, its
+  square, a sum of 1500 Pauli strings, a sum of dense blocks, a product state
+  and a mixture; ``Simulation.save_hdf5`` and ``Simulation.load`` for a
+  simulation with twenty-one stored states; and ``write_system`` and
+  ``read_system`` alone. With ``CHAIN_SIZE=20``, saving takes from 2 ms to
+  0.15 s, but loading takes at least 0.26 s whatever the file contains:
+  ``read_system`` builds the ``SystemDescriptor`` again, and with it its global
+  operators (``global_operator`` → ``bond_operator`` →
+  ``simplify_qutip_sums``), while ``write_system`` takes 1 ms. This is where a
+  faster ``load`` would start (for instance, building the global operators
+  only when they are used).
 * New benchmarks of the covariance scalar product between sums of operators
   (``make benchmark-covariance``, ``test_covariance_benchmarks.py``): the fast
   kernel (``fast_cov_prod_sp``) and the general implementation, relative to a
