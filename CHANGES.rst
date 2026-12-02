@@ -280,6 +280,24 @@ Benchmarks
   remembers it and ``global_operator`` returns ``None``. The tests
   ``test_lazy_global_operators.py`` check what the system evaluates and that
   each operator is the same as with the full evaluation.
+* New benchmarks of the mean field approximations
+  (``make benchmark-meanfield``, ``test/meanfield/test_meanfield_benchmarks.py``):
+  ``self_consistent_mf``, ``self_consistent_project_meanfield``,
+  ``variational_quadratic_mfa`` with 0, 1 and 4 fields, ``compute_free_energy``,
+  ``compute_variance`` and ``gibbs_meanfield_partial_trace`` (with
+  ``max_exact_sites=0``, keeping 2 and ``CHAIN_SIZE // 2`` sites), for the
+  Heisenberg chain with fields along ``z`` and ``x`` (the isotropic chain alone
+  has the maximally mixed state as mean field state).
+  ``test_meanfield_inputs_are_not_trivial`` checks that the state is polarized
+  and that the optimization with fields does not raise the free energy. With
+  ``CHAIN_SIZE=20``, the self-consistent searches take 0.13 s and 0.33 s, the
+  variational mean field 0.15 s, 0.26 s and 0.54 s (0, 1 and 4 fields), and
+  the reduction of a Gibbs state in mean field 0.9 s (2 sites) and 2.6 s (10
+  sites): it calls ``variational_quadratic_mfa`` whose optimizer
+  (``scipy.optimize.minimize`` with BFGS) estimates the gradient by finite
+  differences, which takes most of the time (84 evaluations of the free
+  energy in the profile). An analytic gradient would be the first thing to try
+  to speed it up.
 * New benchmarks of the covariance scalar product between sums of operators
   (``make benchmark-covariance``, ``test_covariance_benchmarks.py``): the fast
   kernel (``fast_cov_prod_sp``) and the general implementation, relative to a
