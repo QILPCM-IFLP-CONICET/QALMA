@@ -7,6 +7,7 @@ import pytest
 import qutip
 
 from qalma.meanfield import variational
+from qalma.meanfield.product_kernel import ProductStateKernel, UnsupportedOperatorError
 from qalma.meanfield.variational import self_consistent_mf
 from qalma.model import build_system
 from qalma.operators.states.product import ProductDensityOperator
@@ -42,7 +43,16 @@ def _warnings(caplog):
 
 
 def _fake_free_energy(monkeypatch, values):
-    """Replace the free energy by a fixed sequence of values."""
+    """Replace the free energy by a fixed sequence of values.
+
+    The array implementation does not call ``compute_free_energy``, so the
+    generic one is forced.
+    """
+
+    def unsupported(*args, **kwargs):
+        raise UnsupportedOperatorError("Forced by the test.")
+
+    monkeypatch.setattr(ProductStateKernel, "from_operators", staticmethod(unsupported))
     iterator = iter(values)
     monkeypatch.setattr(
         variational, "compute_free_energy", lambda sigma, ham: next(iterator)

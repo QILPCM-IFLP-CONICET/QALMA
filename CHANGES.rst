@@ -432,6 +432,26 @@ Changes
   use the previous evaluation, and the choice is logged at ``INFO`` level.
   The ``method`` of the optimizer receives the gradient and, if it uses it,
   the Hessian, and no longer receives derivatives that it does not use.
+* ``self_consistent_mf`` and ``variational_quadratic_mfa`` run all their
+  stages with arrays, not only the optimization: the self-consistent step (the
+  one-body projection of the Hamiltonian relative to the state), the
+  projection of the Hamiltonian to a quadratic form relative to the reference
+  state, the choice of the generators of the family and the free energies. The
+  new methods of ``ProductStateKernel`` are ``free_energy_of_states``,
+  ``self_consistent_update``, ``quadratic_form``, ``reference_generators``,
+  ``gibbs_states`` and ``with_generators``. The free energy of the
+  self-consistent loop equals the previous one to ``1e-12``, and the loop is
+  about 85 times faster. In a call of ``variational_quadratic_mfa`` with three
+  fields, on spin chains of 8 and 16 sites, the whole call is about 40 and 60
+  times faster than with the operator algebra. The public functions that
+  build quadratic forms from operators (``build_quadratic_form_from_operator``)
+  are not changed. Hamiltonians with operators that the kernel does not
+  support, and reference states that are not product states with unit weight,
+  use the previous implementation. When the quadratic form has degenerate
+  multiplets (for instance, with SU(2) symmetry) and ``numfields`` cuts one of
+  them, the generators that are kept are arbitrary, and so they can differ
+  from those of the previous implementation; the free energy is still a bound
+  from above of the exact one.
 * ``orthogonalize_basis_cholesky`` raises ``numpy.linalg.LinAlgError`` if the
   operators are linearly dependent, as ``orthogonalize_basis_svd`` does. It
   used to return an empty list or a single operator.

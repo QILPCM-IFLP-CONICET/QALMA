@@ -94,6 +94,16 @@ of its local state to the generator. Methods of ``scipy.optimize.minimize``
 that use the gradient or the Hessian (``method="BFGS"``, ``"trust-exact"``,
 ...) receive them.
 
+The other stages of :func:`~qalma.meanfield.variational.variational_quadratic_mfa`
+use the same arrays: the projection of the Hamiltonian to a two-body
+quadratic form relative to the reference state (a quadratic form in the
+traceless Hermitian basis of each site, whose most negative eigenvalues define
+the generators), the self-consistent refinement and the free energy of the
+candidates. If ``numfields`` cuts a multiplet of degenerate eigenvalues (as in
+SU(2) symmetric models), the generators that are kept are arbitrary; this
+does not invalidate the result, because any product state gives a free energy
+above the exact one.
+
 Hamiltonians with operators that the kernel does not support (Pauli sums and
 tensor products) are evaluated through the operator algebra, with the same
 results but more slowly; the choice is logged at ``INFO`` level.
