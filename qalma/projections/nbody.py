@@ -292,38 +292,6 @@ def _project_product_operator_combinatorial(
     return iterable_to_operator(terms, system)
 
 
-def n_body_product_projection(
-    full_operator: ProductOperator,
-    n_max: int,
-    sigma_ref: Optional[ProductDensityOperator],
-) -> Operator:
-    """
-    Project product operators onto the n-body operator space.
-
-    Project a :class:`~qalma.operators.product.ProductOperator` onto the
-    n-body operator subspace relative to ``sigma_ref``.
-
-    Delegates to :func:`_project_product_operator_recursive`.
-
-    Parameters
-    ----------
-    full_operator : ProductOperator
-        The many-body product operator to project.
-    n_max : int
-        Maximum number of sites in each term of the projected operator.
-    sigma_ref : ProductDensityOperator or None
-        Reference product state defining the projection. If ``None``,
-        the maximally mixed state is assumed.
-
-    Returns
-    -------
-    Operator
-        The n-body approximation of ``full_operator``.
-
-    """
-    return _project_product_operator_recursive(full_operator, n_max, sigma_ref)
-
-
 def _project_product_operator_recursive(
     full_operator: ProductOperator,
     n_max: int,
@@ -351,7 +319,10 @@ def _project_product_operator_recursive(
     if n_factors <= n_max:
         return full_operator
 
-    if n_max == 2 and sigma_ref is not None:
+    # Fast path with the local states of a product reference state. Other
+    # states (for instance, an exact Gibbs state) do not have them: they use
+    # the general approach below, that only needs ``sigma_ref.expect``.
+    if n_max == 2 and isinstance(sigma_ref, ProductDensityOperator):
         prefactor = src_operator.prefactor
         if not prefactor:
             return ScalarOperator(0, full_operator.system)
@@ -529,35 +500,6 @@ def _project_dense_block(
                 )
             )
     return iterable_to_operator(terms, system).simplify()
-
-
-def n_body_qutip_projection(full_operator: BlockOperator, n_max=2, sigma_ref=None):
-    """
-    Project qutip operators onto the n-body operator space.
-
-    Project a :class:`~qalma.operators.block.BlockOperator` onto the n-body
-    operator subspace relative to ``sigma_ref``.
-
-    Delegates to :func:`_project_qutip_operator_recursive`.
-
-    Parameters
-    ----------
-    full_operator : BlockOperator
-        The many-body QuTiP operator to project.
-    n_max : int, optional
-        Maximum number of sites in each term of the projected operator.
-        Default is ``2``.
-    sigma_ref : ProductDensityOperator or None, optional
-        Reference product state defining the projection. If ``None``,
-        the maximally mixed state is assumed.
-
-    Returns
-    -------
-    Operator
-        The n-body approximation of ``full_operator``.
-
-    """
-    return _project_qutip_operator_recursive(full_operator, n_max, sigma_ref)
 
 
 def _project_qutip_operator_recursive(

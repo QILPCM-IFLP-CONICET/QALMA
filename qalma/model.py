@@ -19,7 +19,7 @@ import logging
 import pickle
 import re
 import warnings
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 import numpy as np
 import qutip  # type: ignore[import-untyped]
@@ -241,6 +241,63 @@ def _rest_site_basis(rest, rest_values, parent_basis) -> dict:
     }
 
 
+class _GlobalOperators(dict):
+    """Cache of the global operators of a system, which loads them on demand.
+
+    The system evaluates a global operator the first time that it is
+    requested through :meth:`SystemDescriptor.global_operator`, and keeps it
+    here. Reading the cache as a whole (looking up a key, iterating, taking its
+    length) first evaluates all the global operators of the model, as the
+    system did when it was built. The system itself reads and writes the
+    cache with :meth:`dict.get` and ``dict.__setitem__``, which do not.
+    """
+
+    def __init__(self, loader):
+        super().__init__()
+        self._loader = loader
+
+    def _load(self):
+        loader, self._loader = self._loader, None
+        if loader is not None:
+            loader()
+
+    def __getitem__(self, key):
+        self._load()
+        return super().__getitem__(key)
+
+    def __contains__(self, key):
+        self._load()
+        return super().__contains__(key)
+
+    def __iter__(self):
+        self._load()
+        return super().__iter__()
+
+    def __len__(self):
+        self._load()
+        return super().__len__()
+
+    def get(self, key, default=None):
+        """Return the value of ``key``, after loading all the operators."""
+        self._load()
+        return super().get(key, default)
+
+    def keys(self):
+        """Return the names of all the operators."""
+        self._load()
+        return super().keys()
+
+    def values(self):
+        """Return all the operators."""
+        self._load()
+        return super().values()
+
+    def items(self):
+        """Return the names and the operators."""
+        self._load()
+        return super().items()
+
+
 class SystemDescriptor:
     """System Descriptor class.
 
@@ -365,8 +422,10 @@ class SystemDescriptor:
             "site_operators": {},
             "bond_operators": {},
             "loop_operators": {},
-            "global_operators": {},
+            "global_operators": _GlobalOperators(self._load_global_ops),
         }
+        self._constraints_loaded = False
+        self._unavailable_global_ops: Set[str] = set()
         self._subsystems_cache = {}
         self._jw_strings = None
         if _load_operators:
@@ -384,7 +443,6 @@ class SystemDescriptor:
                     stacklevel=2,
                 )
             self._load_site_operators()
-            self._load_global_ops()
 
     def __eq__(self, other):
         """Check equality."""
@@ -464,8 +522,10 @@ class SystemDescriptor:
             "site_operators": {},
             "bond_operators": {},
             "loop_operators": {},
-            "global_operators": {},
+            "global_operators": _GlobalOperators(self._load_global_ops),
         }
+        state_dict["_constraints_loaded"] = False
+        state_dict["_unavailable_global_ops"] = set()
         self.__dict__.update(state_dict)
 
     def subsystem(self, sites: frozenset):
@@ -516,6 +576,17 @@ class SystemDescriptor:
                 self.site_operator(op_site)
 
     def _load_global_ops(self):
+        """Evaluate all the global operators of the model."""
+        self._load_constraint_operators()
+        names = list(self.spec["model"].global_ops)
+        for gop in names:
+            self.global_operator(gop)
+
+    def _load_constraint_operators(self):
+        """Evaluate the conserved quantum numbers and the unphysical sites."""
+        if self._constraints_loaded:
+            return
+        self._constraints_loaded = True
         # Import here to avoid circular dependency
         # pylint: disable=import-outside-toplevel
         from qalma.operators import LocalOperator, OneBodyOperator
@@ -556,10 +627,6 @@ class SystemDescriptor:
         unphysical = self.unphysical_sites_operator()
         if unphysical is not None:
             self.operators["global_operators"]["unphysical_sites"] = unphysical
-
-        names = list(self.spec["model"].global_ops)
-        for gop in names:
-            self.global_operator(gop)
 
     def __mul__(self, system):
         """Return the union of two models."""
@@ -933,14 +1000,7 @@ class SystemDescriptor:
 
     def bond_operator(self, name: str, src: str, dst: str, skip=None):  # -> "Operator":
         """Return a bond operator by name and sites."""
-        result_op = self.operators["global_operators"].get(
-            (
-                name,
-                src,
-                dst,
-            ),
-            None,
-        )
+        result_op = dict.get(self.operators["global_operators"], (name, src, dst))
         if result_op is not None:
             return result_op
         # Try to build the bond operator from the descriptors.
@@ -988,14 +1048,14 @@ class SystemDescriptor:
         parms_and_ops.update(
             {
                 f"{tup_op[0]}__src_dst": op
-                for tup_op, op in self.operators["global_operators"].items()
+                for tup_op, op in dict.items(self.operators["global_operators"])
                 if tup_op[0] == src and tup_op[1] == dst
             }
         )
         parms_and_ops.update(
             {
                 f"{tup_op[0]}__dst_src": op
-                for tup_op, op in self.operators["global_operators"].items()
+                for tup_op, op in dict.items(self.operators["global_operators"])
                 if tup_op[0] == dst and tup_op[1] == src
             }
         )
@@ -1056,13 +1116,7 @@ class SystemDescriptor:
 
     def loop_operator(self, name: str, loop: Tuple[str], _skip=None):  # -> "Operator":
         """Return a loop operator by name and sites."""
-        result_op = self.operators["global_operators"].get(
-            (
-                name,
-                loop,
-            ),
-            None,
-        )
+        result_op = dict.get(self.operators["global_operators"], (name, loop))
         if result_op is not None:
             return result_op
         loop_op_descriptors = self.spec["model"].loop_ops
@@ -1281,9 +1335,11 @@ class SystemDescriptor:
 
         if len(self.operators["site_operators"]) == 0:
             self._load_site_operators()
-            self._load_global_ops()
+        self._load_constraint_operators()
 
-        result = self.operators["global_operators"].get(name, None)
+        if name in self._unavailable_global_ops:
+            return None
+        result = dict.get(self.operators["global_operators"], name)
         if result is not None:
             logger.info("%s already defined. Return from cache.", name)
             return result
@@ -1308,7 +1364,7 @@ class SystemDescriptor:
             site_terms = tuple(term for term in site_terms if term)
         except ValueError as exc:
             logger.debug("%s aborting evaluation of %s.", exc.args, name)
-            model.global_ops.pop(name)
+            self._unavailable_global_ops.add(name)
             return None
 
         # Process bond terms
@@ -1321,7 +1377,7 @@ class SystemDescriptor:
 
         except ValueError as exc:
             logger.debug("%s aborting evaluation of %s.", exc.args, name)
-            model.global_ops.pop(name)
+            self._unavailable_global_ops.add(name)
             return None
 
         # Process loop terms
@@ -1334,7 +1390,7 @@ class SystemDescriptor:
 
         except ValueError as exc:
             logger.debug("%s Aborting evaluation of %s.", exc.args, name)
-            model.global_ops.pop(name)
+            self._unavailable_global_ops.add(name)
             return None
 
         interaction_terms = bond_terms + loop_terms

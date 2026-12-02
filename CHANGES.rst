@@ -11,26 +11,288 @@ Unreleased
 Benchmarks
 ++++++++++
 
-* New ``make benchmark-dense`` target, with benchmarks of dense linear algebra
-  (raw ``matmul``/``eigh``/``expm``, exact Gibbs states, RPA, symmetry-breaking
-  mean field and DMRG). Each benchmark stores the active BLAS thread pools
-  in ``extra_info``.
-* Every benchmark (``test/conftest.py``) records in ``extra_info["backend versions"]``
-  and ``extra_info["blas"]`` repectively the versions of the backend libraries and
-  the BLAS libraries, their threads and the available CPUs, and warns if the
-  threads of all the libraries add up to more than the CPUs, or if several
-  BLAS libraries are loaded (for instance numpy and scipy from pip wheels):
-  in that case the benchmarks with small matrices can become orders of
-  magnitude slower.
-* The ``make benchmark-*`` targets accept ``THREADS=n`` to fix the threads of
-  BLAS (``OPENBLAS_NUM_THREADS``, ``MKL_NUM_THREADS``, ``OMP_NUM_THREADS``).
-* The benchmarks of ``expect`` and ``fidelity`` no longer generate the cases
-  that cannot be measured (exact Gibbs states of more than 8 sites, and pairs
-  of states that are not product operators). Before, those tests returned
-  without calling the ``benchmark`` fixture, so they "passed" without
-  measuring anything (308 of 616 in ``expect``, 1911 of 1936 in ``fidelity``
-  with ``CHAIN_SIZE=20``). The identifiers of the remaining tests, and then
-  the saved benchmark files, are the same as before.
+The benchmarks are organized in sets, one test module each (``make
+benchmark-<set>``), listed in the ``Makefile``. The structure of a module, and
+how to add one, is in ``CONTRIBUTING.rst``.
+
+Running and comparing
+~~~~~~~~~~~~~~~~~~~~~
+
+* New dashboard of the performance: ``.github/workflows/benchmark.yml`` runs
+  ``make benchmark-dashboard`` on each push to ``master`` (and on demand) and
+  publishes the history of the times in the GitHub Pages of the repository
+  (``gh-pages``, ``dev/bench``, with ``github-action-benchmark``; the alerts
+  do not fail the job). It runs eight cases chosen in
+  ``test/dashboard_benchmarks.py``, in about 20 s with 10 sites: a reference
+  benchmark to calibrate the runner, the variational mean field of a generator
+  with three-body terms (see *New benchmarks*), two MaxEnt evolutions (adaptive
+  with memory from a local perturbation, and single basis from a polarized
+  state) and three projections. The tests are marked with ``dashboard`` and
+  ``test/test_dashboard_benchmarks.py`` checks that they exist.
+* The sets are defined only in the ``Makefile`` (``BENCHMARK_SETS`` and
+  ``BENCHMARK_FILES_<set>``), and the targets ``benchmark-<set>`` are generated
+  from them. ``tools/compare_benchmarks.py`` and
+  ``tools/set_benchmark_reference.py`` read the same definitions through
+  ``tools/benchmark_sets.py`` (each had its own list, and a new set had to be
+  added to the three), and ``test/test_benchmark_sets.py`` checks that the files
+  exist and that every ``test/<subject>/test_*_benchmarks.py`` is a set.
+* ``make benchmark-dense`` runs the benchmarks of dense linear algebra (raw
+  ``matmul``/``eigh``/``expm``, exact Gibbs states, RPA, symmetry-breaking
+  mean field and DMRG). ``make benchmark-check`` runs every benchmark once,
+  without timing, on a short chain (``BENCHMARK_CHECK_CHAIN_SIZE``, 10 by
+  default), to check that they work before the long runs.
+* ``make benchmark-scaling`` (``tools/benchmark_scaling.py``) runs every case
+  once with chains of several lengths, with a limit of time and memory,
+  projects the cost of each case to ``BENCHMARK_CHAIN_SIZE`` (repeating the
+  growth per site of the last steps), and reports the cases that fail, that do
+  not finish, or that are projected to take more than 60 s per call, together
+  with the projected total time. It does not ask for a growth slower than a
+  given polynomial: an input of N**4 terms, as the operators of
+  ``test_projections_benchmarks.py``, grows with N**4 to N**5. A run that
+  exceeds ``--timeout`` is not blamed on the test that was running, unless it
+  had been running for much longer than before.
+* The size of the chain is the ``make`` variable ``BENCHMARK_CHAIN_SIZE`` (20
+  by default; it is not ``CHAIN_SIZE``, which may be exported in the shell for
+  the regular tests). It is stored in ``extra_info["chain_size"]``, and
+  ``compare_benchmarks`` refuses to compare files run with different sizes
+  (exit status 3), since the identifiers do not depend on it. It warns if a
+  file does not record the size (saved by older versions).
+* The targets do not run under the profiler any more: it multiplied by 2.5 to 3
+  the time of the cases of pure Python, not by the same factor in all of them
+  (``simplify`` of the quadratic forms: 1008 to 2528 ms; ``partial_trace``: 106
+  to 334 ms), and the times that ``pytest-benchmark`` saved were the profiled
+  ones. Add ``BENCHMARK_PROFILE=1`` to profile (the profiles go to
+  ``prof/<branch>``, which git ignores): the results are saved with the suffix
+  ``_profiled`` and ``extra_info["profiled"]``, and ``compare_benchmarks`` does
+  not compare profiled and not profiled files (exit status 3). The references
+  saved before this change were profiled: regenerate them.
+* The targets accept ``THREADS=n`` to fix the threads of BLAS
+  (``OPENBLAS_NUM_THREADS``, ``MKL_NUM_THREADS``, ``OMP_NUM_THREADS``). Every
+  benchmark (``test/conftest.py``) records in ``extra_info["backend versions"]``
+  and ``extra_info["blas"]`` the versions of the backend libraries, the BLAS
+  libraries, their threads and the available CPUs, and warns if the threads of
+  all the libraries add up to more than the CPUs, or if several BLAS libraries
+  are loaded (for instance numpy and scipy from pip wheels): the benchmarks
+  with small matrices can then become orders of magnitude slower.
+* The timing benchmarks are skipped by a hook of ``test/conftest.py`` (also if
+  ``pytest-benchmark`` is not installed) instead of a ``skipif`` in each
+  module. ``BENCHMARKS=0``, ``false``, ``no`` and ``off`` now disable them
+  (before, any non-empty value enabled them), also in the validation tests that
+  use the variable.
+* ``compare_benchmarks`` reports the tolerance actually applied to each
+  benchmark (before, it printed the ``--threshold`` argument) and the
+  benchmarks that are not in the reference. New options: ``--stat
+  {mean,median,min}`` (statistic used as the time, ``mean`` by default) and
+  ``--fail-on-regression`` (exit status 2 if any benchmark became slower).
+  ``set_benchmark_reference`` took ``main`` as the reference branch (it is
+  ``master``) and ignored the ``dense`` benchmarks.
+
+Shared tools
+~~~~~~~~~~~~
+
+``test/benchmark_utils.py`` has the tools that the benchmarks share, tested in
+``test/test_benchmark_utils.py`` (with a fake clock and a fake ``benchmark``
+fixture, so ``pytest-benchmark`` is not needed):
+
+* ``run_benchmark`` makes an unmeasured call before the rounds, so the first
+  call (slower because of lazy initializations and caches) does not inflate the
+  mean and the standard deviation. It repeats the calls of the fast functions
+  in each round until it lasts 1 ms (some benchmarks of a few microseconds were
+  timed with one call per round; the statistics are still per call), and adds
+  rounds to the short benchmarks until they last ``BENCHMARK_MIN_TIME`` seconds
+  (0.02 by default), up to 30, so that a benchmark of a few milliseconds is not
+  decided by three samples. ``rounds`` is the minimum; the benchmarks of
+  ``test_dense_benchmarks.py`` keep five.
+* ``cold`` is a ``setup`` that gives each round a deep copy of the operators,
+  because they cache the results of ``simplify``, ``to_qutip`` and
+  ``partial_trace`` (the second call is up to 3600 times faster) and a deep
+  copy of a used object copies the cache too. The templates must be snapshots
+  taken at import, because the objects of ``test.helper`` are shared with the
+  other tests. ``case`` builds the explicit identifiers of the cases.
+* ``test_reference_benchmark`` is in every module (before, only in ``gram`` and
+  ``commutators``).
+
+Corrections to the existing benchmarks
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Several benchmarks did not measure what they claimed. The files saved before
+these changes cannot be compared with the new ones: regenerate the references
+(``make benchmark`` on ``master``, and ``make benchmark-set-reference``).
+
+* Tests that returned without calling the ``benchmark`` fixture, so they
+  "passed" without measuring anything, no longer generate their cases: the exact
+  Gibbs states of more than 8 sites and the pairs of states that are not
+  product operators in ``expect`` and ``fidelity`` (308 of 616 and 1911 of 1936
+  cases with ``CHAIN_SIZE=20``), the projections with ``nbody`` not smaller than
+  the number of sites of the term (1248 of the 3313 cases at ``CHAIN_SIZE=10``;
+  the projection returns the operator untouched), and the cases of ``gram`` and
+  of the iterated commutators that repeat another case (the basis generated by
+  ``Sz_total`` has one operator; the bases of ``SX_TOTAL`` of depth 3 and 4 are
+  the one of depth 2, so 20 of 45 cases remain; the commutator
+  ``[H+Sz_Total, Sz_Total]`` is zero, so only depth 2 remains). Tests check that
+  the remaining cases are not trivial (``test_bases_are_not_trivial``,
+  ``test_commutators_do_not_vanish``, ``test_term_sites_match_name``). The
+  bases that remain in ``gram`` are small (3 to 5 operators, less than 5 ms with
+  ``CHAIN_SIZE=10``); depths of ``SX_A`` of 5 and 6 would cover larger matrices
+  (the basis of depth 6 takes 11 s to build and its Gram matrix 1.5 s), but their
+  operators are very complicated.
+* ``test_cross_gram_matrix_benchmark`` tested ``hasattr(sp,
+  "cross_gram_matrix")``, which never exists, so it always timed a brute force
+  loop; it is now ``test_compute_cross_gram_matrix_benchmark`` and times
+  ``compute_cross_gram_matrix``. ``test_one_body_product_projector_benchmark``
+  and ``test_product_projectors_benchmark`` selected the terms with
+  ``hasattr(term, "sites_op")`` (it is ``site_factors``), so they never measured
+  anything; they now generate 64 and 1024 cases (with ``CHAIN_SIZE`` of 8 or
+  more), so ``make benchmark-projections`` takes longer. ``make
+  benchmark-projections`` no longer uses ``--ff``, which reordered the tests.
+* ``test_brute_force_gram_matrix_benchmark`` computed each diagonal scalar
+  product twice; it now computes each one once. The commutators ``[H, SX_A]``
+  were labelled ``[H+Sz_Total, SX_A]``. ``fidelity`` and the projections are
+  checked outside of the timed function, and the benchmarks no longer print
+  per test.
+* The benchmarks of projections no longer fail at import with ``CHAIN_SIZE``
+  below 8. The benchmarks of the interface of the operators failed with
+  ``CHAIN_SIZE=20`` (an error, and then the process was killed for lack of
+  memory): the ``qutip operator`` of ``test.helper`` is a dense block over the
+  whole chain, and ``to_qutip`` of an operator that acts on sites outside the
+  block returns an operator over the block and those sites. The family was
+  replaced by a dense block of four sites, and ``to_qutip_block`` is measured
+  only for the operators that act on at most four sites (checked by a test).
+* The benchmarks no longer modify the dictionaries of ``test.helper`` (``expect``
+  replaced the ``mixture`` state and added observables when ``BENCHMARKS`` was
+  set), the inputs are built the first time that a test uses them (collecting
+  the projections with ``CHAIN_SIZE=20`` takes 20 s instead of more than 50 s,
+  and ``gram`` 3 s less), and each round receives copies (``cold``), so they
+  measure the computation and not the caches that the objects fill (the first
+  call of ``project_operator_to_n_body`` was up to 1.8 times slower than the
+  following ones). The scalar products of ``test_gram_benchmarks.py`` are built
+  only if ``BENCHMARKS`` is set.
+* Names. The identifiers are names, not positions (before, ``basis44``,
+  ``op10``, ``sigma0319``). The tests are called ``test_<function>_benchmark``
+  (``test_benchmark_expect`` is ``test_expect_benchmark``,
+  ``test_benchmark_nbody_projection`` is ``test_nbody_projection_benchmark``,
+  ``test_fidelity`` is ``test_fidelity_benchmark``, and the tests of
+  ``test_dense_benchmarks.py`` and ``test_projections_benchmarks.py`` follow).
+  The modules are called ``test_<subject>_benchmarks.py``: ``test_gram.py`` is
+  ``test_gram_benchmarks.py`` (it only has benchmarks), and
+  ``test_expect_benchmark.py`` and ``test_projections_benchmark.py`` have the
+  plural.
+* Tests that check results on large systems and do not time anything are not
+  benchmarks: ``test/meanfield/test_symmetry_breaking_benchmarks.py`` is now
+  ``test_symmetry_breaking_large.py`` and its tests lost the ``benchmark``
+  prefix, and the docstrings of ``test_chiral_three_body.py`` and
+  ``test_variational_mf_paper.py`` no longer call them benchmarks. The three
+  are still enabled by ``BENCHMARKS=1``, and their output directory is still
+  ``benchmark_results`` (``tools/plot_variational_mf_paper.py`` reads it).
+
+New benchmarks
+~~~~~~~~~~~~~~
+
+The times are for one call with ``CHAIN_SIZE=20``, unless said otherwise.
+
+* **operators** (``make benchmark-operators``,
+  ``test_operator_methods_benchmarks.py``): ``simplify``, ``partial_trace``,
+  ``reduce``, ``tr``, ``dag``, ``to_qutip`` on a block, ``+`` and ``*``, over the
+  main families of operators, on fresh copies. The quadratic forms are expensive
+  (about 0.5 s for ``simplify`` and 1.1 s for ``*`` with ``CHAIN_SIZE=10``). The
+  combinations that take less than 3 microseconds are left out. The set takes
+  2 min 18 s in a desktop with 6 cores, most of it ``simplify`` and ``*`` of the
+  quadratic forms.
+* **orthogonalize** (``test_orthogonalize_benchmarks.py``):
+  ``orthogonalize_basis_gs`` (the default method), ``_cholesky`` and ``_svd``,
+  ``build_hermitian_basis`` and ``operator_components``, over the local
+  operators and over a two-body basis of six sites (so that they do not grow
+  with the chain), with the covariance and the Hilbert-Schmidt scalar products.
+  With ``CHAIN_SIZE=10`` the symmetric method (``_svd``) took 6.6 s on 81
+  two-body operators with the covariance scalar product, 12 times the Cholesky
+  one.
+* **covariance** (``test_covariance_benchmarks.py``): the fast kernel
+  (``fast_cov_prod_sp``) and the general implementation, relative to a product
+  Gibbs state and to a mixture of product states, over the total ``Sx``, the
+  Hamiltonian, its square (210 terms) and sums of dense blocks of three and five
+  sites. ``test_covariance_paths_agree`` checks that both implementations give
+  the same value. The kernel takes 5 ms for the Hamiltonian (the general one,
+  27 ms) and 0.22 s for its square; for the total ``Sx`` the general
+  implementation (0.7 ms) is faster than the kernel (1.7 ms).
+* **pauli** (``test/pauli/test_pauli_benchmarks.py``): the arithmetic of
+  ``PauliSumOperator`` (``mul``, ``commutator``, ``anticommutator``, ``add``),
+  ``partial_trace``, ``expect_product`` and ``to_qutip`` on a block; the
+  products and commutators of ``PauliStringOperator`` and ``tensor_product``
+  (applied to lists of 1000 pairs, since each takes a few microseconds); and the
+  simplification of a mixed sum. The product of two sums of 1500 strings takes
+  0.3 s; the rest of the operations on sums take less than 10 ms. ``simplify``,
+  ``dag`` and ``tr`` of a sum are not measured (less than 0.1 ms), nor is
+  ``norm`` (the dense norm of the whole system).
+* **evolution** (``test/evolution/test_evolution_benchmarks.py``):
+  ``series_evolution``, ``compute_mean_field_state``, ``update_basis`` and
+  ``adaptive_maxent_evolution`` (single basis with first-order evolution, and
+  adaptive bases with memory), for a polarized generator and for a local
+  perturbation, with bases of order 2 and 3. The Hamiltonian has a field along
+  ``z``: with the isotropic Heisenberg Hamiltonian alone ``Sx_total`` is
+  conserved and the polarized state does not evolve
+  (``test_evolution_inputs_are_not_trivial`` checks it). One call takes from
+  0.04 s to 5.7 s (adaptive solver with memory and order 3 from the local
+  perturbation); the cost hardly depends on the chain.
+* **correlations** (``test/correlations/test_correlations_benchmarks.py``):
+  ``reduced_state``, ``negativity``, ``log_negativity``, ``mutual_information``,
+  ``entanglement_entropy``, ``concurrence``, ``entanglement_of_formation`` and
+  ``pairwise`` (over the edges and over all the pairs), on a product state, on a
+  mixture of product states and on an exactly reduced Gibbs state of eight sites,
+  with subsystems of up to five sites (dense states of dimension ``4**k``).
+  ``negativity``, ``log_negativity`` and ``mutual_information`` return zero on a
+  product state without computing anything, so they are not measured on it
+  (``test_dense_path_cases_are_not_product_states``). One call takes less than
+  0.5 s.
+* **io** (``test/io/test_io_benchmarks.py``): ``save_operators`` and
+  ``load_operators`` for a scalar, the Hamiltonian, its square, a sum of 1500
+  Pauli strings, a sum of dense blocks, a product state and a mixture;
+  ``Simulation.save_hdf5`` and ``Simulation.load`` for a simulation with
+  twenty-one stored states; and ``write_system`` and ``read_system`` alone.
+  Saving takes from 2 ms to 0.15 s, and loading from 2 ms (a system alone) to
+  0.28 s (the square of the Hamiltonian). Before the lazy evaluation of the
+  global operators (see *Changes*), loading took at least 0.26 s whatever the
+  file contained.
+* **gaussian** (``test/gaussian/test_gaussian_benchmarks.py``):
+  ``bogoliubov_transformation`` (stable form), ``bogoliubov_reduced`` (form with
+  a zero mode), ``build_boson_system_from_quadratic_form``,
+  ``build_boson_system_from_correlations``, and ``covariance_matrix``,
+  ``entropy`` and ``negativity`` of subsets of modes, on harmonic chains of 16,
+  64 and 256 modes (independent of ``CHAIN_SIZE``). With 256 modes the
+  transformation takes 0.27 s, building the state from the quadratic form 0.52 s
+  (the checks of the structure of the matrix and the contractions cost as much as
+  the transformation), and removing a zero mode 0.75 s, 2.8 times the
+  transformation of a stable form. The negativity of two subsets of 64 modes
+  takes 50 ms.
+* **models** (``test/models/test_model_benchmarks.py``): ``build_system``, the
+  first evaluation of the global operator ``Hamiltonian`` of a system that has
+  not evaluated it, and the construction of a subsystem of six sites with its
+  Hamiltonian, for a Heisenberg chain of twenty sites, a 4x4 square lattice, a
+  chain with next-nearest-neighbor couplings and ten sites of the Hubbard model
+  (twenty qubits, independent of ``CHAIN_SIZE``). Before the lazy evaluation
+  (see *Changes*), building a system took between 0.14 s (Hubbard) and 0.45 s
+  (next-nearest neighbors), almost all of it the evaluation of the bond terms
+  (``bond_operator`` → ``simplify_qutip_sums``).
+* **meanfield** (``test/meanfield/test_meanfield_benchmarks.py``):
+  ``self_consistent_mf``, ``self_consistent_project_meanfield``,
+  ``variational_quadratic_mfa`` with 0, 1 and 4 fields, ``compute_free_energy``,
+  ``compute_variance`` and ``gibbs_meanfield_partial_trace`` (with
+  ``max_exact_sites=0``, keeping 2 and ``CHAIN_SIZE // 2`` sites), for the
+  Heisenberg chain with fields along ``z`` and ``x`` (the isotropic chain alone
+  has the maximally mixed state as mean field state;
+  ``test_meanfield_inputs_are_not_trivial`` checks that the state is polarized and
+  that the optimization with fields does not raise the free energy). The
+  self-consistent searches take 0.13 s and 0.33 s, the variational mean field
+  0.15 s, 0.26 s and 0.54 s, and the reduction of a Gibbs state 0.9 s (2 sites)
+  and 2.6 s (10 sites): it calls ``variational_quadratic_mfa``, whose optimizer
+  (BFGS) estimates the gradient by finite differences, which takes most of the
+  time (84 evaluations of the free energy in the profile). An analytic gradient
+  would be the first thing to try to speed it up.
+  ``test_chiral_variational_quadratic_mfa_benchmark`` measures the variational
+  mean field (0 and 2 fields) of a generator with three-body terms: the
+  ``chiral spin`` model (Heisenberg plus the scalar chirality of each triangle)
+  on a triangular strip of 8 cells, 16 sites (0.24 s and 0.46 s), independent of
+  ``CHAIN_SIZE``.
+
 
 Bug fixes
 +++++++++
@@ -122,10 +384,36 @@ Bug fixes
   level repulsion that separates them is of fourth order in the coupling but
   grows as ``beta``. They are now dressed with the eigenvalues, and the
   low-temperature limit is reached (and stays) as the state becomes gapped.
+* The 2-body projection of a product operator (``n_body_projection`` and
+  ``project_operator_to_n_body`` with ``n_max=2``) failed with an
+  ``AttributeError`` if the reference state was not a product state (for
+  instance, an exact ``GibbsDensityOperator``): the fast path of
+  ``_project_product_operator_recursive`` assumed the local states of a product
+  state. It is used only for ``ProductDensityOperator``; the other states use
+  the general approach, as for ``n_max`` 1 and 3.
 
 Changes
 +++++++
 
+* The global operators of a ``SystemDescriptor`` are evaluated when they are
+  requested, not when the system is built, copied or loaded from a file.
+  ``global_operator(name)`` evaluates only ``name`` (and the conserved
+  quantities of the model, which are cheap), instead of all the operators of
+  the model; reading ``system.operators["global_operators"]`` as a whole
+  (looking up a key, iterating) still evaluates all of them. Building a system
+  takes 4 ms instead of 0.26 s to 0.45 s for the spin models (47 ms instead of
+  0.14 s for the Hubbard chain), the first ``Hamiltonian`` takes half as long
+  as before, and ``load_operators`` and ``Simulation.load`` no longer pay for
+  the operators of the model (2 ms instead of 0.26 s for a system alone). A
+  description of the model that cannot be evaluated (a crafted file, for
+  instance) is now reported when its operator is first requested, not when the
+  system is loaded; no code is run in either case. An operator that cannot be
+  evaluated is no longer removed from ``system.spec["model"].global_ops``
+  (the model is shared, so its content depended on when the operators were
+  evaluated, and a system could differ from its copies); the system
+  remembers it and ``global_operator`` returns ``None``. The tests
+  ``test_lazy_global_operators.py`` check what the system evaluates and that
+  each operator is the same as with the full evaluation.
 * The variational mean field (``variational_quadratic_mfa`` and
   ``symmetry_breaking_mfa``) evaluates the free energy of the trial states
   and its analytic gradient with arrays, instead of building the states with
@@ -150,12 +438,23 @@ Changes
   with ``I``.
 * ``convex_fit_derivative`` returns the derivatives in the order of the input
   data, instead of sorted by ``x``.
+* ``qalma.projections.nbody.n_body_product_projection`` and
+  ``n_body_qutip_projection`` were removed: they only called the private
+  ``_project_product_operator_recursive`` and ``_project_qutip_operator_recursive``,
+  were not exported, and nothing used them.
 
 Documentation
 +++++++++++++
 
 * New pages of the user guide: *Scalar products and operator bases*, and
   *Utilities: export, drawing and fits*.
+* The docstring of ``Operator.to_qutip`` describes the ``block``: the result covers
+  the block and then the sites where the operator acts that are not in it, so the
+  Qutip objects of several operators converted with the same block can be added and
+  multiplied if the block contains all their sites. A test checks it for the main
+  classes of operators. If the block does not contain them, each class adds its own
+  sites in its own order, and objects with the same dimensions can represent
+  different sites.
 * The docstrings of the Kubo-Mori-Bogoliubov and Hilbert-Schmidt scalar
   products, of ``orthogonalize_basis`` and the functions of its module, and of
   the functions of ``qalma.utils`` document their parameters, return values

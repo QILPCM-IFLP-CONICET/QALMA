@@ -162,3 +162,7 @@ _build
 
 # Checkpoints written by qalma.evolution.maxent_evol in the working directory
 __adaptative_*.pkl
+
+# Profiles of make benchmark-<set> BENCHMARK_PROFILE=1
+prof/
+output.json

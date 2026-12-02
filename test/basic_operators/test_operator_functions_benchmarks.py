@@ -1,6 +1,32 @@
-"""Tests and benchmarks for `gram_matrix`."""
+"""Benchmarks of the iterated commutators and of the fidelity.
 
-import os
+What is measured
+    ``commutator`` applied repeatedly, ``[op1, [op1, ... op2]]``, and
+    ``fidelity`` between two product states.
+
+Inputs
+    Three pairs of operators of ``test.helper`` and several numbers of nested
+    commutators. ``[H + Sz_Total, Sz_Total]`` is zero, so a single depth is
+    measured: the others repeat the first commutator on zero
+    (``test_commutators_do_not_vanish`` checks that the other cases do not).
+    For the fidelity, all the pairs of product states of
+    ``test.helper.TEST_CASES_STATES``.
+
+How
+    The operators and the states cache their results, so each round receives
+    copies (see ``cold``). The copies are made from snapshots taken when the
+    module is imported, because the objects of ``test.helper`` are shared with
+    the other tests.
+"""
+
+import copy
+from test.benchmark_utils import (  # noqa: F401
+    BENCHMARKS,
+    case,
+    cold,
+    run_benchmark,
+    test_reference_benchmark,
+)
 from test.helper import HAMILTONIAN, SX_A, SX_TOTAL, SZ_TOTAL, TEST_CASES_STATES
 
 import pytest
@@ -8,131 +34,85 @@ import pytest
 from qalma.operators import ProductOperator
 from qalma.operators.functions import commutator, fidelity
 
+#: Operands: ``label -> (op1, op2)``. The benchmarks compute
+#: ``[op1, [op1, ... op2]]``.
+COMMUTATOR_OPERANDS = {
+    "[H+Sz_Total, Sx_Total]": (HAMILTONIAN + SZ_TOTAL, SX_TOTAL),
+    "[H+Sz_Total, Sz_Total]": (HAMILTONIAN + SZ_TOTAL, SZ_TOTAL),
+    "[H, SX_A]": (HAMILTONIAN, SX_A),
+}
 
-@pytest.mark.skipif(
-    not os.environ.get("BENCHMARKS", 0), reason="run only in benchmarks"
+#: Numbers of nested commutators of each pair of operands.
+COMMUTATOR_DEPTHS = {
+    "[H+Sz_Total, Sx_Total]": (2, 6, 8),
+    "[H+Sz_Total, Sz_Total]": (2,),
+    "[H, SX_A]": (2, 6, 8),
+}
+
+#: Snapshots of the operands and of the states, taken before any test uses
+#: them.
+_OPERANDS = {}
+_STATES = {}
+
+#: Names of the product states of the helper.
+PRODUCT_STATES = tuple(
+    name for name, rho in TEST_CASES_STATES.items() if isinstance(rho, ProductOperator)
 )
-@pytest.mark.benchmark(
-    group="reference",
-    min_rounds=10,
-    max_time=0.5,
-)
-def test_reference_benchmark(benchmark):
-    # Uses as a baseline the time that takes to sum
-    # the square of the first 30000 integers in Python.
-    # The task takes nearly 1s on average in my Thinkpad T15
-    # with 16GB RAM running Ubuntu.
-    def reference_task():
-        return sum([i**2 for i in range(30000)])
 
-    result = benchmark(reference_task)
-    assert result == sum(i**2 for i in range(30000))
-
-
-@pytest.mark.skipif(
-    not os.environ.get("BENCHMARKS", 0), reason="only run for benchmarks."
-)
-@pytest.mark.parametrize(
-    [
-        "case",
-        "op1",
-        "op2",
-        "deep",
-    ],
-    [
-        (
-            "[H+Sz_Total, Sx_Total]",
-            HAMILTONIAN + SZ_TOTAL,
-            SX_TOTAL,
-            2,
-        ),
-        (
-            "[H+Sz_Total, Sz_Total]",
-            HAMILTONIAN + SZ_TOTAL,
-            SZ_TOTAL,
-            2,
-        ),
-        (
-            "[H+Sz_Total, SX_A]",
-            HAMILTONIAN,
-            SX_A,
-            2,
-        ),
-        (
-            "[H+Sz_Total, Sx_Total]",
-            HAMILTONIAN + SZ_TOTAL,
-            SX_TOTAL,
-            6,
-        ),
-        (
-            "[H+Sz_Total, Sz_Total]",
-            HAMILTONIAN + SZ_TOTAL,
-            SZ_TOTAL,
-            6,
-        ),
-        (
-            "[H+Sz_Total, SX_A]",
-            HAMILTONIAN,
-            SX_A,
-            6,
-        ),
-        (
-            "[H+Sz_Total, Sx_Total]",
-            HAMILTONIAN + SZ_TOTAL,
-            SX_TOTAL,
-            8,
-        ),
-        (
-            "[H+Sz_Total, Sz_Total]",
-            HAMILTONIAN + SZ_TOTAL,
-            SZ_TOTAL,
-            8,
-        ),
-        (
-            "[H+Sz_Total, SX_A]",
-            HAMILTONIAN,
-            SX_A,
-            8,
-        ),
-    ],
-)
-def test_iterated_commutator_benchmark(benchmark, case, op1, op2, deep):
-    """Benchmark scalar products."""
-
-    def impl():
-        result = op2
-        for i in range(deep):
-            result = commutator(op1, result)
-        return result
-
-    benchmark.pedantic(impl, rounds=3, iterations=1)
+if BENCHMARKS:
+    _OPERANDS.update(copy.deepcopy(COMMUTATOR_OPERANDS))
+    _STATES.update(
+        {name: copy.deepcopy(TEST_CASES_STATES[name]) for name in PRODUCT_STATES}
+    )
+    COMMUTATOR_CASES = [
+        case(label, deep)
+        for label, depths in COMMUTATOR_DEPTHS.items()
+        for deep in depths
+    ]
+    FIDELITY_CASES = [
+        case(name_rho, name_sigma)
+        for name_rho in PRODUCT_STATES
+        for name_sigma in PRODUCT_STATES
+    ]
+else:
+    COMMUTATOR_CASES = []
+    FIDELITY_CASES = []
 
 
-#: Pairs of states for which the fidelity is benchmarked. The pairs where some
-#: state is not a product operator are left out when the tests are generated
-#: (instead of being skipped when they run), so every generated test measures
-#: something.
-FIDELITY_CASES = [
-    (name_rho, name_sigma)
-    for name_rho, rho in TEST_CASES_STATES.items()
-    if isinstance(rho, ProductOperator)
-    for name_sigma, sigma in TEST_CASES_STATES.items()
-    if isinstance(sigma, ProductOperator)
-]
+def _nested_commutator(op1, op2, deep):
+    """``[op1, [op1, ... op2]]`` with ``deep`` commutators."""
+    result = op2
+    for _ in range(deep):
+        result = commutator(op1, result)
+    return result
 
 
-@pytest.mark.skipif(
-    not os.environ.get("BENCHMARKS", 0), reason="only run for benchmarks."
-)
+@pytest.mark.parametrize(["label", "deep"], COMMUTATOR_CASES)
+def test_commutators_do_not_vanish(label, deep):
+    """The last commutator of a case acts on something that is not zero, unless
+    it is the first one of its operands (which is what the case measures)."""
+    op1, op2 = copy.deepcopy(_OPERANDS[label])
+    if deep > min(COMMUTATOR_DEPTHS[label]):
+        assert _nested_commutator(op1, op2, deep - 1)
+
+
+@pytest.mark.parametrize(["label", "deep"], COMMUTATOR_CASES)
+def test_iterated_commutator_benchmark(benchmark, label, deep):
+    """Benchmark the iterated commutators."""
+    op1, op2 = _OPERANDS[label]
+    run_benchmark(
+        benchmark,
+        lambda op1, op2: _nested_commutator(op1, op2, deep),
+        setup=cold(op1, op2),
+    )
+
+
 @pytest.mark.parametrize(["name_rho", "name_sigma"], FIDELITY_CASES)
-def test_fidelity(benchmark, name_rho, name_sigma):
-
-    rho = TEST_CASES_STATES[name_rho]
-    sigma = TEST_CASES_STATES[name_sigma]
-
-    def impl():
-        fidelity1 = fidelity(rho, sigma)
-        assert 0 <= fidelity1 <= 1.000000000001
-        return fidelity1
-
-    benchmark.pedantic(impl, rounds=3, iterations=1)
+def test_fidelity_benchmark(benchmark, name_rho, name_sigma):
+    """Benchmark the fidelity between two product states."""
+    fidelity1 = run_benchmark(
+        benchmark,
+        lambda rho, sigma: fidelity(rho, sigma),
+        setup=cold(_STATES[name_rho], _STATES[name_sigma]),
+    )
+    assert 0 <= fidelity1 <= 1.000000000001

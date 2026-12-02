@@ -26,6 +26,31 @@ The benchmarks need the ``bench`` extra and are run through the
 ``make benchmark``) covers the code paths that use dense linear algebra, and
 it is the one sensitive to the number of BLAS threads.
 
+``make benchmark-check`` only checks that the benchmarks run: it executes every
+test once, without timing and without saving anything, on a chain of
+``BENCHMARK_CHECK_CHAIN_SIZE`` sites (10 by default). It takes between 40 seconds
+(a desktop with 6 cores) and two minutes (a laptop with 4 cores).
+Run it after changing the code that the benchmarks use, before the long runs;
+``PYTEST_OPTIONS='-k expression'`` restricts it.
+
+The other targets use a chain of ``BENCHMARK_CHAIN_SIZE`` sites (20 by
+default), for instance ``make benchmark-gram BENCHMARK_CHAIN_SIZE=10``. The
+times of different sizes cannot be compared: the size is stored in
+``extra_info["chain_size"]`` of every benchmark, and
+``tools/compare_benchmarks.py`` does not compare files with different sizes
+(exit status 3). Files saved before it was recorded only produce a warning, so
+regenerate the reference if you change the size.
+
+The benchmarks are not profiled: the profiler multiplies by 2.5 to 3 the time
+of the cases of pure Python (and not by the same factor in all of them), and
+``pytest-benchmark`` saves the times that it measures. To look for the
+hotspots, add ``BENCHMARK_PROFILE=1`` to a target (for instance, ``make
+benchmark-gram BENCHMARK_PROFILE=1``): it runs with ``--profile-svg``, moves
+the profiles to ``prof/<branch>`` (ignored by git), and saves the results with
+the suffix ``_profiled`` and ``extra_info["profiled"]``. The search of
+``tools/compare_benchmarks.py`` does not find those files, and the tool does
+not compare a profiled file with one that is not (exit status 3).
+
 Threads of BLAS and benchmarks
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -52,6 +77,111 @@ the same commit, pass explicit files to the comparison tool::
     make benchmark-dense THREADS=1 BENCHMARK_FILE=bench_t1
     make benchmark-dense THREADS=4 BENCHMARK_FILE=bench_t4
     python tools/compare_benchmarks.py <json of t1> <json of t4>
+
+Writing benchmarks
+~~~~~~~~~~~~~~~~~~
+
+A benchmark module is ``test_<subject>_benchmarks.py`` in the directory of the
+tests of the same subject. It has the following structure (see
+``test/basic_operators/test_operator_methods_benchmarks.py``):
+
+#. A docstring that says *what is measured*, the *inputs* and *how*.
+#. The inputs: names (``pytest.param(..., id=...)``) that are known without
+   building anything, and the objects built from them. Give an explicit
+   identifier to every case, instead of parametrizing with objects: the
+   identifiers of the latter are positional (``op10``, ``basis44``) and
+   change when a case is added, and the saved files are compared by
+   identifier. ``case(*values)`` of ``test/benchmark_utils.py`` makes them.
+   Build the objects lazily: a function with ``functools.lru_cache`` that
+   builds the object the first time that a test asks for it, so collecting the
+   tests is cheap (``pytest --collect-only`` of the projections took more than
+   50 s with ``CHAIN_SIZE=20`` when it built everything at import) and a run
+   of a subset builds only what it uses. Do not modify the dictionaries of
+   ``test.helper``, which the other tests share: keep your own.
+#. ``@pytest.mark.benchmark(group="bench_<subject>")`` and one test per
+   function of the library, ``test_<function>_benchmark``, over the cases.
+   The body only prepares the arguments and calls ``run_benchmark``; the
+   checks go outside of the function that is timed.
+#. The module is named ``test_<subject>_benchmarks.py``, and is a new set in the
+   ``Makefile`` (``BENCHMARK_SETS`` and ``BENCHMARK_FILES_<set>``). That is the
+   only list: ``tools/compare_benchmarks.py`` and
+   ``tools/set_benchmark_reference.py`` read it, and
+   ``test/test_benchmark_sets.py`` fails if a module is not registered.
+
+A test that runs a slow case to check its result (a free energy, say) but does
+not time it is not a benchmark: it does not use the ``benchmark`` fixture, and
+its file and tests do not have ``benchmark`` in the name (for instance
+``test/meanfield/test_symmetry_breaking_large.py``).
+
+The helpers are in ``test/benchmark_utils.py``:
+
+* ``BENCHMARKS`` is true if the environment variable ``BENCHMARKS`` asks for
+  the benchmarks (``BENCHMARKS=0``, ``false``, ``no`` and ``off`` do not).
+  The tests that use the ``benchmark`` fixture are skipped by
+  ``test/conftest.py`` otherwise, so they do not need a ``skipif``. Build the
+  expensive objects, and the lists of cases that depend on them, only
+  ``if BENCHMARKS:``.
+* ``run_benchmark(benchmark, func)`` times ``func``. It makes one call that
+  is not measured (the first call is usually the slowest), repeats the fast
+  functions in each round, so the times are per call and not close to the
+  resolution of the clock, and adds rounds until the benchmark lasts
+  ``BENCHMARK_MIN_TIME`` seconds (0.02 by default; ``0`` runs only the
+  minimum number of rounds). Raise it to reduce the noise of the comparisons.
+* The objects cache their results (``simplify``, ``to_qutip``,
+  ``partial_trace``, ...), so timing repeated calls on the same object times
+  the cache. To measure the computation, pass ``setup=cold(template)``: every
+  round receives a deep copy. A deep copy also copies the caches that are
+  full, so the templates must be snapshots taken when the module is imported
+  (``copy.deepcopy``), not objects shared with other tests.
+* ``from test.benchmark_utils import test_reference_benchmark`` adds a
+  measure of the speed of the machine to the saved file.
+
+Sizes: the benchmarks of the cost that grows polynomially with the number of
+sites use the chain of ``CHAIN_SIZE`` (``test.helper``), to see how the
+algorithms scale. The ones that are exponential (``norm`` or ``to_qutip`` of
+the whole system, ``expm``, an operator that is a dense block over the whole
+chain, ...) do not fit in a chain of 20 sites, where they need all the memory:
+they are dense benchmarks, with their own sizes, or use an object of fixed
+size. Be careful with the objects of ``test.helper``: they are made for the
+size of the chain, and some of them are exponential even for methods that look
+cheap (``to_qutip(block)`` covers the block and also all the sites where the
+operator acts, so for an operator that acts on the whole chain it returns the
+operator of the whole system). Leave out the cases that take
+less than a few microseconds (the method returns the operator itself): they
+cannot be measured and only produce false regressions.
+
+Do not trust a sample: check all the cases of a new module with ``make
+benchmark-scaling`` (or ``python tools/benchmark_scaling.py <module>``). It
+runs every case once with chains of 10, 12 and 14 sites
+(``BENCHMARK_SCALING_SIZES`` selects others, and ``BENCHMARK_SCALING_OPTIONS``
+passes options such as ``--timeout`` and ``--memory-gb``), with a limit of time
+and memory, and projects the time of each case to ``BENCHMARK_CHAIN_SIZE``
+sites, repeating the growth per site of the last steps. It reports the cases
+that fail, that do not finish, or that are projected to take more than 60
+seconds per call (``--max-call-time``), and prints the projected total time. A
+cost that grows with a high power is accepted if the projection is feasible:
+the operator of ``test_projections_benchmarks.py`` has about N**4 terms, and its
+projections grow with N**4 to N**5. Sizes below 10 may have other cases
+(``test_expect_benchmarks.py`` includes the exact Gibbs states of up to 8
+sites).
+
+The dashboard
+-------------
+
+The workflow ``.github/workflows/benchmark.yml`` runs ``make
+benchmark-dashboard`` on each push to ``master`` and publishes the history of
+the results in the GitHub Pages of the repository (branch ``gh-pages``,
+directory ``dev/bench``). It does not run the sets of benchmarks: they take too
+long for a runner and their results are too noisy to follow there. It runs the
+few cases listed in ``test/dashboard_benchmarks.py`` (a mean field with
+three-body terms, two MaxEnt evolutions and some projections, with
+``BENCHMARK_DASHBOARD_CHAIN_SIZE`` sites, 10 by default, and a reference
+benchmark to calibrate the speed of the runner). To add a case, add its
+``(module, function, identifier)`` to the list; to see what the workflow will
+run, ``make benchmark-dashboard BENCHMARK_DASHBOARD_JSON=/tmp/out.json``
+(about 20 seconds). ``test/test_dashboard_benchmarks.py`` checks that the cases
+exist: the history of a case that is renamed stops, and the dashboard starts
+a new one.
 
 Code conventions
 ----------------

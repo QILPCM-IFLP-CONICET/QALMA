@@ -108,6 +108,7 @@ version = { attr = "qalma.version.__version__" }
 testpaths = ["test"]
 markers = [
     "benchmark: performance benchmarks (need the `bench` extra and BENCHMARKS=1)",
+    "dashboard: benchmarks tracked by the dashboard (see test/dashboard_benchmarks.py)",
 ]
 
 # ── Formato ──────────────────────────────────────────────────────────────────
