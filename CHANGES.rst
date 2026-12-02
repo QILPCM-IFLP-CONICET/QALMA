@@ -200,6 +200,19 @@ Benchmarks
   also only check results, no longer call them benchmarks. The three are still
   enabled by ``BENCHMARKS=1``, and their output directory is still
   ``benchmark_results`` (``tools/plot_variational_mf_paper.py`` reads it).
+* New benchmarks of the correlation estimators
+  (``make benchmark-correlations``, ``test/correlations/test_correlations_benchmarks.py``):
+  ``reduced_state``, ``negativity``, ``log_negativity``, ``mutual_information``,
+  ``entanglement_entropy``, ``concurrence``, ``entanglement_of_formation`` and
+  ``pairwise`` (over the edges and over all the pairs), on a product state, on
+  a mixture of product states and on an exactly reduced Gibbs state of eight
+  sites, with subsystems of up to five sites each (dense states of dimension
+  ``4**k``). ``negativity``, ``log_negativity`` and ``mutual_information``
+  return zero on a product state without computing anything, so they are not
+  measured on it (``test_dense_path_cases_are_not_product_states`` checks that
+  the cases that remain are not product states). With ``CHAIN_SIZE=20``, one
+  call takes less than 0.5 s; the most expensive are the estimators on
+  subsystems of five sites.
 * New benchmarks of the solvers of the evolution of the generator
   (``make benchmark-evolution``, ``test/evolution/test_evolution_benchmarks.py``):
   ``series_evolution``, ``compute_mean_field_state``, ``update_basis`` and

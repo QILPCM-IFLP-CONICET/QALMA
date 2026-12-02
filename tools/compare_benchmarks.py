@@ -257,6 +257,7 @@ def main(argv=None):
             "pauli",
             "covariance",
             "evolution",
+            "correlations",
             "dense",
         ):
             print("\n", 60 * "-")
