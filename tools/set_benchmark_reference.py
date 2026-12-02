@@ -32,6 +32,7 @@ def main():
         "evolution",
         "correlations",
         "io",
+        "gaussian",
         "dense",
     ]
     platform_path = get_platform_path()

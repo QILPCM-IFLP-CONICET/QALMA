@@ -259,6 +259,7 @@ def main(argv=None):
             "evolution",
             "correlations",
             "io",
+            "gaussian",
             "dense",
         ):
             print("\n", 60 * "-")
