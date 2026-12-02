@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796215777121,
+  "lastUpdate": 1796219085185,
   "repoUrl": "https://github.com/QILPCM-IFLP-CONICET/QALMA",
   "entries": {
     "QALMA benchmarks": [
@@ -80,6 +80,84 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.06389505011353147",
             "extra": "mean: 1.1153037373333348 sec\nrounds: 3"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "mmatera@fisica.unlp.edu.ar",
+            "name": "mmatera"
+          },
+          "committer": {
+            "email": "mmatera@fisica.unlp.edu.ar",
+            "name": "mmatera"
+          },
+          "distinct": true,
+          "id": "8b17093c6263a72c5990e34dd50bffb444e243a3",
+          "message": "fix pytest windows workflow",
+          "timestamp": "2026-12-02T10:44:05-03:00",
+          "tree_id": "85fad106f8f3f298d03b8f406da17e7c9e6bfb1a",
+          "url": "https://github.com/QILPCM-IFLP-CONICET/QALMA/commit/8b17093c6263a72c5990e34dd50bffb444e243a3"
+        },
+        "date": 1796219084651,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_reference_benchmark",
+            "value": 958.9045161551966,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000019237584570743502",
+            "extra": "mean: 1.0428567006958933 msec\nrounds: 431"
+          },
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_operator_to_n_body-gibbs_sz_as_product-1]",
+            "value": 34.41960576540572,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0003294920077049622",
+            "extra": "mean: 29.053209000001818 msec\nrounds: 3"
+          },
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
+            "value": 1050.3948557834547,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00005426630137345021",
+            "extra": "mean: 952.0229411768522 usec\nrounds: 17"
+          },
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_operator_to_n_body-gibbs_sz_as_product-2]",
+            "value": 879.8615650943372,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0004517197310894681",
+            "extra": "mean: 1.1365424285725925 msec\nrounds: 14"
+          },
+          {
+            "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
+            "value": 5.5013183634390534,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000439210102976257",
+            "extra": "mean: 181.77461000000505 msec\nrounds: 3"
+          },
+          {
+            "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
+            "value": 4.4428470270233165,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0008902662147145008",
+            "extra": "mean: 225.0808983333362 msec\nrounds: 3"
+          },
+          {
+            "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
+            "value": 23.854473589258617,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0003526356715280418",
+            "extra": "mean: 41.92085799999745 msec\nrounds: 3"
+          },
+          {
+            "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
+            "value": 1.346015609660459,
+            "unit": "iter/sec",
+            "range": "stddev: 0.12460183927795905",
+            "extra": "mean: 742.9334346666726 msec\nrounds: 3"
           }
         ]
       }
