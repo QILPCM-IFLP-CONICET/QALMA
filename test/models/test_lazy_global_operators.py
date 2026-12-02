@@ -1,6 +1,7 @@
 """Tests of the lazy evaluation of the global operators of a system."""
 
 import copy
+import pickle
 
 import numpy as np
 import pytest
@@ -59,7 +60,9 @@ def test_lazy_and_full_loading_agree(model_kwargs):
     names = [
         name for name in full.operators["global_operators"] if isinstance(name, str)
     ]
-    assert set(full.spec["model"].global_ops) <= set(names)
+    assert "Hamiltonian" in names
+    for name in set(full.spec["model"].global_ops) - set(names):
+        assert build_system(**model_kwargs).global_operator(name) is None
     for name in names:
         lazy = build_system(**model_kwargs)
         assert np.allclose(
@@ -81,3 +84,15 @@ def test_unknown_global_operator_is_none(model_kwargs):
     """A name that is not an operator of the model gives ``None``."""
     system = build_system(**model_kwargs)
     assert system.global_operator("there is no such operator") is None
+
+
+def test_evaluating_operators_does_not_change_the_model(model_kwargs):
+    """The operators that cannot be evaluated are not removed from the model,
+    which is shared, so a system equals its copies whenever they are made."""
+    system = build_system(**model_kwargs)
+    names = set(system.spec["model"].global_ops)
+    early_copy = pickle.loads(pickle.dumps(system))
+    len(system.operators["global_operators"])
+    assert set(system.spec["model"].global_ops) == names
+    assert system == early_copy
+    assert system == pickle.loads(pickle.dumps(system))

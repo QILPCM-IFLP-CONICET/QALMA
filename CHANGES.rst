@@ -273,7 +273,11 @@ Benchmarks
   the operators of the model (2 ms instead of 0.26 s for a system alone). A
   description of the model that cannot be evaluated (a crafted file, for
   instance) is now reported when its operator is first requested, not when the
-  system is loaded; no code is run in either case. The tests
+  system is loaded; no code is run in either case. An operator that cannot be
+  evaluated is no longer removed from ``system.spec["model"].global_ops``
+  (the model is shared, so its content depended on when the operators were
+  evaluated, and a system could differ from its copies); the system
+  remembers it and ``global_operator`` returns ``None``. The tests
   ``test_lazy_global_operators.py`` check what the system evaluates and that
   each operator is the same as with the full evaluation.
 * New benchmarks of the covariance scalar product between sums of operators
