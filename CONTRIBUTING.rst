@@ -165,6 +165,24 @@ projections grow with N**4 to N**5. Sizes below 10 may have other cases
 (``test_expect_benchmarks.py`` includes the exact Gibbs states of up to 8
 sites).
 
+The dashboard
+-------------
+
+The workflow ``.github/workflows/benchmark.yml`` runs ``make
+benchmark-dashboard`` on each push to ``master`` and publishes the history of
+the results in the GitHub Pages of the repository (branch ``gh-pages``,
+directory ``dev/bench``). It does not run the sets of benchmarks: they take too
+long for a runner and their results are too noisy to follow there. It runs the
+few cases listed in ``test/dashboard_benchmarks.py`` (a mean field with
+three-body terms, two MaxEnt evolutions and some projections, with
+``BENCHMARK_DASHBOARD_CHAIN_SIZE`` sites, 10 by default, and a reference
+benchmark to calibrate the speed of the runner). To add a case, add its
+``(module, function, identifier)`` to the list; to see what the workflow will
+run, ``make benchmark-dashboard BENCHMARK_DASHBOARD_JSON=/tmp/out.json``
+(about 20 seconds). ``test/test_dashboard_benchmarks.py`` checks that the cases
+exist: the history of a case that is renamed stops, and the dashboard starts
+a new one.
+
 Code conventions
 ----------------
 
