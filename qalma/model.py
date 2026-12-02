@@ -19,7 +19,7 @@ import logging
 import pickle
 import re
 import warnings
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 import numpy as np
 import qutip  # type: ignore[import-untyped]
@@ -425,7 +425,7 @@ class SystemDescriptor:
             "global_operators": _GlobalOperators(self._load_global_ops),
         }
         self._constraints_loaded = False
-        self._unavailable_global_ops = set()
+        self._unavailable_global_ops: Set[str] = set()
         self._subsystems_cache = {}
         self._jw_strings = None
         if _load_operators:
