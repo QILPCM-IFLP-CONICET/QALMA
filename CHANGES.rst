@@ -428,6 +428,25 @@ Changes
   use the previous evaluation, and the choice is logged at ``INFO`` level.
   The ``method`` of the optimizer receives the gradient and, if it uses it,
   the Hessian, and no longer receives derivatives that it does not use.
+* The global operators of a ``SystemDescriptor`` are evaluated when they are
+  requested, not when the system is built, copied or loaded from a file.
+  ``global_operator(name)`` evaluates only ``name`` (and the conserved
+  quantities of the model, which are cheap), instead of all the operators of
+  the model; reading ``system.operators["global_operators"]`` as a whole
+  (looking up a key, iterating) still evaluates all of them. Building a system
+  takes 4 ms instead of 0.26 s to 0.45 s for the spin models (47 ms instead of
+  0.14 s for the Hubbard chain), the first ``Hamiltonian`` takes half as long
+  as before, and ``load_operators`` and ``Simulation.load`` no longer pay for
+  the operators of the model (2 ms instead of 0.26 s for a system alone). A
+  description of the model that cannot be evaluated (a crafted file, for
+  instance) is now reported when its operator is first requested, not when the
+  system is loaded; no code is run in either case. An operator that cannot be
+  evaluated is no longer removed from ``system.spec["model"].global_ops``
+  (the model is shared, so its content depended on when the operators were
+  evaluated, and a system could differ from its copies); the system
+  remembers it and ``global_operator`` returns ``None``. The tests
+  ``test_lazy_global_operators.py`` check what the system evaluates and that
+  each operator is the same as with the full evaluation.
 * ``orthogonalize_basis_cholesky`` raises ``numpy.linalg.LinAlgError`` if the
   operators are linearly dependent, as ``orthogonalize_basis_svd`` does. It
   used to return an empty list or a single operator.
