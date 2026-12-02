@@ -28,6 +28,7 @@ def main():
         "operators",
         "orthogonalize",
         "pauli",
+        "covariance",
         "dense",
     ]
     platform_path = get_platform_path()
