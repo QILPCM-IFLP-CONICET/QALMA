@@ -253,6 +253,7 @@ def main(argv=None):
             "projections",
             "expect",
             "operators",
+            "orthogonalize",
             "dense",
         ):
             print("\n", 60 * "-")
