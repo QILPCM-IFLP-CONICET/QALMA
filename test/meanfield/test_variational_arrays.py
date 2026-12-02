@@ -13,6 +13,7 @@ import logging
 import numpy as np
 import pytest
 import qutip
+from scipy.optimize import minimize
 
 from qalma.alpsmodels import model_from_alps_xml
 from qalma.geometry import graph_from_alps_xml
@@ -32,7 +33,6 @@ from qalma.model import SystemDescriptor, build_system
 from qalma.operators.quadratic import build_quadratic_form_from_operator
 from qalma.operators.states import ProductDensityOperator
 from qalma.projections import n_body_projection
-from scipy.optimize import minimize
 
 LOGGER_NAME = "qalma.meanfield.variational"
 
@@ -255,7 +255,8 @@ def test_closed_multiplets_give_the_same_family_of_states(count):
         )
 
     assert best(mine) == pytest.approx(best(reference), abs=1e-7)
-    
+
+
 def test_generators_have_the_free_energy_and_gradient_of_the_operator_route():
     """At equal fields, both routes define the same family of states.
 
