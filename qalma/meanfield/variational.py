@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, Optional, Sequence, Tuple, cast
 
 import numpy as np
 from numpy.random import random_sample as _random_sample
+from qutip import Qobj  # type: ignore[import-untyped]
 from scipy.optimize import minimize as _minimize
 
 from qalma.operators import OneBodyOperator, Operator
@@ -535,9 +536,18 @@ class _ArrayBackend(_OperatorBackend):
     def as_operator(self, state: Any) -> ProductDensityOperator:
         """Return ``state`` as an operator."""
         if state.operator is None:
-            names = list(self.system.sites)
+            dims = self.system.dimensions
+            # Hand over the QuTiP factors, so that the first operation of
+            # the state does not have to convert them.
+            factors = {
+                name: Qobj(rho, dims=[[dims[name]], [dims[name]]])
+                for name, rho in zip(self.system.sites, state.rhos)
+            }
             state.operator = ProductDensityOperator(
-                dict(zip(names, state.rhos)), system=self.system, normalized=True
+                factors,
+                system=self.system,
+                normalized=True,
+                _qutip_factors=factors,
             )
         return state.operator
 
