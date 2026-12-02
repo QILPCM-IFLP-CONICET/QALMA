@@ -1,7 +1,6 @@
 """Expressions of the models are data: they cannot run arbitrary code."""
 
 import pytest
-from pathlib import Path
 
 from qalma.model import build_system
 from qalma.utils import eval_expr
@@ -57,9 +56,14 @@ def test_builtins_are_not_available(name):
 
 
 def test_model_parameters_cannot_run_code(tmp_path):
-    marker = Path(tmp_path) / "marker"
-    system = build_system("chain lattice", "spin", L=2, h=f"open({str(marker)!r}, 'w')")
-    # The operators of the model are evaluated when they are requested.
+    marker = tmp_path / "marker"
+    # The parameters are evaluated when the operators of the model are
+    # requested, or earlier, when the model is built: it depends on whether the
+    # text of the path is syntactically valid (``/tmp/...`` is, as a division;
+    # ``C:\Users\...`` is not).
     with pytest.raises(SyntaxError):
+        system = build_system(
+            "chain lattice", "spin", L=2, h=f"open({str(marker)!r}, 'w')"
+        )
         system.global_operator("Hamiltonian")
     assert not marker.exists()
