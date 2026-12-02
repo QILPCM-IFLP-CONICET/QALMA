@@ -29,6 +29,10 @@ Running and comparing
   with memory from a local perturbation, and single basis from a polarized
   state) and three projections. The tests are marked with ``dashboard`` and
   ``test/test_dashboard_benchmarks.py`` checks that they exist.
+  A second dashboard (``dev/bench/normalized``) shows the times divided by
+  that of the reference benchmark of the same run
+  (``tools/normalize_benchmarks.py``), because the runners differ in CPU and
+  load.
 * The sets are defined only in the ``Makefile`` (``BENCHMARK_SETS`` and
   ``BENCHMARK_FILES_<set>``), and the targets ``benchmark-<set>`` are generated
   from them. ``tools/compare_benchmarks.py`` and

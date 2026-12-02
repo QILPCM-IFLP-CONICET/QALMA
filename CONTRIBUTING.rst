@@ -183,6 +183,14 @@ run, ``make benchmark-dashboard BENCHMARK_DASHBOARD_JSON=/tmp/out.json``
 exist: the history of a case that is renamed stops, and the dashboard starts
 a new one.
 
+The runners have different CPUs and loads, so the raw series move together
+from one run to another. The workflow also publishes a second dashboard
+(``dev/bench/normalized``) where each time is divided by that of
+``test_reference_benchmark`` in the same run (``tools/normalize_benchmarks.py``,
+median by default). That removes what scales the whole run, such as the speed
+of the CPU, but not the contention that affects some benchmarks more than
+others.
+
 Code conventions
 ----------------
 
