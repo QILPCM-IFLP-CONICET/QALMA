@@ -30,6 +30,7 @@ def main():
         "pauli",
         "covariance",
         "evolution",
+        "correlations",
         "dense",
     ]
     platform_path = get_platform_path()
