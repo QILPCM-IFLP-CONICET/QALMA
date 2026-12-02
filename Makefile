@@ -108,7 +108,7 @@ docs-clean:
 # file) and, if needed, BENCHMARK_OPTIONS_<set> (options of pytest). Also add
 # it to the lists of tools/compare_benchmarks.py and
 # tools/set_benchmark_reference.py.
-BENCHMARK_SETS = expect commutators gram projections operators orthogonalize pauli
+BENCHMARK_SETS = expect commutators gram projections operators orthogonalize pauli covariance
 BENCHMARK_FILES_expect = test/states/test_expect_benchmark.py
 BENCHMARK_FILES_commutators = test/basic_operators/test_operator_functions_benchmarks.py
 BENCHMARK_FILES_gram = test/scalar_product/test_gram_benchmarks.py
@@ -116,6 +116,7 @@ BENCHMARK_FILES_projections = test/states/test_projections_benchmark.py
 BENCHMARK_FILES_operators = test/basic_operators/test_operator_methods_benchmarks.py
 BENCHMARK_FILES_orthogonalize = test/scalar_product/test_orthogonalize_benchmarks.py
 BENCHMARK_FILES_pauli = test/pauli/test_pauli_benchmarks.py
+BENCHMARK_FILES_covariance = test/scalar_product/test_covariance_benchmarks.py
 BENCHMARK_FILES_dense = test/dense/test_dense_benchmarks.py
 BENCHMARK_OPTIONS_expect = -x
 BENCHMARK_OPTIONS_projections = -s -x

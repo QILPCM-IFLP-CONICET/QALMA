@@ -200,6 +200,17 @@ Benchmarks
   also only check results, no longer call them benchmarks. The three are still
   enabled by ``BENCHMARKS=1``, and their output directory is still
   ``benchmark_results`` (``tools/plot_variational_mf_paper.py`` reads it).
+* New benchmarks of the covariance scalar product between sums of operators
+  (``make benchmark-covariance``, ``test_covariance_benchmarks.py``): the fast
+  kernel (``fast_cov_prod_sp``) and the general implementation, relative to a
+  product Gibbs state and to a mixture of product states, over the total
+  ``Sx``, the Hamiltonian, its square (210 terms with ``CHAIN_SIZE=20``) and
+  sums of dense blocks of three and five sites. The test
+  ``test_covariance_paths_agree`` checks that both implementations give the
+  same value. With ``CHAIN_SIZE=20`` the fast kernel takes 5 ms for the
+  Hamiltonian (the general one, 27 ms) and 0.22 s for its square; for the
+  total ``Sx`` the general implementation (0.7 ms) is faster than the kernel
+  (1.7 ms).
 * New benchmarks of the Pauli operators (``make benchmark-pauli``,
   ``test/pauli/test_pauli_benchmarks.py``): the arithmetic of
   ``PauliSumOperator`` (``mul``, ``commutator``, ``anticommutator``, ``add``),
