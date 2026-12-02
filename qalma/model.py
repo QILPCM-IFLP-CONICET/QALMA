@@ -425,6 +425,7 @@ class SystemDescriptor:
             "global_operators": _GlobalOperators(self._load_global_ops),
         }
         self._constraints_loaded = False
+        self._unavailable_global_ops = set()
         self._subsystems_cache = {}
         self._jw_strings = None
         if _load_operators:
@@ -524,6 +525,7 @@ class SystemDescriptor:
             "global_operators": _GlobalOperators(self._load_global_ops),
         }
         state_dict["_constraints_loaded"] = False
+        state_dict["_unavailable_global_ops"] = set()
         self.__dict__.update(state_dict)
 
     def subsystem(self, sites: frozenset):
@@ -1335,6 +1337,8 @@ class SystemDescriptor:
             self._load_site_operators()
         self._load_constraint_operators()
 
+        if name in self._unavailable_global_ops:
+            return None
         result = dict.get(self.operators["global_operators"], name)
         if result is not None:
             logger.info("%s already defined. Return from cache.", name)
@@ -1360,7 +1364,7 @@ class SystemDescriptor:
             site_terms = tuple(term for term in site_terms if term)
         except ValueError as exc:
             logger.debug("%s aborting evaluation of %s.", exc.args, name)
-            model.global_ops.pop(name)
+            self._unavailable_global_ops.add(name)
             return None
 
         # Process bond terms
@@ -1373,7 +1377,7 @@ class SystemDescriptor:
 
         except ValueError as exc:
             logger.debug("%s aborting evaluation of %s.", exc.args, name)
-            model.global_ops.pop(name)
+            self._unavailable_global_ops.add(name)
             return None
 
         # Process loop terms
@@ -1386,7 +1390,7 @@ class SystemDescriptor:
 
         except ValueError as exc:
             logger.debug("%s Aborting evaluation of %s.", exc.args, name)
-            model.global_ops.pop(name)
+            self._unavailable_global_ops.add(name)
             return None
 
         interaction_terms = bond_terms + loop_terms
