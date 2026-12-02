@@ -4,6 +4,8 @@ import platform
 import subprocess
 import sys
 
+from benchmark_sets import benchmark_sets
+
 
 def get_platform_path():
     plat = platform.system()
@@ -20,23 +22,6 @@ def get_commit_hash(ref="master"):
 
 
 def main():
-    benchmark_sets = [
-        "gram",
-        "commutators",
-        "projections",
-        "expect",
-        "operators",
-        "orthogonalize",
-        "pauli",
-        "covariance",
-        "evolution",
-        "correlations",
-        "io",
-        "gaussian",
-        "models",
-        "meanfield",
-        "dense",
-    ]
     platform_path = get_platform_path()
     bench_dir = f".benchmarks/{platform_path}/"
     if len(sys.argv) == 1:
@@ -56,7 +41,7 @@ def main():
         )
         sys.exit(1)
 
-    for bench_set in benchmark_sets:
+    for bench_set in benchmark_sets():
         # Find files with the commit hash of the reference
         # The files look like: *{bench_set}*<hash>.json
         pattern = os.path.join(bench_dir, f"*{bench_set}*{reference_hash}.json")

@@ -111,7 +111,7 @@ Benchmarks
   growth per site of the last steps), and reports the cases that fail, that do not
   finish, or that are projected to take more than 60 s per call, together with the
   projected total time. It does not ask for a growth slower than a given polynomial: an
-  input of N**4 terms, as the operators of ``test_projections_benchmark.py``, grows
+  input of N**4 terms, as the operators of ``test_projections_benchmarks.py``, grows
   with N**4 to N**5. A run that exceeds ``--timeout`` is not blamed on the test that
   was running, unless it had been running for much longer than before. It reports
   the two cases above in the previous version of the module.
@@ -147,7 +147,7 @@ Benchmarks
   ``CHAIN_SIZE=10``; every state and operator is kept). ``make
   benchmark-projections`` no longer uses ``--ff``, which reordered the tests
   according to the failures of the previous run.
-* ``test_projections_benchmark.py`` follows the structure of the other modules:
+* ``test_projections_benchmarks.py`` follows the structure of the other modules:
   it has a docstring, the cases have explicit identifiers (the same as before),
   the terms and the squares of the operators are built the first time that a
   test uses them (collecting it with ``CHAIN_SIZE=20`` takes 20 s instead of
@@ -158,7 +158,7 @@ Benchmarks
   ``CHAIN_SIZE=10``). New test ``test_term_sites_match_name``
   checks that the number of sites that the name of a term promises is the real
   one. Compare these results only with files saved after this change.
-* ``test_expect_benchmark.py`` follows the same structure, and it renamed the
+* ``test_expect_benchmarks.py`` follows the same structure, and it renamed the
   test ``test_benchmark_expect`` to ``test_expect_benchmark`` (the saved files
   do not match by name; the identifiers of the cases are the same). It no
   longer modifies ``OBSERVABLE_CASES`` and ``TEST_CASES_STATES`` of
@@ -189,7 +189,7 @@ Benchmarks
   (``test_commutators_do_not_vanish`` checks that the other cases do not
   vanish). The tests of ``test_dense_benchmarks.py`` are renamed to
   ``test_<function>_benchmark``.
-* The tests of ``test_projections_benchmark.py`` are renamed to
+* The tests of ``test_projections_benchmarks.py`` are renamed to
   ``test_<function>_benchmark`` (``test_benchmark_nbody_projection`` is now
   ``test_nbody_projection_benchmark``, and the others get the suffix).
 * ``test/meanfield/test_symmetry_breaking_benchmarks.py`` is now
@@ -298,6 +298,18 @@ Benchmarks
   differences, which takes most of the time (84 evaluations of the free
   energy in the profile). An analytic gradient would be the first thing to try
   to speed it up.
+* The sets of benchmarks are defined only in the ``Makefile``
+  (``BENCHMARK_SETS`` and ``BENCHMARK_FILES_<set>``). ``tools/compare_benchmarks.py``
+  and ``tools/set_benchmark_reference.py`` used to keep their own copies of the
+  list, and each new set had to be added to the three; they now read the
+  ``Makefile`` through ``tools/benchmark_sets.py``. The test
+  ``test/test_benchmark_sets.py`` checks that the files exist and that every
+  ``test/<subject>/test_*_benchmarks.py`` is a set.
+* ``test_expect_benchmark.py`` and ``test_projections_benchmark.py`` are renamed
+  to ``test_expect_benchmarks.py`` and ``test_projections_benchmarks.py``, as the
+  other modules. The ids of their tests do not change, but the saved results
+  refer to the file: regenerate the references (``make benchmark-set-reference``
+  after running the sets).
 * New benchmarks of the covariance scalar product between sums of operators
   (``make benchmark-covariance``, ``test_covariance_benchmarks.py``): the fast
   kernel (``fast_cov_prod_sp``) and the general implementation, relative to a
