@@ -29,6 +29,7 @@ def main():
         "orthogonalize",
         "pauli",
         "covariance",
+        "evolution",
         "dense",
     ]
     platform_path = get_platform_path()

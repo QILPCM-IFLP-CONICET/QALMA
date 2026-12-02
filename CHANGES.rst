@@ -200,6 +200,18 @@ Benchmarks
   also only check results, no longer call them benchmarks. The three are still
   enabled by ``BENCHMARKS=1``, and their output directory is still
   ``benchmark_results`` (``tools/plot_variational_mf_paper.py`` reads it).
+* New benchmarks of the solvers of the evolution of the generator
+  (``make benchmark-evolution``, ``test/evolution/test_evolution_benchmarks.py``):
+  ``series_evolution``, ``compute_mean_field_state``, ``update_basis`` and
+  ``adaptive_maxent_evolution`` (single basis with first-order evolution, and
+  adaptive bases with memory), for a polarized generator and for a local
+  perturbation, with bases of order 2 and 3. The Hamiltonian has a field along
+  ``z``: with the isotropic Heisenberg Hamiltonian of ``test.helper`` alone,
+  ``Sx_total`` is conserved and the polarized state does not evolve
+  (``test_evolution_inputs_are_not_trivial`` checks that the observable
+  changes). With ``CHAIN_SIZE=20`` one call takes from 0.04 s to 5.7 s (the
+  adaptive solver with memory and order 3 from the local perturbation); the
+  cost hardly depends on the chain because the evolution stays near the site.
 * New benchmarks of the covariance scalar product between sums of operators
   (``make benchmark-covariance``, ``test_covariance_benchmarks.py``): the fast
   kernel (``fast_cov_prod_sp``) and the general implementation, relative to a

@@ -256,6 +256,7 @@ def main(argv=None):
             "orthogonalize",
             "pauli",
             "covariance",
+            "evolution",
             "dense",
         ):
             print("\n", 60 * "-")
