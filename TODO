@@ -5,3 +5,8 @@
 * Implement MonterCarlo.
 * Improve partial traces of Gibbs states. 
 
+
+
+* remove duplicated functionalities in projections.
+* make lazy load of the global operators to make faster operations of read SystemDescription objects
+

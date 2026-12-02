@@ -258,6 +258,7 @@ def main(argv=None):
             "covariance",
             "evolution",
             "correlations",
+            "io",
             "dense",
         ):
             print("\n", 60 * "-")
