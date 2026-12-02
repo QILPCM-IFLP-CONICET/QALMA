@@ -200,8 +200,10 @@ def test_quadratic_form_depends_on_the_reference_state(model):
 def test_generators_have_the_free_energy_and_gradient_of_the_operator_route():
     """At equal fields, both routes define the same family of states.
 
-    The generic position gives non degenerate weights, so the modes are
-    determined up to their sign.
+    Only the lowest mode is compared: it is non degenerate (the next
+    weights form a degenerate pair, and which vector of the pair is kept
+    depends on the diagonalizer, so it differs between platforms), so it is
+    determined up to its sign.
     """
     system, ham = _chain(5)
     sigma = _random_state(system, 3)
@@ -209,7 +211,7 @@ def test_generators_have_the_free_energy_and_gradient_of_the_operator_route():
     names = list(system.sites)
     index = {name: pos for pos, name in enumerate(names)}
     dimensions = dict(system.dimensions)
-    count = 2
+    count = 1
 
     kernel = ProductStateKernel.from_operators(ham, [], None)
     gens_a, k0_a = kernel.reference_generators(rhos, count)
