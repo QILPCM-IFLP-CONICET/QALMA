@@ -1,12 +1,37 @@
+# TODO
 
-* Implement translation symmetries and diagonalizations by sectors.
-* Implement Majorana Fermions
-* Implement Quantum Maps
-* Implement MonterCarlo.
-* Improve partial traces of Gibbs states. 
+## Features to implement
 
+- [ ] Translation symmetries and sector-based diagonalization.
+- [ ] Majorana fermions.
+- [ ] Quantum maps.
+- [ ] Monte Carlo simulations.
 
+## Refactoring and maintenance
 
-* remove duplicated functionalities in projections.
-* make lazy load of the global operators to make faster operations of read SystemDescription objects
+- [ ] Remove duplicated functionality in the projection modules.
+- [ ] Clean up the n-body projection implementation. A branch is consistently faster than Schmidt recursion for `n ≥ 2`. Keep `schmidt_dec_rest_last_qutip_operator`, which decomposes block operators into sums of products.
+- [ ] Make global operators load lazily to speed up operations on `SystemDescription` objects read from disk.
+- [ ] Fix the handling of `QALMA_ALLTESTS=0`, which is currently interpreted as true in four files.
+- [ ] Define the `to_qutip` policy for blocks.
+- [ ] Reconsider the validation tests that are enabled by `BENCHMARKS=1`. They were intentionally left enabled because the plan was to remove them, along with the `BENCHMARKS` variable, in favor of pytest's name-based filtering.
 
+## Performance improvements and investigations
+
+### Implemented candidates not yet pursued
+
+- [ ] Implement an analytical gradient for `variational_quadratic_mfa`. BFGS currently estimates the gradient using finite differences; `gibbs_meanfield_partial_trace` takes between 0.9 and 2.6 s.
+- [ ] Optimize `build_boson_system_from_quadratic_form`: checks and contractions take as much time as the transformation itself. Also investigate why `bogoliubov_reduced` with a zero mode takes about 2.8 times longer than the stable form.
+- [ ] Investigate the performance difference between SVD-based and Cholesky-based orthogonalization; SVD is about 12 times slower.
+- [ ] Introduce a size threshold for the fast covariance kernel, which is slower than the general kernel for small sums (`SX_TOTAL`).
+- [ ] Investigate whether indexing `DenseTermCache` by object identity causes cache misses in real-world usage.
+- [ ] Cache the dense form used by exact Gibbs reduction. Exact Gibbs reduction currently re-diagonalizes on every call, whereas pair reduction densifies only once.
+- [ ] Speed up `simplify` of sums of products: simplifying the square of `-sx_total - sx_total^2/(N-1)` (about 11 thousand products, 1457 terms) takes 13 s with 14 sites, about 1 ms per product (it makes the first call of the projection benchmarks of that operator slow, and `make benchmark-scaling` reports it).
+
+## Benchmarking
+
+- [ ] Decide which statistic `compare_benchmarks` should use by default (mean, median, or minimum). Compare the reproducibility of two runs of the same commit on Euterpe. The tool already accepts `--stat`; only its default value needs to change.
+
+## Documentation
+
+- [ ] Document the behavior change introduced in 0032 in `CHANGES.rst` or the Sphinx documentation: a model description that cannot be evaluated now fails on the operator's first use, rather than when the model is loaded. This change is currently documented only in `CHANGES`.
