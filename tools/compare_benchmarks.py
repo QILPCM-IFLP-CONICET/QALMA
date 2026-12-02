@@ -5,6 +5,8 @@ import platform
 import subprocess
 import sys
 
+from benchmark_sets import benchmark_sets
+
 
 def compare_benchmarks(ref_bench, new_bench, threshold=0.05):
     """Compare two sets of benchmarks.
@@ -247,23 +249,7 @@ def main(argv=None):
         master_hash = get_commit_hash("master")
         current_hash = get_commit_hash("HEAD")
 
-        for bench_set in (
-            "gram",
-            "commutators",
-            "projections",
-            "expect",
-            "operators",
-            "orthogonalize",
-            "pauli",
-            "covariance",
-            "evolution",
-            "correlations",
-            "io",
-            "gaussian",
-            "models",
-            "meanfield",
-            "dense",
-        ):
+        for bench_set in benchmark_sets():
             print("\n", 60 * "-")
             ref_file = get_latest_bench_file(master_hash, bench_set)
             new_file = get_latest_bench_file(current_hash, bench_set)

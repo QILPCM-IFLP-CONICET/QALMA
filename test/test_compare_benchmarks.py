@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import pathlib
+import sys
 
 import pytest
 
@@ -12,9 +13,14 @@ TOOL = pathlib.Path(__file__).resolve().parents[1] / "tools" / "compare_benchmar
 @pytest.fixture(name="tool", scope="module")
 def fixture_tool():
     """The module of the tool."""
-    spec = importlib.util.spec_from_file_location("compare_benchmarks", TOOL)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # The tool imports ``benchmark_sets``, from its own directory.
+    sys.path.insert(0, str(TOOL.parent))
+    try:
+        spec = importlib.util.spec_from_file_location("compare_benchmarks", TOOL)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(TOOL.parent))
     return module
 
 

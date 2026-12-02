@@ -105,14 +105,15 @@ docs-clean:
 
 # The sets of benchmarks, each in its own target (benchmark-<set>). To add one,
 # put its name in BENCHMARK_SETS and define BENCHMARK_FILES_<set> (the test
-# file) and, if needed, BENCHMARK_OPTIONS_<set> (options of pytest). Also add
-# it to the lists of tools/compare_benchmarks.py and
-# tools/set_benchmark_reference.py.
+# file) and, if needed, BENCHMARK_OPTIONS_<set> (options of pytest). The tools
+# that compare the results and set the references read these definitions
+# (tools/benchmark_sets.py), and test/test_benchmark_sets.py checks that every
+# test/<subject>/test_*_benchmarks.py is a set.
 BENCHMARK_SETS = expect commutators gram projections operators orthogonalize pauli covariance evolution correlations io gaussian models meanfield
-BENCHMARK_FILES_expect = test/states/test_expect_benchmark.py
+BENCHMARK_FILES_expect = test/states/test_expect_benchmarks.py
 BENCHMARK_FILES_commutators = test/basic_operators/test_operator_functions_benchmarks.py
 BENCHMARK_FILES_gram = test/scalar_product/test_gram_benchmarks.py
-BENCHMARK_FILES_projections = test/states/test_projections_benchmark.py
+BENCHMARK_FILES_projections = test/states/test_projections_benchmarks.py
 BENCHMARK_FILES_operators = test/basic_operators/test_operator_methods_benchmarks.py
 BENCHMARK_FILES_orthogonalize = test/scalar_product/test_orthogonalize_benchmarks.py
 BENCHMARK_FILES_pauli = test/pauli/test_pauli_benchmarks.py

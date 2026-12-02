@@ -102,9 +102,11 @@ tests of the same subject. It has the following structure (see
    function of the library, ``test_<function>_benchmark``, over the cases.
    The body only prepares the arguments and calls ``run_benchmark``; the
    checks go outside of the function that is timed.
-#. The module is a new set in the ``Makefile`` (``BENCHMARK_SETS``), and in the
-   lists of ``tools/compare_benchmarks.py`` and
-   ``tools/set_benchmark_reference.py``.
+#. The module is named ``test_<subject>_benchmarks.py``, and is a new set in the
+   ``Makefile`` (``BENCHMARK_SETS`` and ``BENCHMARK_FILES_<set>``). That is the
+   only list: ``tools/compare_benchmarks.py`` and
+   ``tools/set_benchmark_reference.py`` read it, and
+   ``test/test_benchmark_sets.py`` fails if a module is not registered.
 
 A test that runs a slow case to check its result (a free energy, say) but does
 not time it is not a benchmark: it does not use the ``benchmark`` fixture, and
@@ -158,9 +160,9 @@ sites, repeating the growth per site of the last steps. It reports the cases
 that fail, that do not finish, or that are projected to take more than 60
 seconds per call (``--max-call-time``), and prints the projected total time. A
 cost that grows with a high power is accepted if the projection is feasible:
-the operator of ``test_projections_benchmark.py`` has about N**4 terms, and its
+the operator of ``test_projections_benchmarks.py`` has about N**4 terms, and its
 projections grow with N**4 to N**5. Sizes below 10 may have other cases
-(``test_expect_benchmark.py`` includes the exact Gibbs states of up to 8
+(``test_expect_benchmarks.py`` includes the exact Gibbs states of up to 8
 sites).
 
 Code conventions

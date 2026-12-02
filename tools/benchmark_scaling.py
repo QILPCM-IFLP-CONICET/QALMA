@@ -38,7 +38,7 @@ Use it for every new benchmark module, for instance::
 
 Each test is compared with itself at the sizes where it finished, so a test that
 does not finish at the largest sizes is still analyzed. The set of cases of some
-modules depends on the size (``test_expect_benchmark.py`` includes the exact
+modules depends on the size (``test_expect_benchmarks.py`` includes the exact
 Gibbs states of up to 8 sites): use sizes of 10 or more for them
 (``--sizes 10 12 14``).
 
