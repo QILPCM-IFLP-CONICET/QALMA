@@ -261,6 +261,7 @@ def main(argv=None):
             "io",
             "gaussian",
             "models",
+            "meanfield",
             "dense",
         ):
             print("\n", 60 * "-")

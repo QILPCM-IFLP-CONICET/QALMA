@@ -34,6 +34,7 @@ def main():
         "io",
         "gaussian",
         "models",
+        "meanfield",
         "dense",
     ]
     platform_path = get_platform_path()
