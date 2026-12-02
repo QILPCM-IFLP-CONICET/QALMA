@@ -238,6 +238,18 @@ Benchmarks
   ``simplify_qutip_sums``), while ``write_system`` takes 1 ms. This is where a
   faster ``load`` would start (for instance, building the global operators
   only when they are used).
+* New benchmarks of the Gaussian states of bosonic modes
+  (``make benchmark-gaussian``, ``test/gaussian/test_gaussian_benchmarks.py``):
+  ``bogoliubov_transformation`` (stable form), ``bogoliubov_reduced`` (form
+  with a zero mode), ``build_boson_system_from_quadratic_form``,
+  ``build_boson_system_from_correlations``, and ``covariance_matrix``,
+  ``entropy`` and ``negativity`` of subsets of modes, on harmonic chains of 16,
+  64 and 256 modes. They do not depend on ``CHAIN_SIZE``. For 256 modes the
+  transformation takes 0.27 s, and building the state from the quadratic form
+  takes 0.52 s: the checks of the structure of the matrix and the contractions
+  cost as much as the transformation. Removing a zero mode (``bogoliubov_reduced``)
+  takes 2.8 times longer than the transformation of a stable form
+  (0.75 s), and the negativity of two subsets of 64 modes takes 50 ms.
 * New benchmarks of the covariance scalar product between sums of operators
   (``make benchmark-covariance``, ``test_covariance_benchmarks.py``): the fast
   kernel (``fast_cov_prod_sp``) and the general implementation, relative to a
