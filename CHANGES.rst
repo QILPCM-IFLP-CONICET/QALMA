@@ -200,6 +200,16 @@ Benchmarks
   also only check results, no longer call them benchmarks. The three are still
   enabled by ``BENCHMARKS=1``, and their output directory is still
   ``benchmark_results`` (``tools/plot_variational_mf_paper.py`` reads it).
+* New benchmarks of the Pauli operators (``make benchmark-pauli``,
+  ``test/pauli/test_pauli_benchmarks.py``): the arithmetic of
+  ``PauliSumOperator`` (``mul``, ``commutator``, ``anticommutator``, ``add``),
+  ``partial_trace``, ``expect_product`` and ``to_qutip`` on a block; the
+  products and commutators of ``PauliStringOperator`` and ``tensor_product``
+  (applied to lists of 1000 pairs, since each takes a few microseconds); and the
+  simplification of a sum of strings, tensor products and local operators. With
+  ``CHAIN_SIZE=20``, the product of two sums of 1500 strings takes 0.3 s, and
+  the rest of the operations on sums take less than 10 ms. ``simplify``,
+  ``dag`` and ``tr`` of a sum are not measured: they take less than 0.1 ms.
 * New benchmarks of the orthogonalization of bases of operators
   (``make benchmark-orthogonalize``, ``test_orthogonalize_benchmarks.py``):
   ``orthogonalize_basis_gs`` (the default method), ``_cholesky`` and ``_svd``,

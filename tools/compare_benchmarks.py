@@ -254,6 +254,7 @@ def main(argv=None):
             "expect",
             "operators",
             "orthogonalize",
+            "pauli",
             "dense",
         ):
             print("\n", 60 * "-")
