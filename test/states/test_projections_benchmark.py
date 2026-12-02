@@ -227,7 +227,7 @@ def test_term_sites_match_name(name):
 
 @pytest.mark.benchmark(group="bench_projector")
 @pytest.mark.parametrize(["name", "state_name"], ONE_BODY_PRODUCT_CASES)
-def test_one_body_product_projector(benchmark, name, state_name):
+def test_one_body_product_projector_benchmark(benchmark, name, state_name):
     state = TEST_STATES[state_name]
     run_benchmark(
         benchmark,
@@ -238,7 +238,7 @@ def test_one_body_product_projector(benchmark, name, state_name):
 
 @pytest.mark.benchmark(group="bench_projector")
 @pytest.mark.parametrize(["name", "state_name"], ONE_BODY_QUTIP_CASES)
-def test_one_body_qutip_projector(benchmark, name, state_name):
+def test_one_body_qutip_projector_benchmark(benchmark, name, state_name):
     state = TEST_STATES[state_name]
     run_benchmark(
         benchmark,
@@ -264,7 +264,7 @@ QUTIP_PROJECTORS = {
 @pytest.mark.parametrize(
     ["name", "state_name", "projector", "nbody"], PRODUCT_PROJECTOR_CASES
 )
-def test_product_projectors(benchmark, name, state_name, projector, nbody):
+def test_product_projectors_benchmark(benchmark, name, state_name, projector, nbody):
     function = PRODUCT_PROJECTORS[projector]
     state = TEST_STATES[state_name]
     run_benchmark(
@@ -278,7 +278,7 @@ def test_product_projectors(benchmark, name, state_name, projector, nbody):
 @pytest.mark.parametrize(
     ["name", "state_name", "projector", "nbody"], QUTIP_PROJECTOR_CASES
 )
-def test_qutip_projectors(benchmark, name, state_name, projector, nbody):
+def test_qutip_projectors_benchmark(benchmark, name, state_name, projector, nbody):
     function = QUTIP_PROJECTORS[projector]
     state = TEST_STATES[state_name]
     run_benchmark(
@@ -299,7 +299,7 @@ PROJECTION_FUNCTIONS = {
 @pytest.mark.parametrize(
     ["op_name", "projection_name", "state_name", "nbody"], NBODY_CASES
 )
-def test_benchmark_nbody_projection(
+def test_nbody_projection_benchmark(
     benchmark, op_name, projection_name, state_name, nbody
 ):
     """Test the mean field projection over different states, and using both

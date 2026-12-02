@@ -1,4 +1,4 @@
-"""Benchmarks for the variational mean-field approximation — paper figures.
+"""Validation of the variational mean-field approximation — paper figures.
 
 Two families of tests:
 
@@ -19,9 +19,8 @@ Full run (saves JSON for plotting):
 Quick validation (pytest, no BENCHMARKS flag needed):
     pytest test_variational_mf_paper.py -v
 
-Full benchmark suite:
-    BENCHMARKS=1 pytest test_variational_mf_paper.py -v \\
-        --benchmark-json=results.json
+Slow checks (``BENCHMARKS=1`` enables them; they do not time anything):
+    BENCHMARKS=1 pytest test_variational_mf_paper.py -v
 """
 
 import json
@@ -518,7 +517,7 @@ def test_numfields_convergence(J2_ratio, label, L, beta):
 
 
 # ---------------------------------------------------------------------------
-# Main: full benchmark run, saves results to JSON for plotting
+# Main: full run, saves results to JSON for plotting
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
