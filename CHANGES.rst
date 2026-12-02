@@ -250,6 +250,18 @@ Benchmarks
   cost as much as the transformation. Removing a zero mode (``bogoliubov_reduced``)
   takes 2.8 times longer than the transformation of a stable form
   (0.75 s), and the negativity of two subsets of 64 modes takes 50 ms.
+* New benchmarks of the construction of models
+  (``make benchmark-models``, ``test/models/test_model_benchmarks.py``):
+  ``build_system``, the first evaluation of the global operator
+  ``Hamiltonian`` of a system that has not evaluated it, and the construction
+  of a subsystem of six sites with its Hamiltonian, for a Heisenberg chain of
+  twenty sites, a 4x4 square lattice, a chain with next-nearest-neighbor
+  couplings and ten sites of the Hubbard model (twenty qubits). Building a
+  system takes between 0.14 s (Hubbard) and 0.45 s (chain with next-nearest
+  neighbors): ``SystemDescriptor`` evaluates all its global operators when it
+  is built, and almost all the time is the evaluation of the bond terms
+  (``bond_operator`` → ``simplify_qutip_sums``). Evaluating the Hamiltonian of
+  a system that does not have it takes as long as building the system.
 * New benchmarks of the covariance scalar product between sums of operators
   (``make benchmark-covariance``, ``test_covariance_benchmarks.py``): the fast
   kernel (``fast_cov_prod_sp``) and the general implementation, relative to a
