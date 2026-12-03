@@ -22,12 +22,12 @@ Running and comparing
   ``make benchmark-dashboard`` on each push to ``master`` (and on demand) and
   publishes the history of the times in the GitHub Pages of the repository
   (``gh-pages``, ``dev/bench``, with ``github-action-benchmark``; the alerts
-  do not fail the job). It runs eight cases chosen in
+  do not fail the job). It runs seven cases chosen in
   ``test/dashboard_benchmarks.py``, in about 20 s with 10 sites: a reference
   benchmark to calibrate the runner, the variational mean field of a generator
   with three-body terms (see *New benchmarks*), two MaxEnt evolutions (adaptive
   with memory from a local perturbation, and single basis from a polarized
-  state) and three projections. The tests are marked with ``dashboard`` and
+  state) and two projections. The tests are marked with ``dashboard`` and
   ``test/test_dashboard_benchmarks.py`` checks that they exist.
   A second dashboard (``dev/bench/normalized``) shows the times divided by
   that of the reference benchmark of the same run
@@ -301,6 +301,16 @@ The times are for one call with ``CHAIN_SIZE=20``, unless said otherwise.
 Bug fixes
 +++++++++
 
+* The n-body projection of a dense block (``BlockOperator``) relative to a
+  state that is not a product state (for instance, an exact
+  ``GibbsDensityOperator``) failed with an ``AttributeError``, for any
+  ``n_max``. The projection relative to such a state is now the projection
+  relative to the product of its single-site marginals, as for products.
+* The two-body projection of a ``QuadraticFormOperator`` rebuilt the
+  quadratic form with its offset unprojected, so a three-body offset survived
+  ``n_body_projection(q, 2, sigma)``.
+* ``self_consistent_project_meanfield`` ignored its ``proj_func`` argument, and
+  so did ``project_meanfield``, which passes it along.
 * The RPA correction was silently skipped when the mean field of the
   environment makes the boundary terms project to zero (for instance, an
   exactly vanishing magnetization in the saturated paramagnetic phase of the
@@ -489,6 +499,31 @@ Changes
   ``n_body_qutip_projection`` were removed: they only called the private
   ``_project_product_operator_recursive`` and ``_project_qutip_operator_recursive``,
   were not exported, and nothing used them.
+* The n-body projections have one implementation per kind of term (see
+  ``qalma.projections.nbody``): a product operator is expanded in its local
+  fluctuations (with the closed formula for ``n_max=1``), and a dense block is
+  reduced by inclusion-exclusion over its partial traces, for every ``n_max``.
+  A reference state that is not a product state is replaced, once per call,
+  by the product of its single-site marginals. The Schmidt recursion over
+  dense blocks and the recursion over the factors of products were removed,
+  along with ``_project_*_combinatorial``, ``_project_*_recursive``,
+  ``_project_qutip_operator_to_one_body``, ``one_body_qutip_projection`` and
+  ``one_body_product_projection`` (private or not exported). Measured on one
+  core, ``n_body_projection`` is 3 to 7 times faster for the one-body
+  projection of dense blocks of 5 to 7 sites relative to a product state, and
+  about 2 times faster for products with ``n_max >= 4``; the other cases
+  already used these routes. ``project_operator_to_n_body`` used the Schmidt
+  recursion, 40 to 350 times slower for ``n_max >= 2`` and 5 to 7 sites. The
+  projection of a dense block relative to an exact Gibbs state no longer
+  expands it into products (60 times faster for four sites).
+  ``schmidt_dec_rest_last_qutip_operator`` stays in
+  ``qalma.qutip_tools``: ``BlockOperator.as_sum_of_products`` uses it.
+* Operators of a type without a specific n-body projection are projected
+  through their dense block, instead of raising ``TypeError``.
+* ``project_operator_to_n_body`` is deprecated: it emits a
+  ``DeprecationWarning`` and calls ``n_body_projection``. ``project_meanfield``
+  uses ``n_body_projection`` by default. The dashboard case that measured it
+  was removed.
 
 Documentation
 +++++++++++++

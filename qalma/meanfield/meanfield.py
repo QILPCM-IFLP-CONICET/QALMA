@@ -8,7 +8,7 @@ from qalma.meanfield.self_consistent_projections import (
 from qalma.operators import Operator
 from qalma.operators.states import DensityOperatorProtocol, ProductDensityOperator
 from qalma.operators.states.gibbs import GibbsProductDensityOperator
-from qalma.projections import project_operator_to_n_body
+from qalma.projections import n_body_projection
 
 __all__ = ["project_meanfield"]
 
@@ -17,7 +17,7 @@ def project_meanfield(
     k_op,
     sigma0: Optional[ProductDensityOperator | GibbsProductDensityOperator] = None,
     max_it: int = 100,
-    proj_func: Callable = project_operator_to_n_body,
+    proj_func: Callable = n_body_projection,
 ) -> Operator:
     """Look for a one-body operator kmf s.t Tr (k_op-kmf)exp(-kmf)=0.
 
@@ -31,5 +31,4 @@ def project_meanfield(
         k_op, sigma0, max_it, proj_func=proj_func
     )[1]
     result = proj_func(k_op, 1, sigma).simplify()
-    # result = n_body_projection(k_op, 1, sigma0).simplify()
     return result
