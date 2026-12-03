@@ -444,16 +444,22 @@ class _ArrayState:
 
     ``operator`` keeps the object that the matrices come from (if any), so
     that it is returned unchanged if the state is not modified, and it is
-    created from the matrices only if it is requested.
+    created from the matrices only if it is requested. ``generators`` are the
+    matrices ``K_i`` of ``rho_i = exp(-K_i)/Z_i`` and ``alpha`` is
+    the last step of the damped self-consistent iteration, if they are known.
     """
 
     def __init__(
         self,
         rhos: Sequence[np.ndarray],
         operator: Optional[ProductDensityOperator] = None,
+        generators: Optional[Sequence[np.ndarray]] = None,
+        alpha: float = 1.0,
     ):
         self.rhos = list(rhos)
         self.operator = operator
+        self.generators = generators
+        self.alpha = alpha
 
 
 class _OperatorBackend:
@@ -532,8 +538,16 @@ class _ArrayBackend(_OperatorBackend):
         return self.kernel.free_energy_of_states(state.rhos)
 
     def step(self, state: Any) -> Any:
-        """Return the state of the next self-consistent step."""
-        return _ArrayState(self.kernel.self_consistent_update(state.rhos))
+        """Return the state of the next damped self-consistent step.
+
+        The step is the full self-consistent one, reduced (with the Armijo
+        condition) if it does not decrease the free energy enough. The
+        size of the step may grow again in the next iteration.
+        """
+        rhos, generators, alpha, _ = self.kernel.self_consistent_search(
+            state.rhos, state.generators, min(1.0, 2.0 * state.alpha)
+        )
+        return _ArrayState(rhos, None, generators, alpha)
 
     def as_operator(self, state: Any) -> ProductDensityOperator:
         """Return ``state`` as an operator."""
@@ -659,6 +673,18 @@ def self_consistent_mf(
 
     Notes
     -----
+    The step of the loop is :math:`K_i \\to h_i`, where :math:`h_i` is the
+    mean-field operator of the site :math:`i` in the current state. It is
+    not a descent step in general: a full step can raise the free energy
+    (for instance from the maximally mixed state in the chiral three-body
+    model, where the loop used to stop at the initial state). With arrays,
+    the step is damped, :math:`K_i \\to K_i + \\alpha (h_i - K_i)`, with
+    the largest :math:`\\alpha = 2^{-k}` that satisfies the Armijo condition
+    (``ProductStateKernel.self_consistent_search``), and the free energy
+    decreases at every step. The operator implementation, used if the
+    Hamiltonian has operators that the kernel does not support, takes full
+    steps.
+
     The loop stops when the free energy changes by less than
     ``QALMA_TOLERANCE * max(1, |F|)``. The tolerance is relative because the
     rounding noise of the free energy grows with its magnitude (about one unit

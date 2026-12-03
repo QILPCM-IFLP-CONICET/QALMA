@@ -446,23 +446,100 @@ def test_mixed_state_is_returned_for_a_constant_hamiltonian():
 
 
 @pytest.mark.parametrize("numfields", [1, 2, 4])
-@pytest.mark.parametrize("generic", [False, True])
-def test_chiral_model_is_not_worse_than_the_mixed_state(
-    monkeypatch, numfields, generic
-):
-    """The state is never worse than the maximally mixed one.
+def test_chiral_model_improves_on_the_mixed_state(monkeypatch, numfields):
+    """The mean field of the chiral model is better than the mixed state.
 
-    In the chiral model of three cells the mixed state is a fixed point of the
-    self-consistent loop, and the variational candidate is above it. The
-    algorithm returns the mixed state, which is the best that it found.
+    A full self-consistent step from the mixed state raises the free energy
+    (it overshoots), so the undamped loop stops there. The damped one reaches
+    the minimum, ``F = -4.2345``, which is also the best product state found
+    with unrestricted local generators.
     """
     system, ham = _chiral(3)
     _start_at(monkeypatch, 0)
     mixed = compute_free_energy(ProductDensityOperator({}, system=system), ham)
     sigma = variational_quadratic_mfa(ham, numfields=numfields)
+    assert compute_free_energy(sigma, ham) == pytest.approx(-4.234457, abs=1e-5)
+    assert compute_free_energy(sigma, ham) < mixed - 0.07
+
+
+@pytest.mark.parametrize("numfields", [1, 2, 4])
+def test_the_undamped_route_is_not_worse_than_the_mixed_state(monkeypatch, numfields):
+    """The operator route has no damping, but it is not worse than the mixed state.
+
+    A candidate is accepted only if it improves on the reference state, which
+    is the mixed state if there is no other.
+    """
+    system, ham = _chiral(3)
+    _start_at(monkeypatch, 0)
+    mixed = compute_free_energy(ProductDensityOperator({}, system=system), ham)
+    _force_generic(monkeypatch)
+    sigma = variational_quadratic_mfa(ham, numfields=numfields)
     assert compute_free_energy(sigma, ham) <= mixed + 1e-12
-    if generic:
-        with monkeypatch.context() as patch:
-            _force_generic(patch)
-            sigma = variational_quadratic_mfa(ham, numfields=numfields)
-        assert compute_free_energy(sigma, ham) <= mixed + 1e-12
+
+
+def test_the_damped_loop_decreases_the_free_energy_at_every_step():
+    """The free energy decreases monotonically, also where a full step does not."""
+    system, ham = _chiral(3)
+    values = []
+    sigma, free_energy = self_consistent_mf(
+        ham, max_steps=300, callback=lambda s, f, step: values.append(f)
+    )
+    assert len(values) > 2
+    assert all(b <= a + 1e-12 for a, b in zip(values, values[1:]))
+    assert free_energy == pytest.approx(-4.234457, abs=1e-5)
+
+
+def test_a_full_step_from_the_mixed_state_raises_the_free_energy():
+    """The reason of the damping: the full self-consistent step overshoots."""
+    system, ham = _chiral(3)
+    kernel = ProductStateKernel.from_operators(ham, [], None)
+    mixed = [np.eye(d, dtype=complex) / d for d in kernel._dims]
+    full = kernel.self_consistent_update(mixed)
+    assert kernel.free_energy_of_states(full) > kernel.free_energy_of_states(mixed)
+    rhos, _, alpha, slope = kernel.self_consistent_search(mixed)
+    assert alpha < 1.0
+    assert slope < 0
+    assert kernel.free_energy_of_states(rhos) < kernel.free_energy_of_states(mixed)
+
+
+@pytest.mark.parametrize("model", MODELS)
+def test_slope_of_the_search_is_the_derivative_of_the_free_energy(model):
+    """``slope`` is ``dF/d alpha`` at ``alpha = 0``, and the step satisfies Armijo."""
+    system, ham = MODELS[model](2) if model == "chiral" else MODELS[model](5)
+    sigma = _random_state(system, 11)
+    rhos = _local_matrices(sigma, system)
+    kernel = ProductStateKernel.from_operators(ham, [], None)
+    f0 = kernel.free_energy_of_states(rhos)
+    step = 1e-6
+    new, _, alpha, slope = kernel.self_consistent_search(rhos, alpha=step)
+    assert alpha == step
+    assert slope < 0
+    derivative = (kernel.free_energy_of_states(new) - f0) / step
+    assert derivative == pytest.approx(slope, rel=1e-4)
+    # with a large first step, the accepted one satisfies the condition
+    new, _, alpha, slope = kernel.self_consistent_search(rhos)
+    assert kernel.free_energy_of_states(new) <= f0 + 1e-4 * alpha * slope
+
+
+def test_the_step_is_full_when_it_decreases_the_free_energy():
+    """On a chain the full step is accepted, as in the undamped loop."""
+    system, ham = _chain(6)
+    kernel = ProductStateKernel.from_operators(ham, [], None)
+    mixed = [np.eye(d, dtype=complex) / d for d in kernel._dims]
+    new, _, alpha, _ = kernel.self_consistent_search(mixed)
+    assert alpha == 1.0
+    full = kernel.self_consistent_update(mixed)
+    assert all(np.abs(a - b).max() < 1e-12 for a, b in zip(new, full))
+
+
+def test_the_search_does_not_move_a_stationary_state():
+    """At the fixed point the state is not changed."""
+    system, ham = _chain(4)
+    sigma, _ = self_consistent_mf(ham, max_steps=500)
+    kernel = ProductStateKernel.from_operators(ham, [], None)
+    rhos = _local_matrices(sigma, system)
+    new, _, _, slope = kernel.self_consistent_search(rhos)
+    # The loop stops when F changes by less than 1e-14, which is a state
+    # error of about 1e-7 (F is quadratic around the minimum).
+    assert abs(slope) < 1e-12
+    assert all(np.abs(a - b).max() < 1e-6 for a, b in zip(new, rhos))
