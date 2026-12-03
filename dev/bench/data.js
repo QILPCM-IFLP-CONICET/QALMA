@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796294704482,
+  "lastUpdate": 1796302910614,
   "repoUrl": "https://github.com/QILPCM-IFLP-CONICET/QALMA",
   "entries": {
     "QALMA benchmarks": [
@@ -878,6 +878,86 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.09915532529306789",
             "extra": "mean: 744.1663139999974 msec\nrounds: 3"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "matera@fisica.unlp.edu.ar",
+            "name": "Juan Mauricio Matera",
+            "username": "mmatera"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f42ee215b6257c0f29be5830e2070f0f8d0aef86",
+          "message": "Merge pull request #154 from QILPCM-IFLP-CONICET/trivial_quiral_MF_case\n\nensure that the variational mean field not be worst than the fully mi…",
+          "timestamp": "2026-12-03T10:01:12-03:00",
+          "tree_id": "9db5e1e0a4b8f63670dd0fceb8030cd44e0c3854",
+          "url": "https://github.com/QILPCM-IFLP-CONICET/QALMA/commit/f42ee215b6257c0f29be5830e2070f0f8d0aef86"
+        },
+        "date": 1796302910131,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_reference_benchmark",
+            "value": 658.2810570070571,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00002237638097705371",
+            "extra": "mean: 1.5191079696970218 msec\nrounds: 297"
+          },
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_operator_to_n_body-gibbs_sz_as_product-1]",
+            "value": 24.0494017037957,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00031445223829446094",
+            "extra": "mean: 41.58107599999757 msec\nrounds: 3"
+          },
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
+            "value": 768.5827948130765,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000038239756379861967",
+            "extra": "mean: 1.3010959999998508 msec\nrounds: 14"
+          },
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_operator_to_n_body-gibbs_sz_as_product-2]",
+            "value": 710.9914798054328,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000034341170796397176",
+            "extra": "mean: 1.4064866153862436 msec\nrounds: 13"
+          },
+          {
+            "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
+            "value": 226.61582978653811,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000045642066428984466",
+            "extra": "mean: 4.41275439999913 msec\nrounds: 5"
+          },
+          {
+            "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
+            "value": 106.91587474078187,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00045000070334078924",
+            "extra": "mean: 9.353148000000052 msec\nrounds: 3"
+          },
+          {
+            "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
+            "value": 17.521219978717642,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000366914512394126",
+            "extra": "mean: 57.07365133333534 msec\nrounds: 3"
+          },
+          {
+            "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
+            "value": 1.146473070880017,
+            "unit": "iter/sec",
+            "range": "stddev: 0.12031221163727063",
+            "extra": "mean: 872.240286666667 msec\nrounds: 3"
           }
         ]
       }
