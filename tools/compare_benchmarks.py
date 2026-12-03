@@ -208,6 +208,16 @@ def main(argv=None):
             "of the master branch."
         )
     )
+
+    parser.add_argument(
+        "--reference",
+        type=str,
+        default="",
+        help=(
+            "branch name or hash to be used as the reference. " "(default: 'master')"
+        ),
+    )
+
     parser.add_argument(
         "--threshold",
         type=float,
@@ -246,17 +256,18 @@ def main(argv=None):
     regressions = 0
     incomparable = 0
     if not args.files:
-        master_hash = get_commit_hash("master")
+        reference = args.reference or "master"
+        reference_hash = get_commit_hash(reference)
         current_hash = get_commit_hash("HEAD")
 
         for bench_set in benchmark_sets():
             print("\n", 60 * "-")
-            ref_file = get_latest_bench_file(master_hash, bench_set)
+            ref_file = get_latest_bench_file(reference_hash, bench_set)
             new_file = get_latest_bench_file(current_hash, bench_set)
 
             if ref_file and new_file:
                 print(
-                    f"    Comparing {ref_file} (master) to {new_file} (current branch)"
+                    f"    Comparing {ref_file} ({reference}) to {new_file} (current branch)"
                 )
                 found, comparable = _compare_files(
                     ref_file, new_file, args.stat, args.threshold
@@ -265,7 +276,7 @@ def main(argv=None):
                 incomparable += not comparable
             else:
                 if not ref_file:
-                    print(f"{bench_set} not found for {master_hash}.")
+                    print(f"{bench_set} not found for {reference_hash}.")
                 if not new_file:
                     print(f"{bench_set} not found for {current_hash}.")
     else:

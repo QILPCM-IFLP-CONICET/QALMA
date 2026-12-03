@@ -201,7 +201,7 @@ OPERATOR_TYPE_CASES = {
 }
 
 
-if str(os.environ.get("QALMA_ALLTESTS","0")) not in ("0", "False"):
+if str(os.environ.get("QALMA_ALLTESTS", "0")) not in ("0", "False"):
     OPERATOR_TYPE_CASES.update(
         {
             "product, 1": ProductOperator({}, prefactor=1.0, system=SYSTEM),
