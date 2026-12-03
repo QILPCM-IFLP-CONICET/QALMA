@@ -213,7 +213,7 @@ def main(argv=None):
         "--reference",
         type=str,
         default="",
-        help=("branch name or hash to be used as the reference. " "(default: 'main')"),
+        help=("branch name or hash to be used as the reference. " "(default: 'master')"),
     )
 
     parser.add_argument(
