@@ -24,7 +24,7 @@ from qalma.projections import n_body_projection
 from qalma.qutip_tools.tools import safe_exp_and_normalize
 from qalma.settings import DEFAULT_MAX_NUMBER_OF_FIELDS, QALMA_TOLERANCE
 
-from .product_kernel import ProductStateKernel, UnsupportedOperatorError
+from .product_kernel import ProductStateKernel, SearchState, UnsupportedOperatorError
 
 logger = logging.getLogger(__name__)
 
@@ -445,8 +445,9 @@ class _ArrayState:
     ``operator`` keeps the object that the matrices come from (if any), so
     that it is returned unchanged if the state is not modified, and it is
     created from the matrices only if it is requested. ``generators`` are the
-    matrices ``K_i`` of ``rho_i = exp(-K_i)/Z_i`` and ``alpha`` is
-    the last step of the damped self-consistent iteration, if they are known.
+    matrices ``K_i`` of ``rho_i = exp(-K_i)/Z_i``, ``alpha`` is the last step
+    of the damped self-consistent iteration and ``search`` keeps the
+    diagonalizations of the states, if they are known.
     """
 
     def __init__(
@@ -455,11 +456,13 @@ class _ArrayState:
         operator: Optional[ProductDensityOperator] = None,
         generators: Optional[Sequence[np.ndarray]] = None,
         alpha: float = 1.0,
+        search: Optional[SearchState] = None,
     ):
         self.rhos = list(rhos)
         self.operator = operator
         self.generators = generators
         self.alpha = alpha
+        self.search = search
 
 
 class _OperatorBackend:
@@ -533,9 +536,15 @@ class _ArrayBackend(_OperatorBackend):
             return None
         return cls(kernel, ham.system, initial)
 
+    def _search_state(self, state: Any) -> SearchState:
+        """Return the diagonalized state, computing it if necessary."""
+        if state.search is None:
+            state.search = self.kernel.search_state(state.rhos, state.generators)
+        return cast(SearchState, state.search)
+
     def free_energy(self, state: Any) -> float:
         """Return the free energy of ``state``."""
-        return self.kernel.free_energy_of_states(state.rhos)
+        return self._search_state(state).free_energy
 
     def step(self, state: Any) -> Any:
         """Return the state of the next damped self-consistent step.
@@ -544,10 +553,11 @@ class _ArrayBackend(_OperatorBackend):
         condition) if it does not decrease the free energy enough. The
         size of the step may grow again in the next iteration.
         """
-        rhos, generators, alpha, _ = self.kernel.self_consistent_search(
-            state.rhos, state.generators, min(1.0, 2.0 * state.alpha)
-        )
-        return _ArrayState(rhos, None, generators, alpha)
+        current = self._search_state(state)
+        new, alpha, _ = self.kernel.search_step(current, min(1.0, 2.0 * state.alpha))
+        if new is current:
+            return state
+        return _ArrayState(self.kernel.search_rhos(new), None, None, alpha, new)
 
     def as_operator(self, state: Any) -> ProductDensityOperator:
         """Return ``state`` as an operator."""
