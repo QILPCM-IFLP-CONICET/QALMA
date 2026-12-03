@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796258541269,
+  "lastUpdate": 1796258970785,
   "repoUrl": "https://github.com/QILPCM-IFLP-CONICET/QALMA",
   "entries": {
     "QALMA benchmarks": [
@@ -718,6 +718,86 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.040286922302602834",
             "extra": "mean: 814.7059566666665 msec\nrounds: 3"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "matera@fisica.unlp.edu.ar",
+            "name": "Juan Mauricio Matera",
+            "username": "mmatera"
+          },
+          "committer": {
+            "email": "matera@fisica.unlp.edu.ar",
+            "name": "Juan Mauricio Matera",
+            "username": "mmatera"
+          },
+          "distinct": true,
+          "id": "e0ea2b494fea23817fc2c46ec14b4d9929250d65",
+          "message": "QALMA_ALLTESTS False for 0, False or strings",
+          "timestamp": "2026-12-02T21:48:13-03:00",
+          "tree_id": "e322a50fe87e5996f8377ba68d7a4fe835f3c11f",
+          "url": "https://github.com/QILPCM-IFLP-CONICET/QALMA/commit/e0ea2b494fea23817fc2c46ec14b4d9929250d65"
+        },
+        "date": 1796258969995,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_reference_benchmark",
+            "value": 575.4028436406473,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00005212174661733152",
+            "extra": "mean: 1.7379128571434792 msec\nrounds: 231"
+          },
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_operator_to_n_body-gibbs_sz_as_product-1]",
+            "value": 14.496731190073,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00021487493583761326",
+            "extra": "mean: 68.98106799998989 msec\nrounds: 3"
+          },
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
+            "value": 442.1876496984677,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00005872609468384581",
+            "extra": "mean: 2.2614833333357685 msec\nrounds: 9"
+          },
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_operator_to_n_body-gibbs_sz_as_product-2]",
+            "value": 459.00307859020296,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00007120962416310158",
+            "extra": "mean: 2.1786346250038946 msec\nrounds: 8"
+          },
+          {
+            "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
+            "value": 129.33671390760765,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00017589354051986844",
+            "extra": "mean: 7.731756666667404 msec\nrounds: 3"
+          },
+          {
+            "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
+            "value": 71.36568466686555,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0015312810246260872",
+            "extra": "mean: 14.012336666676598 msec\nrounds: 3"
+          },
+          {
+            "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
+            "value": 10.611671269991538,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0005051869825452986",
+            "extra": "mean: 94.2358630000039 msec\nrounds: 3"
+          },
+          {
+            "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
+            "value": 0.7142529469114126,
+            "unit": "iter/sec",
+            "range": "stddev: 0.18856753429914663",
+            "extra": "mean: 1.4000642270000014 sec\nrounds: 3"
           }
         ]
       }
