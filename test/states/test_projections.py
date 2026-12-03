@@ -94,7 +94,7 @@ EXPECTED_PROJECTIONS["sx_A*sx_B"]["x semipolarized"] = -0.00386592 + -0.0621765 
 ##################################### Heavier tests #####################################################
 
 
-if os.environ.get("QALMA_ALLTESTS"):
+if str(os.environ.get("QALMA_ALLTESTS","0")) not in ("0", "False"):
     ## Full Identity:
     TEST_OPERATORS["2^CHAIN_SIZE*Identity"] = ProductOperator(
         {name: 2 * site_descr["identity"] for name, site_descr in SYSTEM.sites.items()},
