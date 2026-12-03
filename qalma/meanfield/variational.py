@@ -213,7 +213,9 @@ def compute_variance(
     return float(np.real(mean_fsq - mean_f**2))
 
 
-def compute_free_energy(state: ProductDensityOperator, ham: Operator) -> float:
+def compute_free_energy(
+    state: Optional[ProductDensityOperator], ham: Operator
+) -> float:
     r"""Estimate the variational free energy of ``ham`` from an approximate state.
 
     Delegates to
@@ -715,7 +717,6 @@ def _candidate_with_arrays(
 
 def _variational_quadratic_mfa_arrays(
     backend: _ArrayBackend,
-    has_reference: bool,
     numfields: int,
     its: int,
     method: Optional[str],
@@ -725,22 +726,17 @@ def _variational_quadratic_mfa_arrays(
 ) -> ProductDensityOperator:
     """Run the loop of :func:`variational_quadratic_mfa` using arrays."""
     sigma_ref: _ArrayState = backend.initial
-    current: Optional[float] = backend.free_energy(sigma_ref) if has_reference else None
+    current = backend.free_energy(sigma_ref)
     for _ in range(its):
         changed = False
         candidate = _candidate_with_arrays(
             backend, sigma_ref, numfields, method, callback_optimizer
         )
-        if current is None:
+        rel_s = backend.free_energy(candidate)
+        if rel_s < current:
             changed = True
             sigma_ref = candidate
-            current = backend.free_energy(sigma_ref)
-        else:
-            rel_s = backend.free_energy(candidate)
-            if rel_s < current:
-                changed = True
-                sigma_ref = candidate
-                current = rel_s
+            current = rel_s
 
         # Improve the solution by a self-consistent round
         candidate, rel_s = _self_consistent_loop(
@@ -803,7 +799,10 @@ def variational_quadratic_mfa(
         The default is 1.
     sigma_ref : DensityOperatorProtocol, optional
         The initial reference state to project `ham` to a quadratic form.
-        The default is None.
+        The default is None, which is the maximally mixed state. The result
+        is never worse (in free energy) than this state: a candidate is
+        accepted only if it improves on the best state found so far,
+        starting with the reference state.
     its : int, optional
         Maximum number of recursive rounds. If the operator is already a
         2-body operator, ``its`` is set to 1. The default is 1.
@@ -851,7 +850,6 @@ def variational_quadratic_mfa(
     if backend is not None:
         return _variational_quadratic_mfa_arrays(
             backend,
-            sigma_ref is not None,
             numfields,
             its,
             method,
@@ -860,9 +858,9 @@ def variational_quadratic_mfa(
             callback_self_consistent_step,
         )
 
-    current_rel_entropy = (
-        None if sigma_ref is None else compute_free_energy(sigma_ref, ham)
-    )
+    # A candidate is accepted only if it improves the reference state. If
+    # there is no reference, it is the maximally mixed state.
+    current_rel_entropy = compute_free_energy(sigma_ref, ham)
 
     for _ in range(its):
         # We start by projecting the generator `ham` to the two-body sector
@@ -888,16 +886,11 @@ def variational_quadratic_mfa(
                 qf_op, numfields, method, callback_optimizer, ham
             )
 
-        if current_rel_entropy is None:
+        rel_s = compute_free_energy(sigma_candidate, ham)
+        if rel_s < current_rel_entropy:
             changed = True
             sigma_ref = sigma_candidate
-            current_rel_entropy = compute_free_energy(sigma_ref, ham)
-        else:
-            rel_s = compute_free_energy(sigma_candidate, ham)
-            if rel_s < current_rel_entropy:
-                changed = True
-                sigma_ref = sigma_candidate
-                current_rel_entropy = rel_s
+            current_rel_entropy = rel_s
 
         # Improve the solution by a self-consistent round
         sigma_candidate, rel_s = self_consistent_mf(

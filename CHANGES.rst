@@ -452,6 +452,14 @@ Changes
   them, the generators that are kept are arbitrary, and so they can differ
   from those of the previous implementation; the free energy is still a bound
   from above of the exact one.
+* ``variational_quadratic_mfa`` is never worse than its reference state. The
+  free energy that a candidate has to improve starts with that of the
+  reference state, which is the maximally mixed state if ``sigma_ref`` is
+  ``None``, and the reference state is returned if no candidate improves on
+  it. Before, the first candidate was accepted without being compared, and in
+  the chiral three-body model with three cells the result was above the mixed
+  state (by about ``1.5e-2``), which is a fixed point of the self-consistent
+  loop.
 * ``orthogonalize_basis_cholesky`` raises ``numpy.linalg.LinAlgError`` if the
   operators are linearly dependent, as ``orthogonalize_basis_svd`` does. It
   used to return an empty list or a single operator.

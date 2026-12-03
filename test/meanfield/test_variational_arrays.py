@@ -445,19 +445,24 @@ def test_mixed_state_is_returned_for_a_constant_hamiltonian():
         )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Known problem (see TODO): for the chiral three-body model the first "
-        "candidate of the variational loop is accepted without comparing it "
-        "with the mixed state, and the result can be worse than the "
-        "maximally mixed state. The old operator route behaves in the same way."
-    ),
-)
-def test_chiral_model_is_not_worse_than_the_mixed_state(monkeypatch):
-    """The state should never be worse than the maximally mixed one."""
+@pytest.mark.parametrize("numfields", [1, 2, 4])
+@pytest.mark.parametrize("generic", [False, True])
+def test_chiral_model_is_not_worse_than_the_mixed_state(
+    monkeypatch, numfields, generic
+):
+    """The state is never worse than the maximally mixed one.
+
+    In the chiral model of three cells the mixed state is a fixed point of the
+    self-consistent loop, and the variational candidate is above it. The
+    algorithm returns the mixed state, which is the best that it found.
+    """
     system, ham = _chiral(3)
     _start_at(monkeypatch, 0)
-    sigma = variational_quadratic_mfa(ham, numfields=2)
     mixed = compute_free_energy(ProductDensityOperator({}, system=system), ham)
-    assert compute_free_energy(sigma, ham) <= mixed + 1e-9
+    sigma = variational_quadratic_mfa(ham, numfields=numfields)
+    assert compute_free_energy(sigma, ham) <= mixed + 1e-12
+    if generic:
+        with monkeypatch.context() as patch:
+            _force_generic(patch)
+            sigma = variational_quadratic_mfa(ham, numfields=numfields)
+        assert compute_free_energy(sigma, ham) <= mixed + 1e-12
