@@ -11,7 +11,7 @@ The kernel is checked against
 
 import numpy as np
 import pytest
-from scipy.linalg import expm
+from scipy.linalg import expm, logm
 from scipy.optimize import minimize
 
 from qalma.meanfield.product_kernel import ProductStateKernel, UnsupportedOperatorError
@@ -21,7 +21,7 @@ from qalma.meanfield.variational import (
     reduced_quadratic_form_operator,
 )
 from qalma.model import build_system
-from qalma.operators import OneBodyOperator
+from qalma.operators import OneBodyOperator, PauliSumOperator, TensorProductOperator
 from qalma.operators.pauli import PauliStringOperator
 from qalma.operators.quadratic import build_quadratic_form_from_operator
 from qalma.operators.states.gibbs import GibbsProductDensityOperator
@@ -407,18 +407,56 @@ def test_wrong_shapes_raise_value_error():
         kernel.free_energy(np.zeros(2))
 
 
-def test_unsupported_operators_are_reported():
-    """Operators that are not flattened by the kernel raise a clear error.
+def test_pauli_and_tensor_product_operators_are_flattened():
+    """Pauli strings, Pauli sums and tensor products agree with dense algebra."""
+    system = build_system("open chain lattice", "spin", a=1, L=4, Gamma=0.3)
+    names = list(system.sites)
 
-    Pauli strings derive from ``ProductOperator`` but store their factors
-    differently, so they must not be mistaken for plain products.
-    """
+    def pauli(labels, coeff):
+        return PauliStringOperator(labels, coeff, system)
+
+    ham = (
+        pauli({names[0]: "X", names[1]: "Z"}, 0.5)
+        + pauli({names[1]: "Y", names[2]: "Y", names[3]: "X"}, -0.7)
+        + pauli({names[2]: "Z"}, 0.3)
+        + pauli({names[0]: "Z"}, 0.4)
+    )
+    assert isinstance(ham, PauliSumOperator)
+    local = np.array([[0.2, 0.1j], [-0.1j, -0.4]])
+    tensor = TensorProductOperator(
+        pauli({names[0]: "X"}, 1.0).code, {names[2]: local}, 0.8, system
+    )
+    generators = [
+        sum(
+            (pauli({n: "Z"}, 1.0) for n in names[:2]),
+            pauli({names[3]: "X"}, 0.5),
+        ),
+        sum(
+            (pauli({n: "X"}, 1.0) for n in names[1:3]),
+            pauli({names[0]: "Y"}, 0.2),
+        ),
+    ]
+    phi = np.array([0.4, -0.3])
+    generator = sum(
+        (coeff * gen.to_qutip().full() for coeff, gen in zip(phi, generators)),
+        np.zeros((16, 16), dtype=complex),
+    )
+    rho = expm(-generator)
+    rho /= np.trace(rho)
+    entropy_term = np.trace(rho @ logm(rho)).real
+    for operator in (ham, tensor, ham + tensor):
+        kernel = ProductStateKernel.from_operators(operator, generators)
+        matrix = operator.to_qutip().full()
+        expected = np.trace(rho @ matrix).real + entropy_term
+        assert abs(kernel.free_energy(phi) - expected) < 1e-10
+
+
+def test_unsupported_operators_are_reported():
+    """Operators that the kernel cannot flatten raise a clear error."""
     system, ham = _chain({"L": 3, "Jz0": 1.0, "Jxy0": 1.0, "Gamma": 0.3}, 1.0)
-    site = list(system.sites)[0]
-    pauli = PauliStringOperator({site: "X"}, 0.5, system)
-    with pytest.raises(UnsupportedOperatorError, match="PauliStringOperator"):
-        ProductStateKernel.from_operators(pauli, [])
-    with pytest.raises(UnsupportedOperatorError, match="PauliStringOperator"):
-        ProductStateKernel.from_operators(ham, [pauli])
+    big = build_system("open chain lattice", "spin", a=1, L=7, Gamma=0.3)
+    string = PauliStringOperator({name: "X" for name in big.sites}, 0.5, big)
+    with pytest.raises(UnsupportedOperatorError, match="more than"):
+        ProductStateKernel.from_operators(string, [])
     with pytest.raises(UnsupportedOperatorError, match="one-body"):
         ProductStateKernel.from_operators(ham, [ham])

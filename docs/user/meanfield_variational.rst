@@ -107,14 +107,18 @@ above the exact one.
 The self-consistent step :math:`K_i \to h_i` of the mean field is not always a
 descent step of the free energy. The direction :math:`h_i - K_i` is, so with
 arrays the step is damped: the generators are :math:`K_i + \alpha (h_i - K_i)`
-with the largest :math:`\alpha = 2^{-k}` that satisfies the Armijo condition
+that satisfies the Armijo condition, found by quadratic interpolation with the
+known slope and refined with the minimizer of the same parabola
 (:meth:`~qalma.meanfield.product_kernel.ProductStateKernel.self_consistent_search`),
-and the free energy decreases at every step. When the full step decreases the
-free energy, as in the spin chains, :math:`\alpha = 1` and nothing changes.
+and the free energy decreases at every step. The refinement also accelerates
+the convergence in the spin chains, where the full step already decreases the
+free energy.
 
-Hamiltonians with operators that the kernel does not support (Pauli sums and
-tensor products) are evaluated through the operator algebra, with the same
-results but more slowly; the choice is logged at ``INFO`` level.
+The kernel flattens local operators, products, blocks of up to six sites,
+Pauli strings, Pauli sums and tensor products into dense blocks. Hamiltonians
+with other operators, or with larger blocks, are evaluated through the
+operator algebra, with full self-consistent steps and more slowly; the choice
+is logged at ``INFO`` level.
 
 Convergence diagnostics
 ------------------------
