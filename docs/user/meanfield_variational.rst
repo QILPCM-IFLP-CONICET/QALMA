@@ -104,6 +104,14 @@ SU(2) symmetric models), the generators that are kept are arbitrary; this
 does not invalidate the result, because any product state gives a free energy
 above the exact one.
 
+The self-consistent step :math:`K_i \to h_i` of the mean field is not always a
+descent step of the free energy. The direction :math:`h_i - K_i` is, so with
+arrays the step is damped: the generators are :math:`K_i + \alpha (h_i - K_i)`
+with the largest :math:`\alpha = 2^{-k}` that satisfies the Armijo condition
+(:meth:`~qalma.meanfield.product_kernel.ProductStateKernel.self_consistent_search`),
+and the free energy decreases at every step. When the full step decreases the
+free energy, as in the spin chains, :math:`\alpha = 1` and nothing changes.
+
 Hamiltonians with operators that the kernel does not support (Pauli sums and
 tensor products) are evaluated through the operator algebra, with the same
 results but more slowly; the choice is logged at ``INFO`` level.
