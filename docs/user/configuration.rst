@@ -28,8 +28,11 @@ For example:
 QALMA itself runs serially. To use several cores, run independent
 simulations (different models, sizes or parameters) as separate processes.
 
-The test suite uses two more variables: ``QALMA_ALLTESTS=1`` enables the
-slower tests, and ``BENCHMARKS=1`` the performance benchmarks.
+The test suite uses more variables: ``QALMA_ALLTESTS=1`` enables the
+slower tests, ``QALMA_HEAVY_LOWLEVELTESTS=1`` the heavy tests of the low level
+modules, and ``BENCHMARKS=1`` the performance benchmarks. For all of them,
+``0``, ``false``, ``no``, ``off`` and the empty string mean off, and an unset
+variable is off.
 
 Logging
 -------
