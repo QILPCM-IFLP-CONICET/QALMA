@@ -711,6 +711,11 @@ def self_consistent_mf(
     if array_backend is not None:
         backend = array_backend
     else:
+        logger.warning(
+            "The self consistent mean field uses the operator algebra, which "
+            "takes full steps: the free energy is not guaranteed to decrease "
+            "at every step."
+        )
         backend = _OperatorBackend(ham, sigma_ref)
     return backend.self_consistent_loop(max_steps, callback)
 

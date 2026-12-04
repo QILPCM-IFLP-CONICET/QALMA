@@ -349,6 +349,10 @@ def test_unsupported_hamiltonians_use_the_generic_loop(monkeypatch, caplog):
     assert expected <= generic + 1e-9
     assert generic >= _exact_free_energy(system, ham) - 1e-9
     assert "Forced by the test" in caplog.text
+    assert any(
+        record.levelno == logging.WARNING and "full steps" in record.message
+        for record in caplog.records
+    )
 
 
 def _exact_free_energy(system, ham):

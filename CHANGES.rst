@@ -21,6 +21,10 @@ Mean field
   accelerates the convergence (in a chain at 8 sites and ``beta=1.5`` the free
   energy is converged to 1e-7 in 10 steps) and is never worse than the full
   step in the free energy of a step.
+* ``self_consistent_mf`` logs a warning when it uses the operator algebra
+  (operators that the kernel does not support, or blocks of more than six
+  sites): that implementation takes full steps, and the free energy is not
+  guaranteed to decrease at every step.
 
 Benchmarks
 ++++++++++
