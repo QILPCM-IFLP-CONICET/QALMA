@@ -59,6 +59,10 @@ jobs:
       # of the dashboard above move together. This one divides each time by
       # that of ``test_reference_benchmark`` in the same run.
       run: python tools/normalize_benchmarks.py output.json normalized.json
+    - name: Ensure no local gh-pages branch
+      run: |
+        git branch -D gh-pages 2>/dev/null || true
+        git worktree prun
     - name: Diagnose git state
       run: |
         echo "== rama actual =="
