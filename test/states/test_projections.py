@@ -18,6 +18,7 @@ from test.helper import (
 
 import numpy as np
 import pytest
+import qutip
 
 from qalma.meanfield import project_meanfield
 from qalma.operators import (
@@ -191,6 +192,39 @@ def test_n_body_projection_matches_reference(op_name, op_test):
                 ), "project_to_n_body_operator should preserve hermiticity"
             if not check_against_reference(result, op_test, n_body, sigma0, 1e-8):
                 failed.append((state_name, n_body))
+    assert not failed, f"Projections do not match the reference for {failed}."
+
+
+@pytest.mark.parametrize("n_body", [1, 2])
+def test_sum_of_blocks_matches_reference(n_body):
+    """A sum of dense blocks, given with their supports out of order, matches
+    the reference projection.
+
+    The supports of the reductions of a batch of blocks must be matched with
+    their matrices in the order of the batch (a sorted list of supports was
+    matched before with the matrices in the original order).
+    """
+    rng = np.random.default_rng(7)
+    supports = [(2, 3), (0, 1, 2), (1, 3), (0, 2, 3), (1, 2, 3), (0, 1)]
+    blocks = []
+    for support in supports:
+        names = [SITES[pos] for pos in support if pos < len(SITES)]
+        dims = [SYSTEM.dimensions[name] for name in names]
+        dim = int(np.prod(dims))
+        matrix = rng.normal(size=(dim, dim)) + 1j * rng.normal(size=(dim, dim))
+        blocks.append(
+            BlockOperator(
+                qutip.Qobj(matrix + matrix.conj().T, dims=[dims, dims]),
+                SYSTEM,
+                names={name: i for i, name in enumerate(names)},
+            )
+        )
+    operator = SumOperator(tuple(blocks), SYSTEM)
+    failed = []
+    for state_name, sigma0 in TEST_STATES.items():
+        result = project_to_n_body_operator(operator, n_body, sigma0)
+        if not check_against_reference(result, operator, n_body, sigma0, 1e-8):
+            failed.append(state_name)
     assert not failed, f"Projections do not match the reference for {failed}."
 
 

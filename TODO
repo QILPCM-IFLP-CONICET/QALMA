@@ -11,8 +11,6 @@
 
 - [x] Remove duplicated functionality in the projection modules.
 - [x] Clean up the n-body projection implementation. A branch is consistently faster than Schmidt recursion for `n ≥ 2`. Keep `schmidt_dec_rest_last_qutip_operator`, which decomposes block operators into sums of products.
-- [ ] Decide the future of `project_k_to_sep` and `estimate_log_of_partial_trace` (exported by `qalma.projections`, unused and untested; spin-1/2 only, unseeded random start).
-- [ ] Remove `project_operator_to_n_body` (deprecated) in the next minor release.
 - [ ] Define the `to_qutip` policy for blocks.
 - [ ] Reconsider the validation tests that are enabled by `BENCHMARKS=1`. They were intentionally left enabled because the plan was to remove them, along with the `BENCHMARKS` variable, in favor of pytest's name-based filtering.
 
