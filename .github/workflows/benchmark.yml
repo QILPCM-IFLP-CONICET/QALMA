@@ -50,7 +50,7 @@ jobs:
         output-file-path: output.json
         github-token: ${{ secrets.GITHUB_TOKEN }}
         benchmark-data-dir-path: dev/bench
-        auto-push: ${{ github.ref == 'refs/heads/master' }}
+        auto-push: ${{ github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/master' }}
         alert-threshold: '200%'
         comment-on-alert: false
         fail-on-alert: false
@@ -82,7 +82,7 @@ jobs:
         output-file-path: normalized.json
         github-token: ${{ secrets.GITHUB_TOKEN }}
         benchmark-data-dir-path: dev/bench/normalized
-        auto-push: ${{ github.ref == 'refs/heads/master' }}
+        auto-push: ${{ github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/master' }}
         alert-threshold: '200%'
         comment-on-alert: false
         fail-on-alert: false
