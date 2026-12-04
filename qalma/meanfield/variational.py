@@ -689,11 +689,12 @@ def self_consistent_mf(
     (for instance from the maximally mixed state in the chiral three-body
     model, where the loop used to stop at the initial state). With arrays,
     the step is damped, :math:`K_i \\to K_i + \\alpha (h_i - K_i)`, with
-    the largest :math:`\\alpha = 2^{-k}` that satisfies the Armijo condition
+    an :math:`\\alpha` that satisfies the Armijo condition, found by
+    quadratic interpolation and refined with the minimizer of the parabola
     (``ProductStateKernel.self_consistent_search``), and the free energy
     decreases at every step. The operator implementation, used if the
-    Hamiltonian has operators that the kernel does not support, takes full
-    steps.
+    Hamiltonian has operators that the kernel does not support (or blocks of
+    more than six sites), takes full steps.
 
     The loop stops when the free energy changes by less than
     ``QALMA_TOLERANCE * max(1, |F|)``. The tolerance is relative because the

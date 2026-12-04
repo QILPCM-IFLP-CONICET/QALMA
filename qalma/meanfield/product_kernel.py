@@ -74,6 +74,7 @@ differences of the analytic gradient instead.
 from __future__ import annotations
 
 import copy
+import math
 import string
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -86,10 +87,13 @@ from qalma.operators import (
     LocalOperator,
     OneBodyOperator,
     Operator,
+    PauliSumOperator,
     ProductOperator,
     ScalarOperator,
     SumOperator,
+    TensorProductOperator,
 )
+from qalma.operators.pauli import PauliStringOperator
 from qalma.operators.quadratic import QuadraticFormOperator
 from qalma.settings import QALMA_TOLERANCE
 
@@ -136,12 +140,14 @@ def _flatten(op: Operator, factor: complex, acc: _Extraction) -> None:
     The operators are dispatched by their exact type: several types derive
     from :class:`~qalma.operators.ProductOperator` (scalars, Pauli strings,
     tensor products) with a different meaning of ``site_factors``.
+    Pauli strings, Pauli sums and tensor products are flattened into dense
+    blocks, like the plain products.
     """
     if type(op) is QuadraticFormOperator:
         _flatten(op.as_sum_of_products(), factor, acc)
-    elif type(op) is SumOperator or type(op) is OneBodyOperator:
+    elif type(op) in (SumOperator, OneBodyOperator, PauliSumOperator):
         factor = factor * complex(op.prefactor)
-        for term in op.terms:
+        for term in cast(SumOperator, op).terms:
             _flatten(term, factor, acc)
     elif type(op) is ScalarOperator:
         acc.constant += factor * complex(op.prefactor)
@@ -156,8 +162,12 @@ def _flatten(op: Operator, factor: complex, acc: _Extraction) -> None:
         dims = [acc.dimensions[name] for name in names]
         tensor = np.asarray(op.operator.full(), dtype=complex).reshape(dims + dims)
         acc.blocks.append((sites, factor * complex(op.prefactor) * tensor))
-    elif type(op) is ProductOperator:
+    elif type(op) in (ProductOperator, PauliStringOperator, TensorProductOperator):
+        op = cast(ProductOperator, op)
         names = list(op.site_factors)
+        if not names:
+            acc.constant += factor * complex(op.prefactor)
+            return
         sites = tuple(acc.index(name) for name in names)
         dims = [acc.dimensions[name] for name in names]
         matrix = np.ones((1, 1), dtype=complex)
@@ -535,8 +545,8 @@ class ProductStateKernel:
         ------
         UnsupportedOperatorError
             If ``ham``, a generator or the linear term has a type that the
-            kernel cannot flatten (for instance Pauli sums or tensor
-            products), or the generators are not one-body operators.
+            kernel cannot flatten (for instance a block of more than six
+            sites), or the generators are not one-body operators.
         """
         system = ham.system
         sites = list(system.sites)
@@ -975,12 +985,18 @@ class ProductStateKernel:
         slope :math:`-\sum_i \mathrm{Tr}[\delta K_i R_i[\delta K_i]]`, which
         is negative (:math:`R_i` is positive definite), so the direction is
         a descent direction. The new generators are
-        :math:`K_i + \alpha\,\delta K_i`, with the largest
-        :math:`\alpha = \alpha_0 2^{-k}` that satisfies the Armijo condition
+        :math:`K_i + \alpha\,\delta K_i`. The step starts at
+        :math:`\alpha_0` and is reduced, while the Armijo condition
 
         .. math::
 
-            F(\alpha) \le F(0) + c\,\alpha\,F'(0).
+            F(\alpha) \le F(0) + c\,\alpha\,F'(0)
+
+        fails, to the minimizer of the parabola through :math:`F(0)`,
+        :math:`F'(0)` and :math:`F(\alpha)` (kept between 0.1 and 0.5 times
+        the failed step). Once the condition holds, the same parabola gives
+        a refined step, which is evaluated (one more free energy) and used
+        if it lowers the free energy further.
 
         ``alpha = 1`` is the full self-consistent step
         (:meth:`self_consistent_update`).
@@ -1022,21 +1038,46 @@ class ProductStateKernel:
             slope -= float(np.einsum("nij,nji->", directions[dim], response).real)
         if slope > -QALMA_TOLERANCE * max(1.0, abs(free_energy)):
             return state, 1.0, 0.0
-        new_groups = groups
-        new_energy = free_energy
-        for _ in range(max_halvings + 1):
-            new_groups = {
-                dim: _gibbs_state(groups[dim].generator + alpha * directions[dim])
+
+        def trial(step: float) -> Tuple[Dict[int, _LocalState], float]:
+            """Local states and free energy at the step ``step``."""
+            trial_groups = {
+                dim: _gibbs_state(groups[dim].generator + step * directions[dim])
                 for dim in groups
             }
-            new_energy = self._energy(new_groups) + sum(
-                local.neg_entropy for local in new_groups.values()
+            trial_energy = self._energy(trial_groups) + sum(
+                local.neg_entropy for local in trial_groups.values()
             )
+            return trial_groups, trial_energy
+
+        def minimizer(step: float, energy: float) -> float:
+            """Minimizer of the parabola through F(0), F'(0) and F(step)."""
+            curvature = energy - free_energy - slope * step
+            if curvature <= 0.0:
+                return math.inf
+            return -slope * step * step / (2.0 * curvature)
+
+        new_groups, new_energy = groups, free_energy
+        used = alpha
+        accepted = False
+        for _ in range(max_halvings + 1):
+            new_groups, new_energy = trial(alpha)
+            used = alpha
             if new_energy <= free_energy + armijo * alpha * slope:
+                accepted = True
                 break
-            alpha *= 0.5
-        else:
-            alpha *= 2.0
+            # Backtracking by quadratic interpolation, kept between 0.1 and
+            # 0.5 times the failed step.
+            alpha *= min(0.5, max(0.1, minimizer(alpha, new_energy) / alpha))
+        if not accepted:
+            return SearchState(new_groups, new_energy), used, slope
+        # Refine the accepted step with the minimizer of the parabola.
+        alpha = used
+        refined = minimizer(alpha, new_energy)
+        if 0.05 * alpha <= refined < 0.9 * alpha:
+            refined_groups, refined_energy = trial(refined)
+            if refined_energy < new_energy:
+                return SearchState(refined_groups, refined_energy), refined, slope
         return SearchState(new_groups, new_energy), alpha, slope
 
     def self_consistent_search(
