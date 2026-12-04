@@ -4,7 +4,10 @@ from test import conftest
 from unittest import mock
 
 import pytest
+from importlib import util as importlib_util
 
+THREAD_POOL_CTL_AVAILABLE = importlib_util.find_spec("threadpoolctl") is not None
+    
 
 def _cpuinfo(logical, per_core=2, physical_ids=1):
     """Text of ``/proc/cpuinfo`` with ``per_core`` logical CPUs per core."""
@@ -62,7 +65,7 @@ def _info(threads, cpus, cores):
     ):
         return conftest.blas_info()
 
-
+@pytest.mark.skipif(THREAD_POOL_CTL_AVAILABLE is False, reason="threadpoolctl not available.")
 @pytest.mark.parametrize(
     ("threads", "cpus", "cores", "smt", "messages"),
     [
@@ -81,6 +84,7 @@ def test_smt_warning(threads, cpus, cores, smt, messages):
     assert len(conftest._warnings_for(info)) == messages  # pylint: disable=W0212
 
 
+@pytest.mark.skipif(THREAD_POOL_CTL_AVAILABLE is False, reason="threadpoolctl not available.")
 def test_oversubscription_counts_the_calling_thread_once():
     """Two pools of ``n`` threads run ``2n - 1`` threads at the same time."""
     info = _info([8, 8], 8, 4)
