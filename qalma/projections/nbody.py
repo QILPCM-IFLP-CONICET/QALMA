@@ -20,17 +20,20 @@ Each kind of term has one implementation:
 * :class:`~qalma.operators.quadratic.QuadraticFormOperator`: its offset (for
   :math:`n=2`) or its expansion in products.
 * Any other operator is converted to a dense block.
+
+A sum is projected through arrays (``qalma.projections._dense_route``): its
+dense blocks, and its products of up to ``DENSE_PRODUCT_MAX_SITES`` factors,
+are collected as tensors keyed by their support, projected in batches, and
+accumulated by support; the operators of the result are built once. The other
+terms are projected one by one, as above.
 """
 
 import logging
-import math
-import warnings
 from functools import reduce
 from itertools import combinations
 from typing import Callable, Dict, List, Optional, Tuple, Union
 
 import numpy as np
-import qutip
 from qutip import Qobj as _Qobj
 
 from qalma.operators import (
@@ -56,6 +59,7 @@ from qalma.operators.states.product import (
 from qalma.operators.states.utils import (
     compute_operator_expectation_value,
 )
+from qalma.projections._dense_route import DenseAccumulator
 
 logger = logging.getLogger(__name__)
 
@@ -242,75 +246,20 @@ def _project_dense_block(
         \qquad
         c_u = \sum_{t=u}^{n}\binom{k-u}{t-u}(-1)^{t-u},
 
-    which avoids expanding the block into products of local operators.
+    which avoids expanding the block into products of local operators. The
+    reductions share their partial traces (see
+    :mod:`qalma.projections._dense_route`).
     """
-    system = full_operator.system
-    names = full_operator.site_names
-    support = sorted(names, key=lambda name: names[name])
-    k = len(support)
-    dims = list(full_operator.operator.dims[0])
-    tensor = np.asarray(full_operator.operator.full()) * full_operator.prefactor
-    tensor = tensor.reshape(dims + dims)
-    factors = sigma_ref.site_factors if sigma_ref is not None else {}
-    # ``None`` marks a maximally mixed site, reduced by a partial trace: it is
-    # cheaper than the contraction, and it does not go through BLAS (for these
-    # small tensors the BLAS call overhead dominates, and depends on the
-    # library and the CPU).
-    local: List[Optional[np.ndarray]] = []
-    for pos, site in enumerate(support):
-        rho = factors.get(site)
-        if rho is not None:
-            rho = np.asarray(rho)
-            if np.array_equal(rho, np.eye(dims[pos]) / dims[pos]):
-                rho = None
-        local.append(rho)
-    coefficients = [
-        sum(
-            float(math.comb(k - u, t - u)) * (-1) ** (t - u)
-            for t in range(u, n_max + 1)
-        )
-        for u in range(n_max + 1)
-    ]
-    terms: List[Operator] = []
-    for size in range(n_max + 1):
-        coefficient = coefficients[size]
-        if coefficient == 0:
-            continue
-        for kept in combinations(range(k), size):
-            reduced: np.ndarray = tensor
-            current = list(range(k))
-            for pos in reversed(range(k)):
-                if pos in kept:
-                    continue
-                axis = current.index(pos)
-                n_sites = len(current)
-                rho = local[pos]
-                if rho is None:
-                    reduced = (
-                        np.trace(reduced, axis1=axis, axis2=n_sites + axis) / dims[pos]
-                    )
-                else:
-                    reduced = np.tensordot(
-                        reduced, rho.T, axes=([axis, n_sites + axis], [0, 1])
-                    )
-                current.pop(axis)
-            if size == 0:
-                terms.append(ScalarOperator(coefficient * complex(reduced), system))
-                continue
-            dim = int(np.prod([dims[pos] for pos in kept]))
-            matrix = coefficient * reduced.reshape(dim, dim)
-            if size == 1:
-                terms.append(LocalOperator(support[kept[0]], matrix, system))
-                continue
-            sub_dims = [dims[pos] for pos in kept]
-            terms.append(
-                BlockOperator(
-                    _Qobj(matrix, dims=[sub_dims, sub_dims]),
-                    system,
-                    names={support[pos]: idx for idx, pos in enumerate(kept)},
-                )
-            )
-    return iterable_to_operator(terms, system).simplify()
+    accumulator = DenseAccumulator(
+        full_operator.system, n_max, sigma_ref, full_operator.isherm
+    )
+    accumulator.add_term(full_operator, _no_fallback)
+    return accumulator.build().simplify()
+
+
+def _no_fallback(operator: Operator) -> Operator:
+    """Fallback that is never needed for dense blocks."""
+    raise TypeError(f"unexpected term of type {type(operator).__name__}.")
 
 
 def _project_block_operator(
@@ -482,92 +431,89 @@ def project_sum_operator(
     n_max: int,
     sigma: Optional[ProductDensityOperator] = None,
 ) -> Operator:
-    """Project a sum operator."""
-    terms: List[Operator]
-    system = full_operator.system
-    terms_tuple: Tuple[Operator] = full_operator.flat().terms
+    """Project a sum operator.
 
-    one_body_terms = []
-    block_terms: Dict[Optional[frozenset], Operator] = {}
-
-    def dispatch_term(t):
-        """
-        Dispatch term.
-
-        If t is a nbody-term acting on not more than n_max sites, stores in
-        the proper place and return True.
-
-        Otherwise, return False.
-        """
-        if isinstance(t, OneBodyOperator):
-            one_body_terms.append(t)
-            return True
-        acts_over_t = t.acts_over()
-        n_body_sector = len(acts_over_t)
-        if n_body_sector <= 1:
-            one_body_terms.append(t)
-            return True
-        if n_body_sector <= n_max:
-            if acts_over_t in block_terms:
-                block_terms[acts_over_t] = (
-                    block_terms[acts_over_t].to_qutip_operator() + t.to_qutip_operator()
-                )
-            else:
-                block_terms[acts_over_t] = t
-            return True
-        return False
-
-    non_dispatched_terms: Tuple[Operator, ...] = tuple(
-        term for term in terms_tuple if not dispatch_term(term)
-    )
-    if not non_dispatched_terms:
+    The terms are collected as dense arrays keyed by their support; the ones
+    that act on more than ``n_max`` sites are projected in batches, and the
+    operators of the result are built once (see
+    :mod:`qalma.projections._dense_route`). Products with more than
+    :data:`~qalma.projections._dense_route.DENSE_PRODUCT_MAX_SITES` factors,
+    and terms of other types, are projected one by one.
+    """
+    terms_tuple: Tuple[Operator, ...] = full_operator.flat().terms
+    if all(len(term.acts_over()) <= n_max for term in terms_tuple):
         return full_operator
 
-    # Process all the terms
-    non_dispatched_terms = tuple(
-        _project_monomial(term, n_max, sigma) for term in non_dispatched_terms
+    accumulator = DenseAccumulator(
+        full_operator.system,
+        n_max,
+        sigma,
+        all(term.isherm for term in terms_tuple),
     )
 
-    for term in non_dispatched_terms:
-        if isinstance(term, (ScalarOperator, LocalOperator, OneBodyOperator)):
-            one_body_terms.append(term)
-        elif isinstance(term, SumOperator):
-            for sub_term in term.terms:
-                assert system.contains(sub_term.system)
-                dispatch_term(sub_term)
-        else:
-            if not dispatch_term(term):
-                raise TypeError(f"term of type {type(term)} could not be dispatched.")
+    def fallback(term: Operator) -> Operator:
+        return _project_monomial(term, n_max, sigma)
 
-    scalar = sum(
-        term.prefactor for term in one_body_terms if isinstance(term, ScalarOperator)
-    )
-    proper_local_terms = tuple(
-        (term for term in one_body_terms if not isinstance(term, ScalarOperator))
-    )
-
-    terms = list(block_terms.values())
-    if scalar != 0:
-        terms.append(ScalarOperator(scalar, system))
-    if proper_local_terms:
-        terms.append(sum(proper_local_terms).simplify())
-
-    return iterable_to_operator(terms, system)
+    for term in terms_tuple:
+        accumulator.add_term(term, fallback)
+    return accumulator.build()
 
 
 def project_to_n_body_operator(
     full_operator: Operator, n_max: int = 1, sigma=None
 ) -> Operator:
-    """
+    r"""
     Project operators onto the n-body operator space.
 
-    Approximate `operator` by a sum of (up to) n_max-body terms, relative to
-    the state sigma. By default, `sigma` is the maximally mixed state.
+    Approximate ``full_operator`` by a sum of terms that act on at most
+    ``n_max`` sites, relative to the state ``sigma``:
 
-    The projection only depends on the single-site marginals of ``sigma``: a
-    state that is not a product state is replaced by the product of its
-    marginals on the sites where ``full_operator`` acts. For ``n_max=0`` the
-    result is the expectation value of ``full_operator`` in ``sigma``.
+    .. math::
+
+        \pi^{(n)}_\sigma = \sum_{|T|\le n} Q_T\otimes P_{S\setminus T},
+        \qquad P_i(A) = \mathrm{Tr}(\sigma_i A)\,1,\quad Q_i = 1 - P_i.
+
+    Parameters
+    ----------
+    full_operator : Operator
+        The operator to project.
+    n_max : int, optional
+        The maximum number of sites of the terms of the result. The default
+        is 1. A negative value returns ``full_operator``.
+    sigma : DensityOperatorProtocol, optional
+        The reference state. ``None`` (the default) is the maximally mixed
+        state.
+
+    Returns
+    -------
+    Operator
+        The projected operator. For ``n_max=0``, a :class:`ScalarOperator`.
+
+    Notes
+    -----
+    The projection is meant for product reference states
+    :math:`\sigma=\bigotimes_i\sigma_i`. Then it is the orthogonal projection
+    onto the operators of at most ``n_max`` bodies with respect to the
+    scalar products induced by :math:`\sigma` (covariance, Kubo-Mori), it
+    preserves :math:`\mathrm{Tr}(\sigma A)`, and the cases ``n_max=0`` and
+    ``n_max>=1`` agree.
+
+    For a state that is not a product state the two cases differ:
+
+    * for ``n_max>=1``, the result is the projection relative to the product
+      of the single-site marginals of ``sigma`` on the sites where
+      ``full_operator`` acts, :math:`\bar\sigma=\bigotimes_i\sigma_i`. It
+      preserves :math:`\mathrm{Tr}(\bar\sigma A)`, but in general not
+      :math:`\mathrm{Tr}(\sigma A)`;
+    * for ``n_max=0``, the result is :math:`\langle A\rangle_\sigma`, the
+      expectation value in ``sigma`` itself, which is the orthogonal
+      projection onto the multiples of the identity.
+
+    The orthogonal projection relative to a correlated state depends on its
+    correlations, not only on its marginals. To compute it, build an
+    :class:`~qalma.scalarprod.OperatorBasis` with the scalar product of that
+    state (for instance :func:`~qalma.scalarprod.fetch_covar_scalar_product`)
+    and use :meth:`~qalma.scalarprod.OperatorBasis.project_onto`.
     """
     if n_max < 0:
         return full_operator
@@ -594,92 +540,6 @@ def project_to_n_body_operator(
 
 
 n_body_projection = project_to_n_body_operator
-
-
-def project_operator_to_n_body(
-    full_operator: Operator, n_max=2, sigma_ref=None
-) -> Operator:
-    """
-    Project general operators onto the n-body operator space.
-
-    .. deprecated:: 0.10
-        Use :func:`~qalma.projections.n_body_projection`, which this function now calls.
-    """
-    warnings.warn(
-        "project_operator_to_n_body is deprecated; use n_body_projection.",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-    return project_to_n_body_operator(full_operator, n_max, sigma_ref)
-
-
-def estimate_log_of_partial_trace(K0: _Qobj, local_sigmas, sites) -> _Qobj:
-    """Estimate the log of the partial trace of K0 over the given sites.
-
-    Parameters
-    ----------
-    K0 : Qobj
-        The operator whose partial trace is estimated.
-    local_sigmas : list of Qobj
-        Local density operators for each site.
-    sites : list of int
-        Indices of sites to keep in the partial trace.
-
-    Returns
-    -------
-    Qobj
-        The estimated partial trace restricted to `sites`.
-    """
-    return (
-        qutip.tensor(
-            [
-                qutip.qeye(dim) if i in sites else local_sigmas[i]
-                for i, dim in enumerate(K0.dims[0])
-            ]
-        )
-        * K0
-    ).ptrace(sites)
-
-
-def project_k_to_sep(K: _Qobj, maxit: int = 200) -> list:
-    """Project a global K operator to a separable form via alternating optimization.
-
-    Parameters
-    ----------
-    K : Qobj
-        The global K operator to project.
-    maxit : int, optional
-        Maximum number of iterations. Default is 200.
-
-    Returns
-    -------
-    list of Qobj
-        List of local density operators representing the separable approximation.
-    """
-
-    from qutip import fidelity as _fidelity, jmat as _jmat
-
-    from qalma.qutip_tools.tools import safe_exp_and_normalize
-
-    length = len(K.dims[0])
-    phis = 2 * np.random.rand(length, 3) - 1.0
-    loc_ops = _jmat(0.5)
-    local_Ks = [sum((c * op for c, op in zip(phi, loc_ops))) for phi in phis]
-    local_sigmas = [safe_exp_and_normalize(-localK) for localK in local_Ks]
-    for it in range(maxit):
-        for i in range(len(local_sigmas)):
-            new_local_K = estimate_log_of_partial_trace(K, local_sigmas, [i])
-            local_Ks[i] = 0.3 * local_Ks[i] + 0.7 * new_local_K
-
-        new_local_sigmas = [safe_exp_and_normalize(-localK) for localK in local_Ks]
-        min_fid = min(
-            _fidelity(old, new) for old, new in zip(local_sigmas, new_local_sigmas)
-        )
-        if min_fid > 0.995:
-            logger.info("project_k_to_sep converged after %d iterations.", it)
-            break
-        local_sigmas = new_local_sigmas
-    return local_sigmas
 
 
 DISPATCH_PROJECTION_METHOD: Dict[type, Callable] = {

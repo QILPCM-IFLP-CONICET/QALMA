@@ -539,16 +539,37 @@ Changes
   library and the CPU (a 12% regression with MKL on a CPU without AVX2); with
   the partial trace, the one-body projection of ``H^2`` (``L=20``) relative to
   the maximally mixed state is about 30% faster than in 0.9.1.
+* Sums are projected through arrays (``qalma.projections._dense_route``,
+  following ``ProductStateKernel``): the dense blocks and the products of up
+  to seven factors are collected as tensors keyed by their support, projected
+  in batches of terms with the same dimensions, and accumulated by support;
+  the operators of the result are built once, already simplified. The
+  reductions of a tensor share their partial traces (depth-first, pruned to
+  the subsets that lead to at most ``n`` sites), so their cost no longer grows
+  with the number of subsets. Measured on one core against the previous
+  version: the projection of ``H^2`` is 6 to 10 times faster for ``L=16`` and
+  9 to 16 times faster for ``L=64`` (``n=1, 2``); a dense block of 8 to 10
+  sites is 2.5 to 17 times faster; blocks of 2 to 4 sites take the same time.
+  The projection of a Hermitian operator is symmetrized, to remove rounding
+  errors.
 * Operators of a type without a specific n-body projection are projected
   through their dense block, instead of raising ``TypeError``.
-* ``project_operator_to_n_body`` is deprecated: it emits a
-  ``DeprecationWarning`` and calls ``n_body_projection``. ``project_meanfield``
-  uses ``n_body_projection`` by default. The dashboard case that measured it
-  was removed.
+* ``project_operator_to_n_body`` was removed: ``n_body_projection`` computes
+  the same projection. ``project_meanfield`` uses ``n_body_projection`` by
+  default. The dashboard case that measured it was removed.
+* ``project_k_to_sep`` and ``estimate_log_of_partial_trace`` were removed from
+  ``qalma.projections``: nothing used or tested them, and they only worked for
+  spin-1/2 sites.
 
 Documentation
 +++++++++++++
 
+* The docstring of ``n_body_projection`` states its convention for reference
+  states that are not product states: for ``n_max>=1`` the projection is
+  relative to the product of the single-site marginals, and for ``n_max=0``
+  it is the expectation value in the state itself (the two agree for product
+  states). It points to ``OperatorBasis.project_onto`` for the orthogonal
+  projection relative to a correlated state.
 * New pages of the user guide: *Scalar products and operator bases*, and
   *Utilities: export, drawing and fits*.
 * The docstring of ``Operator.to_qutip`` describes the ``block``: the result covers
