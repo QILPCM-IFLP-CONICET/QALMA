@@ -1,5 +1,6 @@
 """Tests for the fast covariance-product kernel relative to product states."""
 
+import copy
 import gc
 
 import numpy as np
@@ -236,3 +237,23 @@ def test_product_terms_are_not_densified(chain):
         np.real(exact_cov(rho, long_product, long_product, sites)), abs=1e-12
     )
     assert not cache._reduced  # no reduction to dense matrices was needed
+
+
+def test_local_states_read_without_qutip_conversion(chain, monkeypatch):
+    """``sigma`` reads the dense factors; it does not build their ``Qobj``."""
+    system, sites, ops, ham = chain
+    state = random_product_state(system, sites, ops, seed=7)
+    expected = {
+        site: np.asarray(factor.full())
+        for site, factor in state.site_factors_qutip.items()
+    }
+    fresh = copy.deepcopy(state)
+    fresh.__dict__.pop("site_factors_qutip", None)
+
+    def fail(self):
+        raise AssertionError("site_factors_qutip must not be used")
+
+    monkeypatch.setattr(type(fresh), "site_factors_qutip", property(fail))
+    cache = _cov_fast.DenseTermCache(fresh)
+    for site in sites:
+        assert np.allclose(cache.sigma(site), expected[site], atol=1e-14)

@@ -11,7 +11,7 @@
 
 - [x] Remove duplicated functionality in the projection modules. Done (PRs #156, #159): one implementation per kind of term; `project_operator_to_n_body`, `project_k_to_sep` and `estimate_log_of_partial_trace` were removed.
 - [x] Clean up the n-body projection implementation. A branch is consistently faster than Schmidt recursion for `n ≥ 2`. Keep `schmidt_dec_rest_last_qutip_operator`, which decomposes block operators into sums of products. Done (PRs #156, #159): the Schmidt and product recursions were removed; sums are projected through arrays (`qalma/projections/_dense_route.py`, following `ProductStateKernel`), with shared partial traces. `schmidt_dec_rest_last_qutip_operator` is kept.
-- [ ] Make global operators load lazily to speed up operations on `SystemDescription` objects read from disk.
+- [x] Make global operators load lazily to speed up operations on `SystemDescription` objects read from disk. Done: `global_operator(name)` evaluates only that operator (`test/models/test_lazy_global_operators.py`).
 - [ ] Fix the handling of `QALMA_ALLTESTS=0`, which is currently interpreted as true in four files.
 - [ ] Define the `to_qutip` policy for blocks.
 - [ ] Reconsider the validation tests that are enabled by `BENCHMARKS=1`. They were intentionally left enabled because the plan was to remove them, along with the `BENCHMARKS` variable, in favor of pytest's name-based filtering.
@@ -24,7 +24,6 @@
 - [x] Implement an analytical gradient for `variational_quadratic_mfa`. Done in `ProductStateKernel` (PR #151). The self-consistent step, the two-body projection to a quadratic form, the choice of generators and the free energies were moved to arrays afterwards (PR #153); the whole call is about 40-60 times faster on chains of 8-16 sites. The kernel also flattens Pauli strings, Pauli sums and tensor products. What remains: blocks of more than 6 sites still use the operator route.
 - [ ] Optimize `build_boson_system_from_quadratic_form`: checks and contractions take as much time as the transformation itself. Also investigate why `bogoliubov_reduced` with a zero mode takes about 2.8 times longer than the stable form.
 - [ ] Investigate the performance difference between SVD-based and Cholesky-based orthogonalization; SVD is about 12 times slower.
-- [ ] Introduce a size threshold for the fast covariance kernel, which is slower than the general kernel for small sums (`SX_TOTAL`).
 - [ ] Investigate whether indexing `DenseTermCache` by object identity causes cache misses in real-world usage.
 - [x] Cache the dense form used by exact Gibbs reduction. Done: `GibbsDensityOperator` keeps the matrix of states of at most `MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE` sites (`_dense_state`). The exponential was computed again in every `to_qutip`, `partial_trace` and each term of `expect` (8 times in `expect` of a Hamiltonian of 8 sites). What remains: the states of more than 8 sites that the benchmarks densify on purpose (`DENSE_SITES`) do not keep it, and `max_exact_sites` passed explicitly above the setting does not extend the cache.
 - [ ] Speed up `simplify` of sums of products: simplifying the square of `-sx_total - sx_total^2/(N-1)` (about 11 thousand products, 1457 terms) takes 13 s with 14 sites, about 1 ms per product (it makes the first call of the projection benchmarks of that operator slow, and `make benchmark-scaling` reports it). Building `H^2` costs about 3 times more than projecting it (8.9 s vs 2.9 s for a chain of 64 sites, before PR #159).
@@ -48,4 +47,4 @@
 
 ## Documentation
 
-- [ ] Document the behavior change introduced in 0032 in `CHANGES.rst` or the Sphinx documentation: a model description that cannot be evaluated now fails on the operator's first use, rather than when the model is loaded. This change is currently documented only in `CHANGES`.
+- [x] Document the behavior change of the lazy evaluation of the global operators (an operator that cannot be evaluated fails on its first use, not when the model is loaded). Done in `CHANGES.rst` and `docs/user/systems.rst`.

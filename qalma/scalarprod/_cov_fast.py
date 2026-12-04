@@ -108,9 +108,15 @@ class DenseTermCache:
             return self._local[site]
         except KeyError:
             pass
-        factors = self.rho.site_factors_qutip
+        # The dense factors are read directly: building the ``Qobj`` of every
+        # site (``site_factors_qutip``) costs more than the rest of the kernel
+        # for sums of one-body terms.
+        factors = self.rho.site_factors
         if site in factors:
-            mat = np.asarray(factors[site].full())
+            factor = factors[site]
+            mat = np.asarray(
+                factor.full() if hasattr(factor, "full") else factor, dtype=complex
+            )
         else:
             dim = self.rho.system.dimensions[site]
             mat = np.eye(dim) / dim
