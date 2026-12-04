@@ -1,6 +1,6 @@
 """Basic unit test."""
 
-import os
+from test.env_flags import all_tests_enabled
 from test.helper import alert
 from typing import Tuple
 
@@ -34,9 +34,7 @@ def test_eval_expr():
         )
 
 
-@pytest.mark.skipif(
-    str(os.environ.get("QALMA_ALLTESTS")) in ("0", "False"), reason="shorter tests"
-)
+@pytest.mark.skipif(not all_tests_enabled(), reason="shorter tests")
 @pytest.mark.filterwarnings("ignore::qalma.FermionicSignWarning")
 def test_load_all_models_and_lattices():
     """Try to load each model and lattice."""

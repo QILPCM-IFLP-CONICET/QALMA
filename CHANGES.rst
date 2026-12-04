@@ -343,6 +343,18 @@ The times are for one call with ``CHAIN_SIZE=20``, unless said otherwise.
 Bug fixes
 +++++++++
 
+* ``QALMA_ALLTESTS`` and ``QALMA_HEAVY_LOWLEVELTESTS`` of the test suite
+  were read in five different ways, and several of them were wrong:
+  ``QALMA_HEAVY_LOWLEVELTESTS=0`` ran the heavy tests (any non-empty string
+  was true); ``QALMA_ALLTESTS=false``, ``off`` or the empty string enabled the
+  slow tests in ``test/helper.py`` and ``test/states/test_projections.py``;
+  and with the variable unset, ``test/models/test_generic.py`` and
+  ``test/models/test_graphs.py`` ran their slow tests, the others did not. All
+  of them use now ``test/env_flags.py`` (the same rule as ``BENCHMARKS``): ``0``,
+  ``false``, ``no``, ``off`` and the empty string switch a flag off, any other
+  value switches it on, and an unset variable is off. The CI sets
+  ``QALMA_ALLTESTS=1``, so it is not affected; a plain ``pytest test`` skips
+  now those two slow tests.
 * The n-body projection of a dense block (``BlockOperator``) relative to a
   state that is not a product state (for instance, an exact
   ``GibbsDensityOperator``) failed with an ``AttributeError``, for any

@@ -1,7 +1,7 @@
 """Test functions that implement n-body projections."""
 
-import os
 from itertools import combinations
+from test.env_flags import all_tests_enabled
 from test.helper import (
     CHAIN_SIZE,
     HAMILTONIAN,
@@ -94,7 +94,7 @@ EXPECTED_PROJECTIONS["sx_A*sx_B"]["x semipolarized"] = -0.00386592 + -0.0621765 
 ##################################### Heavier tests #####################################################
 
 
-if str(os.environ.get("QALMA_ALLTESTS", "0")) not in ("0", "False"):
+if all_tests_enabled():
     ## Full Identity:
     TEST_OPERATORS["2^CHAIN_SIZE*Identity"] = ProductOperator(
         {name: 2 * site_descr["identity"] for name, site_descr in SYSTEM.sites.items()},
