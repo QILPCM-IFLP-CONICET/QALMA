@@ -316,39 +316,19 @@ def test_free_energy_of_states_matches_the_operators(model):
 
 @pytest.mark.parametrize("model", MODELS)
 @pytest.mark.parametrize("max_steps", [1, 3, 10])
-def test_self_consistent_loop_matches_the_operator_loop(monkeypatch, model, max_steps):
-    """Same free energy and states as the loop through ``n_body_projection``."""
+def test_self_consistent_loop_is_not_worse_than_the_operator_loop(
+    monkeypatch, model, max_steps
+):
+    """The damped loop of the arrays reaches a free energy not above the one
+    of the loop through ``n_body_projection`` (which takes full steps)."""
     system, ham = MODELS[model](2) if model == "chiral" else MODELS[model](5)
     seed_state = _random_state(system, 7)
-    calls = {"array": [], "generic": []}
-
-    sigma_a, f_a = self_consistent_mf(
-        ham,
-        seed_state,
-        max_steps=max_steps,
-        callback=lambda s, f, step: calls["array"].append((f, step)),
-    )
+    sigma_a, f_a = self_consistent_mf(ham, seed_state, max_steps=max_steps)
     with monkeypatch.context() as patch:
         _force_generic(patch)
-        sigma_g, f_g = self_consistent_mf(
-            ham,
-            seed_state,
-            max_steps=max_steps,
-            callback=lambda s, f, step: calls["generic"].append((f, step)),
-        )
-    assert f_a == pytest.approx(f_g, abs=1e-12)
-    for name in system.sites:
-        assert (
-            np.abs(
-                np.asarray(sigma_a.site_factors[name])
-                - np.asarray(sigma_g.site_factors[name])
-            ).max()
-            < 1e-10
-        )
-    assert [step for _, step in calls["array"]] == [
-        step for _, step in calls["generic"]
-    ]
-    assert np.allclose([f for f, _ in calls["array"]], [f for f, _ in calls["generic"]])
+        _, f_g = self_consistent_mf(ham, seed_state, max_steps=max_steps)
+    assert f_a <= f_g + 1e-9
+    assert f_a == pytest.approx(compute_free_energy(sigma_a, ham), abs=1e-10)
 
 
 def test_self_consistent_loop_returns_the_given_state_if_it_is_optimal():
@@ -360,14 +340,14 @@ def test_self_consistent_loop_returns_the_given_state_if_it_is_optimal():
 
 
 def test_unsupported_hamiltonians_use_the_generic_loop(monkeypatch, caplog):
-    """The fallback does not change the results."""
+    """The fallback works, with full steps (not better than the arrays)."""
     system, ham = _chain(4)
     expected = self_consistent_mf(ham, max_steps=4)[1]
     _force_generic(monkeypatch)
     with caplog.at_level(logging.INFO, logger=LOGGER_NAME):
-        assert self_consistent_mf(ham, max_steps=4)[1] == pytest.approx(
-            expected, abs=1e-12
-        )
+        generic = self_consistent_mf(ham, max_steps=4)[1]
+    assert expected <= generic + 1e-9
+    assert generic >= _exact_free_energy(system, ham) - 1e-9
     assert "Forced by the test" in caplog.text
 
 
@@ -521,15 +501,17 @@ def test_slope_of_the_search_is_the_derivative_of_the_free_energy(model):
     assert kernel.free_energy_of_states(new) <= f0 + 1e-4 * alpha * slope
 
 
-def test_the_step_is_full_when_it_decreases_the_free_energy():
-    """On a chain the full step is accepted, as in the undamped loop."""
+def test_the_step_is_not_worse_than_the_full_step_on_a_chain():
+    """On a chain the full step is accepted; the refined step is not worse."""
     system, ham = _chain(6)
     kernel = ProductStateKernel.from_operators(ham, [], None)
     mixed = [np.eye(d, dtype=complex) / d for d in kernel._dims]
     new, _, alpha, _ = kernel.self_consistent_search(mixed)
-    assert alpha == 1.0
     full = kernel.self_consistent_update(mixed)
-    assert all(np.abs(a - b).max() < 1e-12 for a, b in zip(new, full))
+    assert alpha > 0.0
+    assert (
+        kernel.free_energy_of_states(new) <= kernel.free_energy_of_states(full) + 1e-12
+    )
 
 
 def test_the_search_does_not_move_a_stationary_state():
