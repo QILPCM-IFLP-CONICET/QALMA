@@ -43,6 +43,9 @@
 
 - [ ] Decide which statistic `compare_benchmarks` should use by default (mean, median, or minimum). Compare the reproducibility of three runs of the same commit on Euterpe. The tool already accepts `--stat`; only its default value needs to change.
 
+- [ ] Check the n-body projections and the DMRG with one thread per physical core in both machines of the benchmarks (Euterpe: 6 cores, 12 logical; the laptop: 4 cores, 8 logical). The measurements so far: with one BLAS pool of 12 threads the DMRG times were between 7% faster and 29% slower than with 6 (no clear pattern); in the laptop, projections of 8 sites went from 77 ms to 167 ms when the fifth thread (the first SMT sibling) was used, both with MKL and with OpenBLAS. They were measured with the implementation of the projections before PR #159 (`probe_projection_threads.py`); repeat them with the array route.
+- [ ] Decide whether the library should limit the BLAS threads (`threadpoolctl.threadpool_limits`) around the DMRG and the short dense routes. For now it only documents the rule (`docs/user/configuration.rst`).
+
 ## Documentation
 
 - [ ] Document the behavior change introduced in 0032 in `CHANGES.rst` or the Sphinx documentation: a model description that cannot be evaluated now fails on the operator's first use, rather than when the model is loaded. This change is currently documented only in `CHANGES`.

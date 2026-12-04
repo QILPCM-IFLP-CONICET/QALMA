@@ -60,12 +60,17 @@ each its own OpenBLAS, and every one starts a pool with as many threads as
 CPUs. When the total exceeds the CPUs, the calls that are short and frequent
 (DMRG, RPA, exact Gibbs states of a few sites, projections with small
 matrices) can get two orders of magnitude slower, while the large dense
-operations do not notice. With a single BLAS library, the default number of
-threads is adequate.
+operations do not notice. A single library is not always enough: OpenBLAS
+starts one thread per logical CPU, and in the machines measured (a desktop with
+6 cores and 12 logical CPUs and a laptop with 4 and 8) the short calls were
+slower with the threads on the SMT siblings of the cores. The rule is to keep
+the threads of all the libraries at or below the physical cores (see
+``docs/user/configuration.rst``).
 
 Every benchmark stores the pools it ran with in ``extra_info["blas"]`` of the
-JSON files (libraries, threads, available CPUs), and the first one warns if
-the total exceeds the CPUs or if there is more than one BLAS library. To see
+JSON files (libraries, threads, available CPUs, physical cores on Linux), and
+the first one warns if the total exceeds the CPUs, if a pool has more threads
+than physical cores, or if there is more than one BLAS library. To see
 the pools::
 
     python -c "from threadpoolctl import threadpool_info as t; [print(p['filepath'], p['num_threads']) for p in t()]"
