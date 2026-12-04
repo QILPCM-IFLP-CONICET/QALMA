@@ -95,7 +95,9 @@ Running and comparing
   libraries, their threads and the available CPUs, and warns if the threads of
   all the libraries add up to more than the CPUs, or if several BLAS libraries
   are loaded (for instance numpy and scipy from pip wheels): the benchmarks
-  with small matrices can then become orders of magnitude slower.
+  with small matrices can then become orders of magnitude slower. It also
+  records the physical cores (Linux) and warns if a pool has more threads than
+  physical cores, which makes the short calls slower in the machines measured.
 * The timing benchmarks are skipped by a hook of ``test/conftest.py`` (also if
   ``pytest-benchmark`` is not installed) instead of a ``skipif`` in each
   module. ``BENCHMARKS=0``, ``false``, ``no`` and ``off`` now disable them
@@ -568,6 +570,9 @@ Changes
 Documentation
 +++++++++++++
 
+* New section "Threads of the linear algebra library" in
+  ``docs/user/configuration.rst``: the threads of all the BLAS libraries add
+  up, and the total should not exceed the physical cores.
 * The docstring of ``n_body_projection`` states its convention for reference
   states that are not product states: for ``n_max>=1`` the projection is
   relative to the product of the single-site marginals, and for ``n_max=0``
