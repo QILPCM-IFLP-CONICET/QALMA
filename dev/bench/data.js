@@ -5,10 +5,81 @@ window.BENCHMARK_DATA = {
     "QALMA benchmarks": [
       {
         "commit": {
+        "author": {
+        "name": 'Juan Mauricio Matera',
+        "username": 'mmatera',
+        "email": 'matera@fisica.unlp.edu.ar'
+      },
+      "committer": {
+        "name": 'Juan Mauricio Matera',
+        "username": 'mmatera',
+        "email": 'matera@fisica.unlp.edu.ar'
+      },
+      "id": 'e7d948ab3affe5721f8c85e44a67bb3711bd0dc2',
+      "message": 'tag v0.9.0',
+      "timestamp": '2026-12-04T13:09:23Z',
+      "url": 'https://github.com/QILPCM-IFLP-CONICET/QALMA/commit/e7d948ab3affe5721f8c85e44a67bb3711bd0dc2'
+      },
+      "date": 1795521190,
+      "tool": 'pytest',
+      "benches": [
+		  {
+		      "name": 'test/states/test_projections_benchmarks.py::test_reference_benchmark',
+		      "value": 610.466789832398,
+		      "unit": 'iter/sec',
+		      "range": 'stddev: 0.00004033890498173798',
+		      "extra": 'mean: 1.6380907473681692 msec\nrounds: 285'
+		  },
+		  {
+		      "name": 'test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_to_n_body_operator-gibbs_sz_as_product-1]',
+		      "value": 23.402728299426727,
+		      "unit": 'iter/sec',
+		      "range": 'stddev: 0.00036262622393599774',
+		      "extra": 'mean: 42.73006066666577 msec\nrounds: 3'
+		  },
+		  {
+		      "name": 'test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]',
+		      "value": 561.8459028306639,
+		      "unit": 'iter/sec',
+		      "range": 'stddev: 0.00007050107930551975',
+		      "extra": 'mean: 1.7798474545455438 msec\nrounds: 11'
+		  },
+		  {
+		      "name": 'test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]',
+		      "value": 3.0588031443480665,
+		      "unit": 'iter/sec',
+		      "range": 'stddev: 0.0008979280495459009',
+		      "extra": 'mean: 326.92525566666814 msec\nrounds: 3'
+		  },
+		  {
+		      "name": 'test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]',
+		      "value": 1.4877718351685338,
+		      "unit": 'iter/sec',
+		      "range": 'stddev: 0.03786298821633313',
+		      "extra": 'mean: 672.1460753333328 msec\nrounds: 3'
+		  },
+		  {
+		      "name": 'test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]',
+		      "value": 12.985031954562707,
+		      "unit": 'iter/sec',
+		      "range": 'stddev: 0.0006065408428643917',
+		      "extra": 'mean: 77.01174733333005 msec\nrounds: 3'
+		  },
+		  {
+		      "name": 'test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]',
+		      "value": 0.4802672479759524,
+		      "unit": 'iter/sec',
+		      "range": 'stddev: 0.19618166229921075',
+		      "extra": 'mean: 2.082174048333338 sec\nrounds: 3'
+		  }
+	      ]
+	  },	  
+	  {
+          "commit": {
           "author": {
-            "email": "matera@fisica.unlp.edu.ar",
-            "name": "Juan Mauricio Matera",
-            "username": "mmatera"
+              "email": "matera@fisica.unlp.edu.ar",
+              "name": "Juan Mauricio Matera",
+              "username": "mmatera"
           },
           "committer": {
             "email": "noreply@github.com",
