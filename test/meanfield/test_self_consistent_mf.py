@@ -34,11 +34,16 @@ def _chain(length, gamma, beta, amplitude=0.4):
 
 
 def _warnings(caplog):
-    """Messages of the warnings logged by the mean-field module."""
+    """Warnings about the convergence logged by the mean-field module.
+
+    The warning of the operator implementation (full steps) is not included.
+    """
     return [
         record.getMessage()
         for record in caplog.records
-        if record.name == LOGGER_NAME and record.levelno >= logging.WARNING
+        if record.name == LOGGER_NAME
+        and record.levelno >= logging.WARNING
+        and "full steps" not in record.getMessage()
     ]
 
 
