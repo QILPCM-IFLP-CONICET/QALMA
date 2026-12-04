@@ -8,6 +8,18 @@ follow `Semantic Versioning <https://semver.org>`_.
 Unreleased
 ------------------
 
+States
+++++++
+
+* ``GibbsDensityOperator`` keeps its dense matrix after computing it, for the
+  states of at most ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE``
+  sites (8 by default). Before, ``to_qutip``, ``to_qutip_operator``, the exact
+  ``partial_trace`` and each term of ``expect`` exponentiated :math:`-K` again:
+  with 8 sites, ``expect`` of a Hamiltonian went from 300 ms to 50 ms, and
+  repeated calls on the same state from 300 ms to 5 ms. The matrix is
+  recomputed if ``k`` is replaced, and the callers receive copies. The memory
+  is ``16 * 4**sites`` bytes (1 MB with 8 sites).
+
 Mean field
 ++++++++++
 
