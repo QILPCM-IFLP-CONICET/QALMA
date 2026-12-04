@@ -35,6 +35,7 @@ from qalma.operators.product import (
     ProductOperator,
     ScalarOperator,
 )
+from qalma.operators.utils import check_block_sites
 from qalma.settings import QALMA_TOLERANCE
 
 __all__ = ["QuadraticFormOperator"]
@@ -636,6 +637,7 @@ class QuadraticFormOperator(Operator):
         By default (`block=None`) returns a qutip object
         acting over all the sites, in lexicographical order.
         """
+        check_block_sites(self.system, block)
         sites = self.system.sites
         if block is None:
             block = tuple(sorted(sites))

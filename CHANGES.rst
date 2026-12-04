@@ -343,6 +343,16 @@ The times are for one call with ``CHAIN_SIZE=20``, unless said otherwise.
 Bug fixes
 +++++++++
 
+* ``to_qutip(block)`` raises ``KeyError``, with the names that are not sites
+  of the system, in all the operators and states. Before, ``ProductOperator``
+  (and the sums of products) ignored them without any warning, so a mistyped
+  site name returned a matrix with fewer factors than asked;
+  ``GibbsDensityOperator`` raised an ``AssertionError`` (that disappears with
+  ``python -O``) or a ``KeyError`` depending on the block; and the others raised
+  a ``KeyError`` with the name alone. The check is
+  ``qalma.operators.utils.check_block_sites``, and
+  ``test/test_to_qutip_block.py`` checks the same contract (unknown sites and
+  the order of the factors) for every class.
 * ``QALMA_ALLTESTS`` and ``QALMA_HEAVY_LOWLEVELTESTS`` of the test suite
   were read in five different ways, and several of them were wrong:
   ``QALMA_HEAVY_LOWLEVELTESTS=0`` ran the heavy tests (any non-empty string

@@ -32,6 +32,7 @@ from qalma.operators.states.block import BlockDensityOperator
 from qalma.operators.states.product import ProductDensityOperator
 from qalma.operators.states.register_ops._gibbs import _inherit_gibbs_arithmetic
 from qalma.operators.states.register_ops._types import COMPLEX_NUMERIC_TYPES
+from qalma.operators.utils import check_block_sites
 
 LOGGER = logging.getLogger(__name__)
 
@@ -458,6 +459,7 @@ class MPSGSOperator(DensityOperatorMixin, Operator):
         ValueError
             If more than :attr:`MAX_DENSE_SITES` sites are requested.
         """
+        check_block_sites(self.system, block)
         if block is None:
             block = tuple(sorted(self.system.sites))
         block = tuple(block)

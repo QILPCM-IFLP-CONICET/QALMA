@@ -22,6 +22,7 @@ from qalma.operators.states.basic import (
     DensityOperatorMixin,
     DensityOperatorProtocol,
 )
+from qalma.operators.utils import check_block_sites
 
 logger = logging.getLogger(__name__)
 
@@ -159,6 +160,7 @@ class MixtureDensityOperator(DensityOperatorMixin, SumOperator):
 
     def to_qutip(self, block: Optional[Tuple[str, ...]] = None):
         """Produce a qutip compatible object."""
+        check_block_sites(self.system, block)
         if len(self.terms) == 0:
             return ScalarOperator(0, self.system).to_qutip()
 

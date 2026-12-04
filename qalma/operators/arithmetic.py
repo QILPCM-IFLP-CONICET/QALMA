@@ -17,6 +17,7 @@ from qalma.operators.product import (
     ProductOperator,
     ScalarOperator,
 )
+from qalma.operators.utils import check_block_sites
 from qalma.settings import QALMA_TOLERANCE
 
 __all__ = ["SumOperator", "OneBodyOperator", "iterable_to_operator", "NBodyOperator"]
@@ -477,6 +478,7 @@ class SumOperator(Operator):
             The sum of the QuTiP representations of all terms.
 
         """
+        check_block_sites(self.system, block)
         terms = self.terms
         system = self.system
         assert all(system.contains(term.system) for term in terms)
