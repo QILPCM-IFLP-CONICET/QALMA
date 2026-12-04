@@ -59,6 +59,16 @@ jobs:
       # of the dashboard above move together. This one divides each time by
       # that of ``test_reference_benchmark`` in the same run.
       run: python tools/normalize_benchmarks.py output.json normalized.json
+    - name: Diagnose git state
+      run: |
+        echo "== rama actual =="
+        git branch --show-current
+        echo "== ramas locales =="
+        git branch -vv
+        echo "== ramas remotas =="
+        git branch -r
+        echo "== configuración de fetch =="
+        git config --get-all remote.origin.fetch
     - name: Store the normalized results and update their dashboard
       uses: benchmark-action/github-action-benchmark@v1
       with:
