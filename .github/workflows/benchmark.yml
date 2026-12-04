@@ -1,4 +1,4 @@
-name: Benchmarks previous version (dashboard)
+name: Benchmarks (dashboard)
 
 # Runs the few benchmarks of ``test/dashboard_benchmarks.py`` on each push to
 # master, and publishes how their times evolve in the GitHub Pages of the
