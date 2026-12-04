@@ -11,7 +11,7 @@ import pytest
 from qalma import build_system
 from qalma.operators.quadratic import QuadraticFormOperator
 from qalma.operators.states import GibbsDensityOperator, ProductDensityOperator
-from qalma.projections import n_body_projection, project_operator_to_n_body
+from qalma.projections import n_body_projection
 from qalma.projections.nbody import _project_product_operator
 
 
@@ -81,13 +81,3 @@ def test_quadratic_form_offset_is_projected(chain):
     assert result.offset.n_body_sector() <= 2
     expected = n_body_projection(quadratic.as_sum_of_products(), 2, marginals)
     assert (result.as_sum_of_products() - expected).norm() < 1.0e-12
-
-
-def test_project_operator_to_n_body_is_deprecated(chain):
-    """The old entry point warns, and gives the result of ``n_body_projection``."""
-    _, _, marginals, operators = chain
-    operator = operators["sum of products"]
-    with pytest.warns(DeprecationWarning):
-        result = project_operator_to_n_body(operator, 2, marginals)
-    expected = n_body_projection(operator, 2, marginals)
-    assert (result - expected).norm() < 1.0e-12

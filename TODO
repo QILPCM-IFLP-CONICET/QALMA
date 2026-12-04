@@ -9,24 +9,35 @@
 
 ## Refactoring and maintenance
 
-- [x] Remove duplicated functionality in the projection modules.
-- [x] Clean up the n-body projection implementation. A branch is consistently faster than Schmidt recursion for `n ≥ 2`. Keep `schmidt_dec_rest_last_qutip_operator`, which decomposes block operators into sums of products.
-- [ ] Decide the future of `project_k_to_sep` and `estimate_log_of_partial_trace` (exported by `qalma.projections`, unused and untested; spin-1/2 only, unseeded random start).
-- [ ] Remove `project_operator_to_n_body` (deprecated) in the next minor release.
+- [x] Remove duplicated functionality in the projection modules. Done (PRs #156, #159): one implementation per kind of term; `project_operator_to_n_body`, `project_k_to_sep` and `estimate_log_of_partial_trace` were removed.
+- [x] Clean up the n-body projection implementation. A branch is consistently faster than Schmidt recursion for `n ≥ 2`. Keep `schmidt_dec_rest_last_qutip_operator`, which decomposes block operators into sums of products. Done (PRs #156, #159): the Schmidt and product recursions were removed; sums are projected through arrays (`qalma/projections/_dense_route.py`, following `ProductStateKernel`), with shared partial traces. `schmidt_dec_rest_last_qutip_operator` is kept.
+- [ ] Make global operators load lazily to speed up operations on `SystemDescription` objects read from disk.
+- [ ] Fix the handling of `QALMA_ALLTESTS=0`, which is currently interpreted as true in four files.
 - [ ] Define the `to_qutip` policy for blocks.
 - [ ] Reconsider the validation tests that are enabled by `BENCHMARKS=1`. They were intentionally left enabled because the plan was to remove them, along with the `BENCHMARKS` variable, in favor of pytest's name-based filtering.
+- [ ] Consider unifying the extraction of operators into dense tensors of `qalma/projections/_dense_route.py` and `ProductStateKernel` (`product_kernel._flatten`). They follow different rules for long products.
 
 ## Performance improvements and investigations
 
 ### Implemented candidates not yet pursued
 
-- [ ] Implement an analytical gradient for `variational_quadratic_mfa`. BFGS currently estimates the gradient using finite differences; `gibbs_meanfield_partial_trace` takes between 0.9 and 2.6 s.
+- [x] Implement an analytical gradient for `variational_quadratic_mfa`. Done in `ProductStateKernel` (PR #151). The self-consistent step, the two-body projection to a quadratic form, the choice of generators and the free energies were moved to arrays afterwards (PR #153); the whole call is about 40-60 times faster on chains of 8-16 sites. The kernel also flattens Pauli strings, Pauli sums and tensor products. What remains: blocks of more than 6 sites still use the operator route.
 - [ ] Optimize `build_boson_system_from_quadratic_form`: checks and contractions take as much time as the transformation itself. Also investigate why `bogoliubov_reduced` with a zero mode takes about 2.8 times longer than the stable form.
 - [ ] Investigate the performance difference between SVD-based and Cholesky-based orthogonalization; SVD is about 12 times slower.
 - [ ] Introduce a size threshold for the fast covariance kernel, which is slower than the general kernel for small sums (`SX_TOTAL`).
 - [ ] Investigate whether indexing `DenseTermCache` by object identity causes cache misses in real-world usage.
 - [ ] Cache the dense form used by exact Gibbs reduction. Exact Gibbs reduction currently re-diagonalizes on every call, whereas pair reduction densifies only once.
-- [ ] Speed up `simplify` of sums of products: simplifying the square of `-sx_total - sx_total^2/(N-1)` (about 11 thousand products, 1457 terms) takes 13 s with 14 sites, about 1 ms per product (it makes the first call of the projection benchmarks of that operator slow, and `make benchmark-scaling` reports it).
+- [ ] Speed up `simplify` of sums of products: simplifying the square of `-sx_total - sx_total^2/(N-1)` (about 11 thousand products, 1457 terms) takes 13 s with 14 sites, about 1 ms per product (it makes the first call of the projection benchmarks of that operator slow, and `make benchmark-scaling` reports it). Building `H^2` costs about 3 times more than projecting it (8.9 s vs 2.9 s for a chain of 64 sites, before PR #159).
+- [ ] Measure the n-body projections in the cases that were not benchmarked: fermionic and bosonic models, large sparse blocks (the dense route uses `full()`, with memory d^(2k)), and correlated reference states on large systems.
+
+## Mean-field issues found in the audit
+
+- [x] `variational_quadratic_mfa` returned a state worse than the maximally mixed state in the chiral three-body model (3 cells, F about +1.5e-2 above it, with `numfields` = 1, 2, 4). Cause: the first candidate of the `its` loop was accepted without being compared. Fixed: the free energy to improve starts with that of the reference state (the mixed state by default), which is returned if nothing improves it. Test: `test_chiral_model_is_not_worse_than_the_mixed_state`.
+- [x] In the chiral three-body model with 3 cells (6 sites) the self-consistent loop stopped at the maximally mixed state, which is not a fixed point (the traceless mean-field operator is 0.225 there): a full step `K -> h` overshoots and raises F from -4.1589 to -4.1442. The direction `h - K` is a descent direction (slope = minus the Kubo-Mori norm of `h - K`), so the step is now damped with backtracking and the Armijo condition (`ProductStateKernel.self_consistent_search`). It reaches F = -4.2345, the best product state found with unrestricted local generators (20 random starts). The linear term `k0` of the quadratic form is the one-body projection relative to the reference state, i.e. the mean-field operator; it is not an independent correction. The operator implementation (used only for blocks of more than 6 sites) still takes full steps.
+- [x] Compare the strategies of the backtracking. Quad-opt (quadratic interpolation with the known slope on rejection, refinement with the minimizer of the parabola after acceptance) was implemented: after 10 steps F - F_conv is 4.6e-7 in the chiral model with 2 cells (halving: 1.6e-2) and 1e-7 in a chain of 8 sites at beta=1.5 (halving: 6.5e-5), with about 1.5-2 free-energy evaluations per step. Benchmarks (Euterpe, `meanfield_8` vs `fd263e7`): `self_consistent_mf` and `variational_quadratic_mfa` 10-41% faster (Pauli sums now go through the kernel); the chiral benchmark is 16% slower (extra free-energy evaluations per step), accepted because the convergence improved. The 10-step limit still binds at low temperature. At low temperature (chain of 8 sites, beta=6-15; chiral with 3 cells, beta=4) it is not converged in 10 steps: see the item about `max_steps`.
+- [ ] Add the damped step to the operator implementation of `self_consistent_mf` (now only blocks of more than 6 sites use it), or drop it by flattening large blocks.
+- [ ] The docstring of `variational_quadratic_mfa` says that `numfields` is extended to include all the generators with the same weight, but the code truncates to `numfields` modes. With degenerate multiplets (SU(2) symmetric models) the modes that are kept are arbitrary and depend on the diagonalizer. Either extend `numfields` as documented, or fix the docstring. Breaking a multiplet is not wrong (the free energy is still an upper bound of the exact one, checked in the tests), but the result is not reproducible between routes or platforms.
+- [ ] The self-consistent loop reaches `max_steps=10` without converging on the generators of the benchmarks (the operator and the array loops behave identically). Decide whether the default `max_steps` should be larger, or the loop should accelerate (low temperature: chain of 8 sites at beta=6 changes F by 5e-4 between steps 10 and 30).
 
 ## Benchmarking
 
