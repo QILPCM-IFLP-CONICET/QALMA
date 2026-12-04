@@ -20,6 +20,16 @@ States
   recomputed if ``k`` is replaced, and the callers receive copies. The memory
   is ``16 * 4**sites`` bytes (1 MB with 8 sites).
 
+Scalar products
++++++++++++++++
+
+* The fast covariance kernel reads the dense local factors of the product
+  state, instead of building the ``Qobj`` of every site first. The first
+  evaluation with a new scalar product of a sum of one-body terms (``Sx``
+  total, 20 sites) went from 1.8 ms to 0.7 ms, and it is now faster than the
+  general implementation (1.0 ms) for all the sizes tried: before, it was
+  twice as slow. No size threshold is needed.
+
 Mean field
 ++++++++++
 
