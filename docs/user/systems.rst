@@ -45,6 +45,27 @@ You can inspect the system directly::
     print(system.sites)      # {'site0': {...}, 'site1': {...}, ...}
     print(system.dimensions) # {'site0': 2, 'site1': 2, ...}
 
+Global operators are evaluated lazily
++++++++++++++++++++++++++++++++++++++
+
+The global operators of the model (``Hamiltonian`` and the others) are not
+evaluated when the system is built, copied or read from a file, but the first
+time they are requested::
+
+    ham = system.global_operator("Hamiltonian")   # evaluated here, once
+
+``global_operator(name)`` evaluates only ``name`` (and the conserved
+quantities of the model, which are cheap). Reading
+``system.operators["global_operators"]`` as a whole, by looking up a key or
+iterating, evaluates all of them. Building a system, and loading one with
+``load_operators`` or ``Simulation.load``, takes a few milliseconds
+whatever the model.
+
+A consequence: a description of the model that cannot be evaluated (for
+instance, a crafted file) is reported when its operator is first requested,
+and not when the system is loaded. An operator that cannot be evaluated is
+remembered, and ``global_operator`` returns ``None`` for it.
+
 Subsystems
 ----------
 
