@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 30
     steps:
     - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
     - name: Set up Python
       uses: actions/setup-python@v5
       with:
@@ -62,7 +64,8 @@ jobs:
     - name: Ensure no local gh-pages branch
       run: |
         git branch -D gh-pages 2>/dev/null || true
-        git worktree prun
+        git worktree prune
+	git fetch --prune origin
     - name: Diagnose git state
       run: |
         echo "== rama actual =="
