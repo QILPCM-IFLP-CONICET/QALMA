@@ -63,7 +63,7 @@ jobs:
       run: |
         git branch -D gh-pages 2>/dev/null || true
         git worktree prune
-	git fetch --prune origin
+        git fetch --prune origin
     - name: Diagnose git state
       run: |
         echo "== rama actual =="
