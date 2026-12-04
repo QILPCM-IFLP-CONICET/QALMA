@@ -6,10 +6,11 @@ truncation of :cite:t:`Bartolome2026`.
 """
 
 import logging
-from typing import Any, Callable, Dict, Optional, Tuple, cast
+from typing import Any, Callable, Dict, Optional, Sequence, Tuple, cast
 
 import numpy as np
 from numpy.random import random_sample as _random_sample
+from qutip import Qobj  # type: ignore[import-untyped]
 from scipy.optimize import minimize as _minimize
 
 from qalma.operators import OneBodyOperator, Operator
@@ -23,7 +24,7 @@ from qalma.projections import n_body_projection
 from qalma.qutip_tools.tools import safe_exp_and_normalize
 from qalma.settings import DEFAULT_MAX_NUMBER_OF_FIELDS, QALMA_TOLERANCE
 
-from .product_kernel import ProductStateKernel, UnsupportedOperatorError
+from .product_kernel import ProductStateKernel, SearchState, UnsupportedOperatorError
 
 logger = logging.getLogger(__name__)
 
@@ -212,7 +213,9 @@ def compute_variance(
     return float(np.real(mean_fsq - mean_f**2))
 
 
-def compute_free_energy(state: ProductDensityOperator, ham: Operator) -> float:
+def compute_free_energy(
+    state: Optional[ProductDensityOperator], ham: Operator
+) -> float:
     r"""Estimate the variational free energy of ``ham`` from an approximate state.
 
     Delegates to
@@ -436,6 +439,216 @@ def reduced_quadratic_form_operator(
     )
 
 
+class _ArrayState:
+    """A product state as a list of local matrices.
+
+    ``operator`` keeps the object that the matrices come from (if any), so
+    that it is returned unchanged if the state is not modified, and it is
+    created from the matrices only if it is requested. ``generators`` are the
+    matrices ``K_i`` of ``rho_i = exp(-K_i)/Z_i``, ``alpha`` is the last step
+    of the damped self-consistent iteration and ``search`` keeps the
+    diagonalizations of the states, if they are known.
+    """
+
+    def __init__(
+        self,
+        rhos: Sequence[np.ndarray],
+        operator: Optional[ProductDensityOperator] = None,
+        generators: Optional[Sequence[np.ndarray]] = None,
+        alpha: float = 1.0,
+        search: Optional[SearchState] = None,
+    ):
+        self.rhos = list(rhos)
+        self.operator = operator
+        self.generators = generators
+        self.alpha = alpha
+        self.search = search
+
+
+class _OperatorBackend:
+    """Self-consistent loop using the operator algebra.
+
+    It is the general implementation. It evaluates the free energy with
+    :func:`compute_free_energy` and the step with
+    :func:`~qalma.projections.n_body_projection`.
+    """
+
+    def __init__(self, ham: Operator, sigma_ref: Optional[ProductDensityOperator]):
+        self.ham = ham
+        if sigma_ref is None:
+            sigma_ref = ProductDensityOperator({}, system=ham.system)
+        self.initial: Any = sigma_ref
+
+    def free_energy(self, state: Any) -> float:
+        """Return the free energy of ``state``."""
+        return compute_free_energy(state, self.ham)
+
+    def step(self, state: Any) -> Any:
+        """Return the state of the next self-consistent step."""
+        gen_sc = n_body_projection(self.ham, n_max=1, sigma=state).hermitian_part()
+        return GibbsProductDensityOperator(gen_sc).to_product_state()
+
+    def as_operator(self, state: Any) -> ProductDensityOperator:
+        """Return ``state`` as an operator."""
+        return cast(ProductDensityOperator, state)
+
+    def self_consistent_loop(
+        self, max_steps: int, callback: Optional[Callable]
+    ) -> Tuple[ProductDensityOperator, float]:
+        """Run the self-consistent loop, and return the operator and its F."""
+        state, free_energy = _self_consistent_loop(
+            self, self.initial, max_steps, callback
+        )
+        return self.as_operator(state), free_energy
+
+
+class _ArrayBackend(_OperatorBackend):
+    """Self-consistent loop using :class:`ProductStateKernel`.
+
+    It gives the same results as :class:`_OperatorBackend`, much faster.
+    """
+
+    def __init__(
+        self,
+        kernel: ProductStateKernel,
+        system: Any,
+        initial: _ArrayState,
+    ):
+        self.kernel = kernel
+        self.system = system
+        self.initial = initial
+
+    @classmethod
+    def build(
+        cls, ham: Operator, sigma_ref: Optional[ProductDensityOperator]
+    ) -> Optional["_ArrayBackend"]:
+        """Build the backend, or return ``None`` if it cannot represent the problem.
+
+        The generic implementation is then used. It happens if the kernel
+        does not support some operator in ``ham``, or if ``sigma_ref`` is
+        not a product state with unit weight.
+        """
+        kernel = _build_kernel(ham, (), None)
+        if kernel is None:
+            return None
+        initial = _array_state(ham, sigma_ref)
+        if initial is None:
+            return None
+        return cls(kernel, ham.system, initial)
+
+    def _search_state(self, state: Any) -> SearchState:
+        """Return the diagonalized state, computing it if necessary."""
+        if state.search is None:
+            state.search = self.kernel.search_state(state.rhos, state.generators)
+        return cast(SearchState, state.search)
+
+    def free_energy(self, state: Any) -> float:
+        """Return the free energy of ``state``."""
+        return self._search_state(state).free_energy
+
+    def step(self, state: Any) -> Any:
+        """Return the state of the next damped self-consistent step.
+
+        The step is the full self-consistent one, reduced (with the Armijo
+        condition) if it does not decrease the free energy enough. The
+        size of the step may grow again in the next iteration.
+        """
+        current = self._search_state(state)
+        new, alpha, _ = self.kernel.search_step(current, min(1.0, 2.0 * state.alpha))
+        if new is current:
+            return state
+        return _ArrayState(self.kernel.search_rhos(new), None, None, alpha, new)
+
+    def as_operator(self, state: Any) -> ProductDensityOperator:
+        """Return ``state`` as an operator."""
+        if state.operator is None:
+            dims = self.system.dimensions
+            # Hand over the QuTiP factors, so that the first operation of
+            # the state does not have to convert them.
+            factors = {
+                name: Qobj(rho, dims=[[dims[name]], [dims[name]]])
+                for name, rho in zip(self.system.sites, state.rhos)
+            }
+            state.operator = ProductDensityOperator(
+                factors,
+                system=self.system,
+                normalized=True,
+                _qutip_factors=factors,
+            )
+        return state.operator
+
+
+def _array_state(
+    ham: Operator, sigma_ref: Optional[ProductDensityOperator]
+) -> Optional[_ArrayState]:
+    """Return the local matrices of ``sigma_ref``, or ``None`` if not possible."""
+    system = ham.system
+    names = list(system.sites)
+    if sigma_ref is None:
+        dims = system.dimensions
+        mixed = [np.eye(dims[name], dtype=complex) / dims[name] for name in names]
+        return _ArrayState(mixed, ProductDensityOperator({}, system=system))
+    reference = sigma_ref
+    if hasattr(reference, "to_product_state"):
+        reference = reference.to_product_state()
+    if not isinstance(reference, ProductDensityOperator):
+        return None
+    if abs(reference.prefactor - 1.0) > 1e-12:
+        return None
+    factors = reference.site_factors
+    if any(name not in factors for name in names):
+        return None
+    return _ArrayState([np.asarray(factors[name]) for name in names], sigma_ref)
+
+
+def _self_consistent_loop(
+    backend: _OperatorBackend,
+    state: Any,
+    max_steps: int,
+    callback: Optional[Callable],
+) -> Tuple[Any, float]:
+    """Self-consistent loop shared by the backends. See :func:`self_consistent_mf`."""
+    rel_entropy = backend.free_energy(state)
+    converged = False
+    increased = False
+    n_steps = 0
+    delta = 0.0
+    tolerance = QALMA_TOLERANCE * max(1.0, abs(float(np.real(rel_entropy))))
+    for curr_step in range(max_steps):
+        new_state = backend.step(state)
+        new_rel_entropy = backend.free_energy(new_state)
+        n_steps = curr_step + 1
+        if callback is not None:
+            callback(backend.as_operator(state), rel_entropy, curr_step)
+
+        delta = float(np.real(new_rel_entropy - rel_entropy))
+        tolerance = QALMA_TOLERANCE * max(1.0, abs(float(np.real(rel_entropy))))
+        if abs(delta) < tolerance:
+            converged = True
+            break
+        if delta > 10 * tolerance:
+            increased = True
+            break
+        rel_entropy = new_rel_entropy
+        state = new_state
+
+    if not converged:
+        if n_steps == 0:
+            reason = "no step was performed"
+        elif increased:
+            reason = f"the free energy increased by {delta:.3e}"
+        else:
+            reason = f"the last change of the free energy was {delta:.3e}"
+        logger.warning(
+            "self consistent mean field failed to converge after %d steps: %s "
+            "(tolerance %.3e).",
+            n_steps,
+            reason,
+            tolerance,
+        )
+    return state, rel_entropy
+
+
 def self_consistent_mf(
     ham: Operator,
     sigma_ref: Optional[ProductDensityOperator] = None,
@@ -470,6 +683,18 @@ def self_consistent_mf(
 
     Notes
     -----
+    The step of the loop is :math:`K_i \\to h_i`, where :math:`h_i` is the
+    mean-field operator of the site :math:`i` in the current state. It is
+    not a descent step in general: a full step can raise the free energy
+    (for instance from the maximally mixed state in the chiral three-body
+    model, where the loop used to stop at the initial state). With arrays,
+    the step is damped, :math:`K_i \\to K_i + \\alpha (h_i - K_i)`, with
+    the largest :math:`\\alpha = 2^{-k}` that satisfies the Armijo condition
+    (``ProductStateKernel.self_consistent_search``), and the free energy
+    decreases at every step. The operator implementation, used if the
+    Hamiltonian has operators that the kernel does not support, takes full
+    steps.
+
     The loop stops when the free energy changes by less than
     ``QALMA_TOLERANCE * max(1, |F|)``. The tolerance is relative because the
     rounding noise of the free energy grows with its magnitude (about one unit
@@ -480,49 +705,91 @@ def self_consistent_mf(
     tolerance); in the latter case the last state that did not worsen it is
     returned.
     """
-    if sigma_ref is None:
-        sigma_ref = ProductDensityOperator({}, system=ham.system)
+    backend: _OperatorBackend
+    array_backend = _ArrayBackend.build(ham, sigma_ref)
+    if array_backend is not None:
+        backend = array_backend
+    else:
+        backend = _OperatorBackend(ham, sigma_ref)
+    return backend.self_consistent_loop(max_steps, callback)
 
-    rel_entropy = compute_free_energy(sigma_ref, ham)
-    converged = False
-    increased = False
-    n_steps = 0
-    delta = 0.0
-    tolerance = QALMA_TOLERANCE * max(1.0, abs(float(np.real(rel_entropy))))
-    for curr_step in range(max_steps):
-        gen_sc = n_body_projection(ham, n_max=1, sigma=sigma_ref).hermitian_part()
-        sigma_sc = GibbsProductDensityOperator(gen_sc).to_product_state()
-        new_rel_entropy = compute_free_energy(sigma_sc, ham)
-        n_steps = curr_step + 1
-        if callback is not None:
-            callback(sigma_ref, rel_entropy, curr_step)
 
-        delta = float(np.real(new_rel_entropy - rel_entropy))
-        tolerance = QALMA_TOLERANCE * max(1.0, abs(float(np.real(rel_entropy))))
-        if abs(delta) < tolerance:
-            converged = True
-            break
-        if delta > 10 * tolerance:
-            increased = True
-            break
-        rel_entropy = new_rel_entropy
-        sigma_ref = sigma_sc
+def _candidate_with_arrays(
+    backend: _ArrayBackend,
+    state: _ArrayState,
+    numfields: int,
+    method: Optional[str],
+    callback_optimizer: Optional[Callable],
+) -> _ArrayState:
+    """Build the variational candidate around ``state`` using arrays.
 
-    if not converged:
-        if n_steps == 0:
-            reason = "no step was performed"
-        elif increased:
-            reason = f"the free energy increased by {delta:.3e}"
-        else:
-            reason = f"the last change of the free energy was {delta:.3e}"
-        logger.warning(
-            "self consistent mean field failed to converge after %d steps: %s "
-            "(tolerance %.3e).",
-            n_steps,
-            reason,
-            tolerance,
+    It is the array version of the projection of the Hamiltonian to a
+    quadratic form relative to ``state``, followed by
+    :func:`mf_quadratic_form_exponential`.
+    """
+    kernel = backend.kernel
+    generators, k0 = kernel.reference_generators(state.rhos, numfields)
+    logger.info("using %s generators", len(generators))
+    if not generators:
+        logger.info("No 2-body terms found. Using the linear term as reference state.")
+        dims = kernel._dims  # pylint: disable=protected-access
+        local_k = [k0.get(site, np.zeros((dim, dim))) for site, dim in enumerate(dims)]
+        return _ArrayState(kernel.gibbs_states(local_k))
+    family = kernel.with_generators(generators, k0)
+    phis = 2 * _random_sample(len(generators)) - 1
+    try:
+        result = _minimize(
+            family.free_energy,
+            phis,
+            method=method,
+            callback=callback_optimizer,
+            **_derivative_options(family, method),
         )
-    return cast(ProductDensityOperator, sigma_ref), rel_entropy
+        phis = result.x
+    except ValueError as val_exc:
+        logger.info("Optimization failed with exception %s", val_exc)
+    return _ArrayState(family.local_states(phis))
+
+
+def _variational_quadratic_mfa_arrays(
+    backend: _ArrayBackend,
+    numfields: int,
+    its: int,
+    method: Optional[str],
+    callback_optimizer: Optional[Callable],
+    max_self_consistent_steps: int,
+    callback_self_consistent_step: Optional[Callable],
+) -> ProductDensityOperator:
+    """Run the loop of :func:`variational_quadratic_mfa` using arrays."""
+    sigma_ref: _ArrayState = backend.initial
+    current = backend.free_energy(sigma_ref)
+    for _ in range(its):
+        changed = False
+        candidate = _candidate_with_arrays(
+            backend, sigma_ref, numfields, method, callback_optimizer
+        )
+        rel_s = backend.free_energy(candidate)
+        if rel_s < current:
+            changed = True
+            sigma_ref = candidate
+            current = rel_s
+
+        # Improve the solution by a self-consistent round
+        candidate, rel_s = _self_consistent_loop(
+            backend,
+            sigma_ref,
+            max_self_consistent_steps,
+            callback_self_consistent_step,
+        )
+        if rel_s < current:
+            changed = True
+            logger.info("  self consistent attempt-> S_rel=%.6f.", current)
+            sigma_ref = candidate
+            current = rel_s
+
+        if backend.kernel.max_block_size <= 2 or not changed:
+            break
+    return backend.as_operator(sigma_ref)
 
 
 def variational_quadratic_mfa(
@@ -568,7 +835,10 @@ def variational_quadratic_mfa(
         The default is 1.
     sigma_ref : DensityOperatorProtocol, optional
         The initial reference state to project `ham` to a quadratic form.
-        The default is None.
+        The default is None, which is the maximally mixed state. The result
+        is never worse (in free energy) than this state: a candidate is
+        accepted only if it improves on the best state found so far,
+        starting with the reference state.
     its : int, optional
         Maximum number of recursive rounds. If the operator is already a
         2-body operator, ``its`` is set to 1. The default is 1.
@@ -603,9 +873,6 @@ def variational_quadratic_mfa(
     if sigma_ref is not None and hasattr(sigma_ref, "to_product_state"):
         sigma_ref = sigma_ref.to_product_state()
 
-    current_rel_entropy = (
-        None if sigma_ref is None else compute_free_energy(sigma_ref, ham)
-    )
     if isinstance(ham, OneBodyOperator):
         return GibbsProductDensityOperator(ham.hermitian_part()).to_product_state()
 
@@ -614,6 +881,22 @@ def variational_quadratic_mfa(
             ham, sigma_ref, max_steps=max_self_consistent_steps
         )
         return sigma
+
+    backend = _ArrayBackend.build(ham, sigma_ref)
+    if backend is not None:
+        return _variational_quadratic_mfa_arrays(
+            backend,
+            numfields,
+            its,
+            method,
+            callback_optimizer,
+            max_self_consistent_steps,
+            callback_self_consistent_step,
+        )
+
+    # A candidate is accepted only if it improves the reference state. If
+    # there is no reference, it is the maximally mixed state.
+    current_rel_entropy = compute_free_energy(sigma_ref, ham)
 
     for _ in range(its):
         # We start by projecting the generator `ham` to the two-body sector
@@ -639,16 +922,11 @@ def variational_quadratic_mfa(
                 qf_op, numfields, method, callback_optimizer, ham
             )
 
-        if current_rel_entropy is None:
+        rel_s = compute_free_energy(sigma_candidate, ham)
+        if rel_s < current_rel_entropy:
             changed = True
             sigma_ref = sigma_candidate
-            current_rel_entropy = compute_free_energy(sigma_ref, ham)
-        else:
-            rel_s = compute_free_energy(sigma_candidate, ham)
-            if rel_s < current_rel_entropy:
-                changed = True
-                sigma_ref = sigma_candidate
-                current_rel_entropy = rel_s
+            current_rel_entropy = rel_s
 
         # Improve the solution by a self-consistent round
         sigma_candidate, rel_s = self_consistent_mf(

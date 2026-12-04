@@ -73,10 +73,11 @@ differences of the analytic gradient instead.
 
 from __future__ import annotations
 
+import copy
 import string
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple, cast
 
 import numpy as np
 
@@ -90,8 +91,9 @@ from qalma.operators import (
     SumOperator,
 )
 from qalma.operators.quadratic import QuadraticFormOperator
+from qalma.settings import QALMA_TOLERANCE
 
-__all__ = ["ProductStateKernel", "UnsupportedOperatorError"]
+__all__ = ["ProductStateKernel", "SearchState", "UnsupportedOperatorError"]
 
 # Letters used to index the rows and columns of the blocks. ``z`` is reserved
 # for the batch index of the blocks of a group.
@@ -245,6 +247,132 @@ class _Evaluation:
     covariance: Optional[np.ndarray] = None
 
 
+def _gibbs_state(kmat: np.ndarray) -> _LocalState:
+    """Return the Gibbs states ``exp(-K)/Z`` of a batch of generators."""
+    kmat = 0.5 * (kmat + kmat.conj().swapaxes(-1, -2))
+    evals, evecs = np.linalg.eigh(kmat)
+    shifted = np.exp(-(evals - evals[:, :1]))
+    norm = shifted.sum(axis=1, keepdims=True)
+    pops = shifted / norm
+    rho = (evecs * pops[:, None, :]) @ evecs.conj().swapaxes(-1, -2)
+    # Tr[rho ln rho] = -sum_m p_m (e_m - e_min) - ln(norm)
+    neg_entropy = -float((pops * (evals - evals[:, :1])).sum() + np.log(norm).sum())
+    return _LocalState(kmat, evals, evecs, pops, rho, neg_entropy)
+
+
+def _density_state(rho: np.ndarray) -> _LocalState:
+    """Return the local-state data of a batch of density matrices.
+
+    The generator is ``K = -log(rho)``, with populations below
+    ``1e-300`` replaced by that value.
+    """
+    rho = 0.5 * (rho + rho.conj().swapaxes(-1, -2))
+    pops, evecs = np.linalg.eigh(rho)
+    pops = np.clip(pops, 1e-300, None)
+    evals = -np.log(pops)
+    neg_entropy = float((pops * np.log(pops)).sum())
+    generator = (evecs * evals[:, None, :]) @ evecs.conj().swapaxes(-1, -2)
+    return _LocalState(generator, evals, evecs, pops, rho, neg_entropy)
+
+
+def _kubo_mori_response(state: _LocalState, ops: np.ndarray) -> np.ndarray:
+    r"""Return the Kubo-Mori response of the local states to operators.
+
+    :math:`R = \int_0^1 \rho^s (Q - \langle Q\rangle) \rho^{1-s} ds`, with
+    ``ops`` of shape ``(n_ops, n_sites, d, d)``.
+    """
+    evals, evecs, pops = state.eigenvalues, state.eigenvectors, state.populations
+    dim = evals.shape[-1]
+    q_eig = evecs.conj().swapaxes(-1, -2) @ ops @ evecs
+    # w_mn = (p_m - p_n) / (ln p_m - ln p_n) = int_0^1 p_m^s p_n^(1-s) ds,
+    # written from the populations of the lowest-energy index so that
+    # the exponentials never overflow.
+    gap = np.abs(evals[:, None, :] - evals[:, :, None])
+    ref = np.maximum(pops[:, :, None], pops[:, None, :])
+    safe = np.where(gap > 0, gap, 1.0)
+    weights = np.where(gap > 0, ref * (-np.expm1(-safe)) / safe, ref)
+    mean = np.einsum("nm,anmm->an", pops, q_eig).real
+    resp_eig = weights[None] * q_eig
+    diag = np.arange(dim)
+    resp_eig[..., diag, diag] -= mean[..., None] * pops[None]
+    return evecs @ resp_eig @ evecs.conj().swapaxes(-1, -2)
+
+
+def _hs_basis(dim: int) -> np.ndarray:
+    """Return a Hilbert-Schmidt orthonormal basis of the Hermitian matrices.
+
+    The array has shape ``(dim**2, dim, dim)``. The first element is
+    ``1/sqrt(dim)`` and the others are traceless.
+    """
+    mats = [np.eye(dim, dtype=complex) / np.sqrt(dim)]
+    for a in range(dim):
+        for b in range(a + 1, dim):
+            sym = np.zeros((dim, dim), dtype=complex)
+            sym[a, b] = sym[b, a] = 1 / np.sqrt(2)
+            mats.append(sym)
+            asym = np.zeros((dim, dim), dtype=complex)
+            asym[a, b], asym[b, a] = -1j / np.sqrt(2), 1j / np.sqrt(2)
+            mats.append(asym)
+    for level in range(1, dim):
+        diag = np.zeros((dim, dim), dtype=complex)
+        diag[np.arange(level), np.arange(level)] = 1.0
+        diag[level, level] = -level
+        mats.append(diag / np.sqrt(level * (level + 1)))
+    return np.array(mats)
+
+
+def _basis_coefficients(tensors: np.ndarray, bases: Sequence[np.ndarray]) -> np.ndarray:
+    """Return ``Tr[E_m A]`` on every leg of a batch of tensors.
+
+    ``tensors`` has shape ``(n_blocks, r_1..r_k, c_1..c_k)`` and the result
+    ``(n_blocks, m_1..m_k)``.
+    """
+    legs = len(bases)
+    perm = [0]
+    for j in range(legs):
+        perm += [1 + j, 1 + legs + j]
+    coeffs = np.transpose(tensors, perm)  # (n_blocks, r1, c1, r2, c2, ...)
+    for j in range(legs):
+        # Contract (r_j, c_j) with E[m, c, r]; the new axis goes last.
+        coeffs = np.tensordot(coeffs, bases[j], axes=([1, 2], [2, 1]))
+    return coeffs
+
+
+def _center_coefficients(
+    coeffs: np.ndarray, averages: Sequence[np.ndarray], dims: Sequence[int]
+) -> np.ndarray:
+    """Change to the basis of operators centered in the reference state.
+
+    With ``F_0 = E_0`` and ``F_m = E_m - <E_m>``, the coefficients change by
+    ``c_0 -> c_0 + sqrt(d) sum_m c_m <E_m>``. ``averages[j]`` has shape
+    ``(n_blocks, d_j**2 - 1)``.
+    """
+    out = coeffs
+    for j, dim in enumerate(dims):
+        n_blocks = out.shape[0]
+        affine = np.zeros((n_blocks, dim * dim, dim * dim))
+        affine[:, np.arange(dim * dim), np.arange(dim * dim)] = 1.0
+        affine[:, 0, 1:] = np.sqrt(dim) * averages[j]
+        out = np.moveaxis(out, 1 + j, -1)
+        out = np.einsum("bmn,b...n->b...m", affine, out)
+        out = np.moveaxis(out, -1, 1 + j)
+    return out
+
+
+@dataclass
+class SearchState:
+    """A product state prepared for the damped self-consistent search.
+
+    It keeps the diagonalization of the local states and their free energy,
+    so that consecutive steps of
+    :meth:`ProductStateKernel.search_step` do not compute them again.
+    Create it with :meth:`ProductStateKernel.search_state`.
+    """
+
+    groups: Dict[int, _LocalState]
+    free_energy: float
+
+
 # ---------------------------------------------------------------------------
 # The kernel
 # ---------------------------------------------------------------------------
@@ -290,6 +418,7 @@ class ProductStateKernel:
         self.n_generators = len(generators)
         self.constant = float(np.real(constant))
         self._n_sites = len(dims)
+        self._dims = [int(d) for d in dims]
         self._cache: Optional[_Evaluation] = None
         self._site_groups: Dict[int, _SiteGroup] = {}
         self._where: Dict[int, Tuple[int, int]] = {}
@@ -439,17 +568,7 @@ class ProductStateKernel:
         groups: Dict[int, _LocalState] = {}
         for dim, group in self._site_groups.items():
             kmat = group.linear + np.einsum("a,anij->nij", phi, group.generators)
-            kmat = 0.5 * (kmat + kmat.conj().swapaxes(-1, -2))
-            evals, evecs = np.linalg.eigh(kmat)
-            shifted = np.exp(-(evals - evals[:, :1]))
-            norm = shifted.sum(axis=1, keepdims=True)
-            pops = shifted / norm
-            rho = (evecs * pops[:, None, :]) @ evecs.conj().swapaxes(-1, -2)
-            # Tr[rho ln rho] = -sum_m p_m (e_m - e_min) - ln(norm)
-            neg_entropy = -float(
-                (pops * (evals - evals[:, :1])).sum() + np.log(norm).sum()
-            )
-            groups[dim] = _LocalState(kmat, evals, evecs, pops, rho, neg_entropy)
+            groups[dim] = _gibbs_state(kmat)
         evaluation = _Evaluation(phi, groups, self._energy(groups))
         self._cache = evaluation
         return evaluation
@@ -478,36 +597,13 @@ class ProductStateKernel:
             )
         return energy
 
-    def _responses(self, evaluation: _Evaluation) -> None:
-        """Compute R, the mean-field operators h and the covariance G."""
-        if evaluation.covariance is not None:
-            return
-        groups = evaluation.groups
-        covariance = np.zeros((self.n_generators, self.n_generators))
-        for dim, site_group in self._site_groups.items():
-            state = groups[dim]
-            evals, evecs, pops = (
-                state.eigenvalues,
-                state.eigenvectors,
-                state.populations,
-            )
-            q_eig = evecs.conj().swapaxes(-1, -2) @ site_group.generators @ evecs
-            # w_mn = (p_m - p_n) / (ln p_m - ln p_n) = int_0^1 p_m^s p_n^(1-s) ds,
-            # written from the populations of the lowest-energy index so that
-            # the exponentials never overflow.
-            gap = np.abs(evals[:, None, :] - evals[:, :, None])
-            ref = np.maximum(pops[:, :, None], pops[:, None, :])
-            safe = np.where(gap > 0, gap, 1.0)
-            weights = np.where(gap > 0, ref * (-np.expm1(-safe)) / safe, ref)
-            mean = np.einsum("nm,anmm->an", pops, q_eig).real
-            resp_eig = weights[None] * q_eig
-            diag = np.arange(dim)
-            resp_eig[..., diag, diag] -= mean[..., None] * pops[None]
-            state.response = evecs @ resp_eig @ evecs.conj().swapaxes(-1, -2)
-            covariance += np.einsum(
-                "anij,bnji->ab", site_group.generators, state.response
-            ).real
-            state.mean_field = np.zeros_like(state.rho)
+    def _mean_fields(self, groups: Dict[int, _LocalState]) -> Dict[int, np.ndarray]:
+        """Return the mean-field operators ``h_i`` of the states ``groups``.
+
+        ``h_i`` is the partial expectation value of H in the states of all the
+        sites other than ``i``.
+        """
+        fields = {dim: np.zeros_like(state.rho) for dim, state in groups.items()}
         for block in self._block_groups:
             legs = len(block.dims)
             rows, cols = _INDEX_LETTERS[:legs], _INDEX_LETTERS[legs : 2 * legs]
@@ -523,9 +619,24 @@ class ProductStateKernel:
                     block.tensors,
                     *[states[m] for m in others],
                 )
-                field_j = groups[block.dims[j]].mean_field
-                assert field_j is not None
-                np.add.at(field_j, block.positions[j], contracted)
+                np.add.at(fields[block.dims[j]], block.positions[j], contracted)
+        return fields
+
+    def _responses(self, evaluation: _Evaluation) -> None:
+        """Compute R, the mean-field operators h and the covariance G."""
+        if evaluation.covariance is not None:
+            return
+        groups = evaluation.groups
+        covariance = np.zeros((self.n_generators, self.n_generators))
+        for dim, site_group in self._site_groups.items():
+            state = groups[dim]
+            state.response = _kubo_mori_response(state, site_group.generators)
+            covariance += np.einsum(
+                "anij,bnji->ab", site_group.generators, state.response
+            ).real
+        fields = self._mean_fields(groups)
+        for dim, state in groups.items():
+            state.mean_field = fields[dim]
         evaluation.covariance = covariance
 
     # ------------------------------------------------------------------
@@ -726,3 +837,422 @@ class ProductStateKernel:
             for pos, site in enumerate(group.sites):
                 states[int(site)] = evaluation.groups[dim].rho[pos]
         return [state for state in states if state is not None]
+
+    # ------------------------------------------------------------------
+    # Product states given by their local density matrices
+    # ------------------------------------------------------------------
+    @property
+    def max_block_size(self) -> int:
+        """Return the number of sites of the largest term of H."""
+        return max((len(block.dims) for block in self._block_groups), default=0)
+
+    def _groups_from_states(
+        self, rhos: Sequence[np.ndarray], gibbs: bool = False
+    ) -> Dict[int, _LocalState]:
+        """Group the local matrices (states, or generators if ``gibbs``)."""
+        if len(rhos) != self._n_sites:
+            raise ValueError(
+                f"Expected {self._n_sites} local matrices, got {len(rhos)}."
+            )
+        builder = _gibbs_state if gibbs else _density_state
+        return {
+            dim: builder(
+                np.stack(
+                    [np.asarray(rhos[int(site)], dtype=complex) for site in group.sites]
+                )
+            )
+            for dim, group in self._site_groups.items()
+        }
+
+    def _states_list(self, groups: Dict[int, _LocalState]) -> List[np.ndarray]:
+        """Return the local states in the order of the sites."""
+        states: List[Optional[np.ndarray]] = [None] * self._n_sites
+        for dim, group in self._site_groups.items():
+            for pos, site in enumerate(group.sites):
+                states[int(site)] = groups[dim].rho[pos]
+        return cast(List[np.ndarray], states)
+
+    def _matrices_list(self, arrays: Dict[int, np.ndarray]) -> List[np.ndarray]:
+        """Return the local matrices in the order of the sites."""
+        out: List[Optional[np.ndarray]] = [None] * self._n_sites
+        for dim, group in self._site_groups.items():
+            for pos, site in enumerate(group.sites):
+                out[int(site)] = arrays[dim][pos]
+        return cast(List[np.ndarray], out)
+
+    def free_energy_of_states(self, rhos: Sequence[np.ndarray]) -> float:
+        r"""Return :math:`F = \mathrm{Tr}[\sigma (H + \ln\sigma)]` of a product state.
+
+        Parameters
+        ----------
+        rhos : sequence of numpy.ndarray
+            The local density matrices :math:`\rho_i`, in the order of the
+            sites.
+
+        Returns
+        -------
+        float
+            The free energy of :math:`\sigma = \otimes_i \rho_i`.
+        """
+        groups = self._groups_from_states(rhos)
+        return self._energy(groups) + sum(
+            state.neg_entropy for state in groups.values()
+        )
+
+    def self_consistent_update(self, rhos: Sequence[np.ndarray]) -> List[np.ndarray]:
+        r"""Perform a self-consistent mean-field step.
+
+        The new local states are :math:`\rho_i' \propto e^{-h_i}`, where
+        :math:`h_i` is the mean-field operator of :math:`H` in the states
+        ``rhos``. It is the one-body projection of :math:`H` relative to
+        :math:`\sigma`, exponentiated.
+
+        Parameters
+        ----------
+        rhos : sequence of numpy.ndarray
+            The local density matrices :math:`\rho_i`.
+
+        Returns
+        -------
+        list of numpy.ndarray
+            The new local density matrices.
+        """
+        groups = self._groups_from_states(rhos)
+        fields = self._mean_fields(groups)
+        new_groups = {dim: _gibbs_state(field) for dim, field in fields.items()}
+        return self._states_list(new_groups)
+
+    def search_state(
+        self,
+        rhos: Sequence[np.ndarray],
+        generators: Optional[Sequence[np.ndarray]] = None,
+    ) -> SearchState:
+        r"""Prepare a product state for :meth:`search_step`.
+
+        Parameters
+        ----------
+        rhos : sequence of numpy.ndarray
+            The local density matrices :math:`\rho_i`.
+        generators : sequence of numpy.ndarray, optional
+            The matrices :math:`K_i` of the states. By default,
+            :math:`-\ln\rho_i`.
+
+        Returns
+        -------
+        SearchState
+            The state, with its free energy.
+        """
+        groups = self._groups_from_states(rhos)
+        if generators is not None:
+            for dim, state in groups.items():
+                state.generator = np.stack(
+                    [
+                        np.asarray(generators[int(site)], dtype=complex)
+                        for site in self._site_groups[dim].sites
+                    ]
+                )
+        free_energy = self._energy(groups) + sum(
+            state.neg_entropy for state in groups.values()
+        )
+        return SearchState(groups, free_energy)
+
+    def search_rhos(self, state: SearchState) -> List[np.ndarray]:
+        """Return the local density matrices of a :class:`SearchState`."""
+        return self._states_list(state.groups)
+
+    def search_step(
+        self,
+        state: SearchState,
+        alpha: float = 1.0,
+        max_halvings: int = 10,
+        armijo: float = 1e-4,
+    ) -> Tuple[SearchState, float, float]:
+        r"""Perform a damped self-consistent step of the mean field.
+
+        The local states are :math:`\rho_i = e^{-K_i}/Z_i`, and the
+        mean-field operators :math:`h_i` define the direction
+        :math:`\delta K_i = h_i - K_i`. Along it, the free energy has the
+        slope :math:`-\sum_i \mathrm{Tr}[\delta K_i R_i[\delta K_i]]`, which
+        is negative (:math:`R_i` is positive definite), so the direction is
+        a descent direction. The new generators are
+        :math:`K_i + \alpha\,\delta K_i`, with the largest
+        :math:`\alpha = \alpha_0 2^{-k}` that satisfies the Armijo condition
+
+        .. math::
+
+            F(\alpha) \le F(0) + c\,\alpha\,F'(0).
+
+        ``alpha = 1`` is the full self-consistent step
+        (:meth:`self_consistent_update`).
+
+        Parameters
+        ----------
+        state : SearchState
+            The state, from :meth:`search_state` or a previous step.
+        alpha : float, optional
+            The first step to try. The default is 1.
+        max_halvings : int, optional
+            Maximum number of reductions of the step. The default is 10.
+        armijo : float, optional
+            The constant :math:`c` of the condition. The default is 1e-4.
+
+        Returns
+        -------
+        SearchState
+            The new state. It is ``state`` itself if it is stationary.
+        alpha : float
+            The step that was accepted. If the condition is not satisfied
+            by any step, the last one is used.
+        slope : float
+            The derivative of the free energy along the direction at the
+            starting state. It is zero (to rounding) at a stationary
+            point, and then the state is not changed.
+        """
+        groups = state.groups
+        free_energy = state.free_energy
+        fields = self._mean_fields(groups)
+        slope = 0.0
+        directions: Dict[int, np.ndarray] = {}
+        for dim, local in groups.items():
+            directions[dim] = (
+                0.5 * (fields[dim] + fields[dim].conj().swapaxes(-1, -2))
+                - local.generator
+            )
+            response = _kubo_mori_response(local, directions[dim][None])[0]
+            slope -= float(np.einsum("nij,nji->", directions[dim], response).real)
+        if slope > -QALMA_TOLERANCE * max(1.0, abs(free_energy)):
+            return state, 1.0, 0.0
+        new_groups = groups
+        new_energy = free_energy
+        for _ in range(max_halvings + 1):
+            new_groups = {
+                dim: _gibbs_state(groups[dim].generator + alpha * directions[dim])
+                for dim in groups
+            }
+            new_energy = self._energy(new_groups) + sum(
+                local.neg_entropy for local in new_groups.values()
+            )
+            if new_energy <= free_energy + armijo * alpha * slope:
+                break
+            alpha *= 0.5
+        else:
+            alpha *= 2.0
+        return SearchState(new_groups, new_energy), alpha, slope
+
+    def self_consistent_search(
+        self,
+        rhos: Sequence[np.ndarray],
+        generators: Optional[Sequence[np.ndarray]] = None,
+        alpha: float = 1.0,
+        max_halvings: int = 10,
+        armijo: float = 1e-4,
+    ) -> Tuple[List[np.ndarray], List[np.ndarray], float, float]:
+        r"""Perform a damped self-consistent step of the mean field.
+
+        It is :meth:`search_step` on arrays: see there for the algorithm.
+
+        Parameters
+        ----------
+        rhos : sequence of numpy.ndarray
+            The local density matrices :math:`\rho_i`.
+        generators : sequence of numpy.ndarray, optional
+            The matrices :math:`K_i` of the states. By default,
+            :math:`-\ln\rho_i`.
+        alpha : float, optional
+            The first step to try. The default is 1.
+        max_halvings : int, optional
+            Maximum number of reductions of the step. The default is 10.
+        armijo : float, optional
+            The constant :math:`c` of the condition. The default is 1e-4.
+
+        Returns
+        -------
+        rhos : list of numpy.ndarray
+            The new local density matrices.
+        generators : list of numpy.ndarray
+            The new matrices :math:`K_i`.
+        alpha : float
+            The step that was accepted.
+        slope : float
+            The derivative of the free energy along the direction at the
+            starting state.
+        """
+        new, used, slope = self.search_step(
+            self.search_state(rhos, generators), alpha, max_halvings, armijo
+        )
+        return (
+            self._states_list(new.groups),
+            self._matrices_list({d: s.generator for d, s in new.groups.items()}),
+            used,
+            slope,
+        )
+
+    def gibbs_states(self, generators: Sequence[np.ndarray]) -> List[np.ndarray]:
+        r"""Return the local states :math:`e^{-K_i}/Z_i` of local generators.
+
+        Parameters
+        ----------
+        generators : sequence of numpy.ndarray
+            The matrix :math:`K_i` of each site.
+
+        Returns
+        -------
+        list of numpy.ndarray
+            The local density matrices.
+        """
+        return self._states_list(self._groups_from_states(generators, gibbs=True))
+
+    def quadratic_form(
+        self, rhos: Sequence[np.ndarray]
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        r"""Return the two-body projection of :math:`H` as a quadratic form.
+
+        The projection :math:`\pi^{(2)}` of :math:`H` relative to
+        :math:`\sigma = \otimes_i \rho_i` (the one used by
+        :func:`~qalma.projections.n_body_projection`) is written in the
+        orthonormal basis of traceless Hermitian matrices of each site,
+        :math:`E_{i\mu}`, as
+
+        .. math::
+
+            \pi^{(2)}(H) = c + \sum_{i\mu} \ell_{i\mu} E_{i\mu}
+            + 2\sum_{i<j} \sum_{\mu\nu} M_{i\mu,j\nu}
+            E_{i\mu} E_{j\nu}.
+
+        Parameters
+        ----------
+        rhos : sequence of numpy.ndarray
+            The local density matrices of the reference state.
+
+        Returns
+        -------
+        matrix : numpy.ndarray
+            The real symmetric matrix :math:`M`.
+        linear : numpy.ndarray
+            The coefficients :math:`\ell`.
+        offsets : numpy.ndarray
+            The first index of each site in ``matrix`` and ``linear``.
+        """
+        dims = self._dims
+        bases = {d: _hs_basis(d) for d in set(dims)}
+        offsets = np.concatenate([[0], np.cumsum([d * d - 1 for d in dims])])
+        total = int(offsets[-1])
+        matrix = np.zeros((total, total))
+        linear = np.zeros(total)
+        avg = [
+            np.einsum("ij,mji->m", np.asarray(rhos[i]), bases[dims[i]])[1:].real
+            for i in range(self._n_sites)
+        ]
+        for block in self._block_groups:
+            legs = len(block.dims)
+            sites = [
+                self._site_groups[block.dims[j]].sites[block.positions[j]]
+                for j in range(legs)
+            ]
+            coeffs = _basis_coefficients(block.tensors, [bases[d] for d in block.dims])
+            coeffs = _center_coefficients(
+                coeffs,
+                [np.array([avg[s] for s in sites[j]]) for j in range(legs)],
+                block.dims,
+            )
+            norms = [1.0 / np.sqrt(d) for d in block.dims]
+
+            def _entries(keep: Tuple[int, ...]) -> np.ndarray:
+                index = (slice(None),) + tuple(
+                    slice(1, None) if j in keep else 0 for j in range(legs)
+                )
+                value = coeffs[index]
+                for j in range(legs):
+                    if j not in keep:
+                        value = value * norms[j]
+                return value.real
+
+            def _rows(leg: int) -> np.ndarray:
+                width = block.dims[leg] ** 2 - 1
+                return offsets[sites[leg]][:, None] + np.arange(width)[None, :]
+
+            for leg in range(legs):
+                np.add.at(linear, _rows(leg), _entries((leg,)))
+            for leg_a in range(legs):
+                for leg_b in range(leg_a + 1, legs):
+                    value = 0.5 * _entries((leg_a, leg_b))
+                    rows = _rows(leg_a)[:, :, None]
+                    cols = _rows(leg_b)[:, None, :]
+                    np.add.at(matrix, (rows, cols), value)
+                    np.add.at(matrix, (cols, rows), value)
+        return matrix, linear, offsets
+
+    def reference_generators(
+        self, rhos: Sequence[np.ndarray], count: int
+    ) -> Tuple[List[Dict[int, np.ndarray]], Dict[int, np.ndarray]]:
+        r"""Return the generators of the variational family around ``rhos``.
+
+        Diagonalize the quadratic form of :meth:`quadratic_form` and keep the
+        ``count`` most negative eigenvalues :math:`w_a` (the quadratic form
+        of :math:`-H` is positive for them). The generators are
+        :math:`G_a = \sqrt{-w_a}\, Q_a`, with :math:`Q_a` the eigenvectors,
+        and the fixed term :math:`k_0` is the linear part.
+
+        Parameters
+        ----------
+        rhos : sequence of numpy.ndarray
+            The local density matrices of the reference state.
+        count : int
+            The maximum number of generators.
+
+        Returns
+        -------
+        generators : list of dict
+            One dict per mode, mapping the site index to the local matrix.
+        linear : dict
+            The matrices of the linear term, per site.
+        """
+        matrix, linear, offsets = self.quadratic_form(rhos)
+        bases = {d: _hs_basis(d) for d in set(self._dims)}
+        weights, vectors = np.linalg.eigh(matrix)
+        chosen = [a for a in range(len(weights)) if weights[a] < -0.5 * QALMA_TOLERANCE]
+        generators: List[Dict[int, np.ndarray]] = []
+        for a in chosen[:count]:
+            gen: Dict[int, np.ndarray] = {}
+            for site, dim in enumerate(self._dims):
+                coef = vectors[offsets[site] : offsets[site + 1], a] * np.sqrt(
+                    -weights[a]
+                )
+                if np.abs(coef).max() > 0:
+                    gen[site] = np.einsum("m,mij->ij", coef, bases[dim][1:])
+            generators.append(gen)
+        k0 = {
+            site: np.einsum(
+                "m,mij->ij", linear[offsets[site] : offsets[site + 1]], bases[dim][1:]
+            )
+            for site, dim in enumerate(self._dims)
+        }
+        return generators, k0
+
+    def with_generators(
+        self,
+        generators: Sequence[Dict[int, np.ndarray]],
+        linear: Optional[Dict[int, np.ndarray]] = None,
+    ) -> "ProductStateKernel":
+        """Return a kernel of the same H with other generators.
+
+        The terms of H are shared, so it is cheap.
+
+        Parameters
+        ----------
+        generators : sequence of dict
+            The new one-body generators.
+        linear : dict, optional
+            The new fixed one-body term.
+
+        Returns
+        -------
+        ProductStateKernel
+        """
+        other = copy.copy(self)
+        other.n_generators = len(generators)
+        other._cache = None
+        other._site_groups = {}
+        other._where = {}
+        other._build_site_groups(self._dims, generators, linear or {})
+        return other

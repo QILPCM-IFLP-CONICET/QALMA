@@ -432,6 +432,49 @@ Changes
   use the previous evaluation, and the choice is logged at ``INFO`` level.
   The ``method`` of the optimizer receives the gradient and, if it uses it,
   the Hessian, and no longer receives derivatives that it does not use.
+* ``self_consistent_mf`` and ``variational_quadratic_mfa`` run all their
+  stages with arrays, not only the optimization: the self-consistent step (the
+  one-body projection of the Hamiltonian relative to the state), the
+  projection of the Hamiltonian to a quadratic form relative to the reference
+  state, the choice of the generators of the family and the free energies. The
+  new methods of ``ProductStateKernel`` are ``free_energy_of_states``,
+  ``self_consistent_update``, ``quadratic_form``, ``reference_generators``,
+  ``gibbs_states`` and ``with_generators``. The free energy of the
+  self-consistent loop equals the previous one to ``1e-12``, and the loop is
+  about 85 times faster. In a call of ``variational_quadratic_mfa`` with three
+  fields, on spin chains of 8 and 16 sites, the whole call is about 40 and 60
+  times faster than with the operator algebra. The public functions that
+  build quadratic forms from operators (``build_quadratic_form_from_operator``)
+  are not changed. Hamiltonians with operators that the kernel does not
+  support, and reference states that are not product states with unit weight,
+  use the previous implementation. When the quadratic form has degenerate
+  multiplets (for instance, with SU(2) symmetry) and ``numfields`` cuts one of
+  them, the generators that are kept are arbitrary, and so they can differ
+  from those of the previous implementation; the free energy is still a bound
+  from above of the exact one.
+* ``variational_quadratic_mfa`` is never worse than its reference state. The
+  free energy that a candidate has to improve starts with that of the
+  reference state, which is the maximally mixed state if ``sigma_ref`` is
+  ``None``, and the reference state is returned if no candidate improves on
+  it. Before, the first candidate was accepted without being compared, and in
+  the chiral three-body model with three cells the result was above the mixed
+  state (by about ``1.5e-2``), which is a fixed point of the self-consistent
+  loop.
+* ``self_consistent_mf`` (and so ``variational_quadratic_mfa``) damps the
+  self-consistent step when the free energy does not decrease: the new
+  generators are ``K + alpha (h - K)``, with the largest ``alpha = 2**-k``
+  that satisfies the Armijo condition, and the step may grow again in the next
+  iteration. The direction ``h - K`` (``h`` is the mean-field operator) is a
+  descent direction, so the free energy decreases at every step. A full step
+  does not always decrease it: in the chiral three-body model with three
+  cells, a full step from the maximally mixed state raises ``F`` from
+  ``-4.1589`` to ``-4.1442``, and the loop stopped at the mixed state. Now it
+  reaches ``F = -4.2345``, the best product state found with unrestricted local
+  generators. In the cases where the full step decreases the free energy
+  (the spin chains) the steps and the results are the same. The step uses
+  ``ProductStateKernel.self_consistent_search``; the implementation through
+  operators (used if the Hamiltonian has operators that the kernel does not
+  support) takes full steps.
 * ``orthogonalize_basis_cholesky`` raises ``numpy.linalg.LinAlgError`` if the
   operators are linearly dependent, as ``orthogonalize_basis_svd`` does. It
   used to return an empty list or a single operator.

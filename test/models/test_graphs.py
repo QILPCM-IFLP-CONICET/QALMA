@@ -11,7 +11,9 @@ from qalma.geometry import graph_from_alps_xml, list_geometries_in_alps_xml
 from qalma.settings import LATTICE_LIB_FILE, MODEL_LIB_FILE
 
 
-@pytest.mark.skipif(not os.environ.get("QALMA_ALLTESTS"), reason="shorter tests")
+@pytest.mark.skipif(
+    str(os.environ.get("QALMA_ALLTESTS")) in ("0", "False"), reason="shorter tests"
+)
 def test_load_and_plot_graph(tmp_path):
     for name in list_geometries_in_alps_xml():
         try:
