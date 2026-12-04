@@ -45,16 +45,11 @@ DASHBOARD = (
     ),
     # Projections of operators with a reference state: the one-body projection
     # of the Hamiltonian (the step of the mean field) and the two-body projection
-    # of a three-body operator, with the two functions of the library.
+    # of a three-body operator.
     (
         "test/states/test_projections_benchmarks.py",
         "test_nbody_projection_benchmark",
-        "Hamiltonian-project_operator_to_n_body-gibbs_sz_as_product-1",
-    ),
-    (
-        "test/states/test_projections_benchmarks.py",
-        "test_nbody_projection_benchmark",
-        "sx_A*sx_B*sz_C+ sx_A * sx_B-project_operator_to_n_body-gibbs_sz_as_product-2",
+        "Hamiltonian-project_to_n_body_operator-gibbs_sz_as_product-1",
     ),
     (
         "test/states/test_projections_benchmarks.py",

@@ -1,11 +1,11 @@
 """Benchmarks of the projections onto n-body operators.
 
 What is measured
-    The cost of ``project_to_n_body_operator`` and ``project_operator_to_n_body``
-    over sums of operators, and of the functions that project a single term
-    onto the one-body (``_project_*_to_one_body``) and the n-body
-    (``_project_*_combinatorial`` and ``_project_*_recursive``) operators, for
-    product operators and for operators that are dense blocks.
+    The cost of ``project_to_n_body_operator`` over sums of operators, and of
+    the functions that project a single term: the one-body formula for
+    products (``_project_product_operator_to_one_body``), and the n-body
+    projection of products (``_project_product_operator``) and of dense blocks
+    (``_project_block_operator``).
 
 Inputs
     Terms (``product_<i>``: product of ``i+1`` factors; ``*_qutip``: the same
@@ -52,16 +52,10 @@ import pytest
 
 from qalma.operators import Operator, ProductOperator
 from qalma.operators.states.gibbs import GibbsProductDensityOperator
-from qalma.projections import (
-    project_operator_to_n_body,
-)
-from qalma.projections.nbody import (  # Product; Qutip; One body
-    _project_product_operator_combinatorial,
-    _project_product_operator_recursive,
+from qalma.projections.nbody import (
+    _project_block_operator,
+    _project_product_operator,
     _project_product_operator_to_one_body,
-    _project_qutip_operator_combinatorial,
-    _project_qutip_operator_recursive,
-    _project_qutip_operator_to_one_body,
     project_to_n_body_operator,
 )
 
@@ -173,20 +167,11 @@ if BENCHMARKS:
         for state_name in STATE_NAMES
         if not is_trivial_projection(name, 1)
     ]
-    ONE_BODY_QUTIP_CASES = [
-        case(name, state_name)
-        for name in QUTIP_TERMS
-        for state_name in STATE_NAMES
-        if not is_trivial_projection(name, 1)
-    ]
     PRODUCT_PROJECTOR_CASES = [
         case(name, state_name, projector, nbody)
         for name in PRODUCT_TERMS
         for state_name in STATE_NAMES
-        for projector in (
-            "_project_product_operator_to_n_body_recursive",
-            "_project_product_operator_combinatorial",
-        )
+        for projector in ("_project_product_operator",)
         for nbody in range(8)
         if not is_trivial_projection(name, nbody)
     ]
@@ -194,10 +179,7 @@ if BENCHMARKS:
         case(name, state_name, projector, nbody)
         for name in QUTIP_TERMS
         for state_name in STATE_NAMES
-        for projector in (
-            "_project_qutip_operator_recursive",
-            "_project_qutip_operator_combinatorial",
-        )
+        for projector in ("_project_block_operator",)
         for nbody in range(8)
         if not is_trivial_projection(name, nbody)
     ]
@@ -206,11 +188,10 @@ if BENCHMARKS:
         for nbody in range(4)
         for name in OPERATOR_BUILDERS
         for state_name in STATE_NAMES
-        for proj_name in ("project_to_n_body_operator", "project_operator_to_n_body")
+        for proj_name in ("project_to_n_body_operator",)
     ]
 else:
     ONE_BODY_PRODUCT_CASES = []
-    ONE_BODY_QUTIP_CASES = []
     PRODUCT_PROJECTOR_CASES = []
     QUTIP_PROJECTOR_CASES = []
     NBODY_CASES = []
@@ -236,28 +217,9 @@ def test_one_body_product_projector_benchmark(benchmark, name, state_name):
     )
 
 
-@pytest.mark.benchmark(group="bench_projector")
-@pytest.mark.parametrize(["name", "state_name"], ONE_BODY_QUTIP_CASES)
-def test_one_body_qutip_projector_benchmark(benchmark, name, state_name):
-    state = TEST_STATES[state_name]
-    run_benchmark(
-        benchmark,
-        lambda operator, sigma: _project_qutip_operator_to_one_body(operator, sigma),
-        setup=cold(term(name), state),
-    )
+PRODUCT_PROJECTORS = {"_project_product_operator": _project_product_operator}
 
-
-PRODUCT_PROJECTORS = {
-    "_project_product_operator_to_n_body_recursive": (
-        _project_product_operator_recursive
-    ),
-    "_project_product_operator_combinatorial": _project_product_operator_combinatorial,
-}
-
-QUTIP_PROJECTORS = {
-    "_project_qutip_operator_recursive": _project_qutip_operator_recursive,
-    "_project_qutip_operator_combinatorial": _project_qutip_operator_combinatorial,
-}
+QUTIP_PROJECTORS = {"_project_block_operator": _project_block_operator}
 
 
 @pytest.mark.benchmark(group="bench_projector")
@@ -291,7 +253,6 @@ def test_qutip_projectors_benchmark(benchmark, name, state_name, projector, nbod
 #: The functions that project an operator onto the n-body operators.
 PROJECTION_FUNCTIONS = {
     "project_to_n_body_operator": project_to_n_body_operator,
-    "project_operator_to_n_body": project_operator_to_n_body,
 }
 
 

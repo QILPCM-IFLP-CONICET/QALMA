@@ -42,9 +42,8 @@ def self_consistent_project_meanfield(
     tol : float, optional
         Convergence tolerance for relative entropy.
     proj_func : ProjectingOperatorFunction, optional
-        Function to project operator to n-body.
-    verbose : bool, optional
-        If True, prints iteration information.
+        Function to project operator to n-body. ``None`` means
+        :func:`~qalma.projections.n_body_projection`.
 
     Returns
     -------
@@ -68,6 +67,8 @@ def self_consistent_project_meanfield(
         sigma, (ProductDensityOperator, GibbsProductDensityOperator)
     ), f"sigma of type {type(sigma)}, not ProductDensityOperator or GibbsProductDensityOperator."
     assert tol > 0
+    if proj_func is None:
+        proj_func = n_body_projection
 
     if sigma is None:
         sigma_curr = GibbsProductDensityOperator(k={}, system=k_op.system)
@@ -84,8 +85,7 @@ def self_consistent_project_meanfield(
     # print("self consistent loop using", proj_func)
     converged = False
     for it in range(max_it):
-        # k_one_body = project_operator_to_m_body(k_op, 1, sigma)
-        k_one_body = n_body_projection(k_op, 1, sigma_curr).simplify()
+        k_one_body = proj_func(k_op, 1, sigma_curr).simplify()
         if not k_one_body.isherm:
             logger.debug("hermiticity lost at iteration", it)
             k_one_body = k_one_body.hermitian_part()
