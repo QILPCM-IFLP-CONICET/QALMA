@@ -50,6 +50,15 @@ Operators
   prepares the axes (7 us against 1.2 us for two 2x2 matrices). ``simplify`` of
   the square of ``-sx_total - sx_total^2/(N-1)`` goes from 390 ms to 131 ms
   (``N=10``) and from 1.5 s to 0.53 s (``N=14``).
+* ``commutator`` of two terms of which one is a ``BlockOperator`` extends each
+  operand once to the union of the blocks, and builds
+  ``a b - b a`` from those two extensions. Before, the products ``a * b`` and
+  ``b * a`` extended each operand separately (4 extensions with ``qutip.tensor``
+  and ``Qobj.permute``, 20-60 us each). The result is the same
+  ``BlockOperator``. The adaptive MaxEnt evolution of the benchmarks
+  (``local-adaptive-memory-2``, ``N=10``) went from 495-545 ms to 436-439 ms,
+  and ``local-single-basis-first-order-2`` and ``-3`` from 36 to 34 ms and from
+  57 to 52 ms.
 
 Scalar products
 +++++++++++++++
