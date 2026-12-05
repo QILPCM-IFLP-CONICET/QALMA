@@ -205,9 +205,15 @@
                     },
                     type: 'logarithmic',
                     ticks: {
-                      beginAtZero: true,
-                    }
-                  }
+                      // plain numbers; over wide ranges, label only 1, 2, 3 and 5 x 10^n
+                      callback: function (value) {
+                        const lead = Number((value / Math.pow(10, Math.floor(Math.log10(value)))).toPrecision(3));
+                        if (this.max / this.min > 8 && ![1, 2, 3, 5, 10].includes(lead)) {
+                          return '';
+                        }
+                        return String(Number(value.toPrecision(3)));
+                      },
+                    }                  }
                 ],
               },
               tooltips: {
