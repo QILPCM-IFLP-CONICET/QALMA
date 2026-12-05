@@ -8,6 +8,39 @@ follow `Semantic Versioning <https://semver.org>`_.
 Unreleased
 ------------------
 
+API
++++
+
+* ``qalma`` exports ``SystemDescriptor``, ``ModelDescriptor``,
+  ``GraphDescriptor``, ``build_system_from_dims`` and ``build_spin_chain``,
+  which the documentation and the examples used from ``qalma.model`` and
+  ``qalma.geometry`` (those imports keep working). ``qalma.mps`` and
+  ``qalma.gaussian`` are now available after ``import qalma`` (they are
+  imported when they are first used, so ``import qalma`` is not slower).
+* ``qalma.model``, ``qalma.geometry`` and ``qalma.alpsmodels`` define
+  ``__all__``: ``from qalma.model import *`` no longer exports ``numpy``,
+  ``qutip`` and the other modules they import.
+* ``graph_from_alps_xml`` and ``model_from_alps_xml`` raise ``ValueError``,
+  with the list of the available names, when the library has no geometry or
+  model with the requested name. Before, they returned ``None`` and the error
+  appeared later (``build_system`` raised ``AssertionError``).
+* ``graph_from_alps_xml`` uses the default values of the parameters of the
+  XML library (for instance ``a=1`` of the chain lattices) to compute the
+  coordinates of the sites. Before,
+  ``graph_from_alps_xml("chain lattice", parms={"L": 4})`` failed with a
+  ``TypeError`` unless ``a`` was given (``build_system`` was not affected: it
+  always passes ``a``).
+* Documentation: ``Models and Hamiltonians`` imported ``build_operator`` and
+  ``symmetry_projector``, which do not exist, and ``Systems`` and
+  ``Models and Hamiltonians`` called ``build_system`` with a model and a graph
+  and with a geometry that does not exist (``"open chain"``). They now use
+  ``build_system(geometry, model, **parameters)`` and
+  ``SystemDescriptor.global_operator`` / ``site_operator`` /
+  ``bond_operator``. ``Configuration`` explains which values of
+  ``qalma.settings`` can be changed at run time. A test
+  (``test/test_public_api.py``) checks ``__all__`` and every
+  ``from qalma... import ...`` of the documentation.
+
 States
 ++++++
 

@@ -19,6 +19,14 @@ from qalma.utils import eval_expr, find_ref
 
 logger = logging.getLogger(__name__)
 
+__all__ = [
+    "ModelDescriptor",
+    "build_local_basis_from_qn_descriptors",
+    "list_models_in_alps_xml",
+    "model_from_alps_xml",
+    "qutip_model_from_dims",
+]
+
 
 def list_models_in_alps_xml(filename=MODEL_LIB_FILE):
     """Return the names of models available in an ALPS XML library.
@@ -139,6 +147,12 @@ def model_from_alps_xml(filename=MODEL_LIB_FILE, name="spin", parms=None):
     -------
     ModelDescriptor
         Descriptor of the requested model.
+
+    Raises
+    ------
+    ValueError
+        If the library has neither a ``HAMILTONIAN`` nor a ``BASIS`` called
+        `name`. See :func:`list_models_in_alps_xml` for the available names.
 
     Notes
     -----
@@ -598,6 +612,11 @@ def model_from_alps_xml(filename=MODEL_LIB_FILE, name="spin", parms=None):
     for basis in models.findall("./BASIS"):
         if ("name", name) in basis.items():
             return process_basis(basis, parms)
+
+    raise ValueError(
+        f"The library {filename} has no model called {name!r}. "
+        f"Available models: {', '.join(list_models_in_alps_xml(filename))}."
+    )
 
 
 class ModelDescriptor:

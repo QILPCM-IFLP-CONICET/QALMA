@@ -18,15 +18,18 @@ Defining a system
 
 The primary entry point is :func:`~qalma.model.build_system`::
 
-    from qalma import build_system, model_from_alps_xml, graph_from_alps_xml
+    from qalma import build_system
 
-    model = model_from_alps_xml(name="spin", parms={"S": "1/2"})
-    graph = graph_from_alps_xml(name="open chain", parms={"L": 4})
-    system = build_system(model, graph)
+    system = build_system("open chain lattice", "spin", L=4)
 
-:func:`~qalma.model.build_system` combines the local basis descriptors from
-the model with the connectivity information from the graph and returns a
-:class:`~qalma.model.SystemDescriptor`.
+:func:`~qalma.model.build_system` takes the names of a geometry and of a model
+of the ALPS libraries (see :func:`~qalma.list_geometries_in_alps_xml` and
+:func:`~qalma.list_models_in_alps_xml`), and the parameters of both as keyword
+arguments. It combines the local basis descriptors from the model with the
+connectivity information from the graph and returns a
+:class:`~qalma.model.SystemDescriptor`. The two descriptors can be built
+separately with :func:`~qalma.model_from_alps_xml` and
+:func:`~qalma.graph_from_alps_xml`.
 
 The SystemDescriptor
 --------------------
