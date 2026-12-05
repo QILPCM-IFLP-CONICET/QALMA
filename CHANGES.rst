@@ -20,6 +20,15 @@ States
   recomputed if ``k`` is replaced, and the callers receive copies. The memory
   is ``16 * 4**sites`` bytes (1 MB with 8 sites).
 
+Operators
++++++++++
+
+* ``simplify`` of sums of products groups the products that act on the same
+  small block (fewer than 6 sites) with Kronecker products of dense matrices,
+  instead of building a ``BlockOperator`` and a ``Qobj`` for each product.
+  The square of ``-sx_total - sx_total^2/(N-1)`` takes half of the time:
+  42 ms -> 21 ms for ``N=10``, 177 ms -> 83 ms for ``N=20``.
+
 Scalar products
 +++++++++++++++
 

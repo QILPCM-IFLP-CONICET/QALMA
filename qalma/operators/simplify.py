@@ -2,7 +2,11 @@
 """Functions to simplify sums of operators."""
 
 import logging
-from typing import Callable, Dict, List, Optional, Sequence, cast
+from typing import Callable, Dict, List, Optional, Sequence, Tuple, cast
+
+import numpy as np
+from qutip import Qobj
+from scipy.sparse import csr_matrix as _sp_csr_matrix
 
 from qalma.model import SystemDescriptor
 from qalma.operators.arithmetic import OneBodyOperator, SumOperator
@@ -253,6 +257,52 @@ def group_terms_by_blocks(operator: Operator, fn: Optional[Callable] = None):
     )
 
 
+def _sum_products_as_qobj(system, block: Tuple[str, ...], terms: List[ProductOperator]):
+    """Sum of product operators acting on ``block``, as a single Qobj.
+
+    Each term is built with Kronecker products of dense local factors, in the
+    order of ``block``, and the terms are added as dense matrices. The blocks
+    that this function receives have fewer than 6 sites. Building a
+    ``BlockOperator`` and a ``Qobj`` for each term, and adding the ``Qobj``,
+    takes about ten times longer.
+
+    Parameters
+    ----------
+    system : SystemDescriptor
+        The system of the operators.
+    block : tuple[str, ...]
+        The sorted names of the sites of the block.
+    terms : list[ProductOperator]
+        Product operators that act on ``block``.
+
+    Returns
+    -------
+    qutip.Qobj
+        The sum, stored as CSR.
+    """
+    dims: Dict[str, int] = {}
+    for term in terms:
+        for site, site_factor in term.site_factors.items():
+            dims.setdefault(site, site_factor.shape[0])
+    for site in block:
+        if site not in dims:
+            dims[site] = system.dimensions[site]
+    block_dims = [dims[site] for site in block]
+    size = int(np.prod(block_dims))
+    total = np.zeros((size, size), dtype=complex)
+    for term in terms:
+        matrix = np.ones((1, 1), dtype=complex)
+        for site in block:
+            factor = term.site_factors.get(site)
+            if factor is None:
+                local = np.eye(dims[site])
+            else:
+                local = np.asarray(factor.full() if hasattr(factor, "full") else factor)
+            matrix = np.kron(matrix, local)
+        total += term.prefactor * matrix
+    return Qobj(_sp_csr_matrix(total), dims=[block_dims, block_dims])
+
+
 def simplify_qutip_sums(sum_operator: SumOperator) -> Operator:
     """Simplify terms that are qutip operators.
 
@@ -310,9 +360,12 @@ def simplify_qutip_sums(sum_operator: SumOperator) -> Operator:
         if block in qutip_terms or (len(p_terms) > 1 and len(block) < 6):
             changed = True
             block_tuple = tuple(sorted(block))
-            sum_qutip_op = sum(
-                term.to_qutip_operator().to_qutip(block_tuple) for term in p_terms
-            )
+            if block_tuple:
+                sum_qutip_op = _sum_products_as_qobj(system, block_tuple, p_terms)
+            else:
+                sum_qutip_op = sum(
+                    term.to_qutip_operator().to_qutip(block_tuple) for term in p_terms
+                )
             if not is_empty_op(sum_qutip_op):
                 qutip_terms.setdefault(block, []).append(
                     BlockOperator(
