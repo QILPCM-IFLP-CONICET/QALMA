@@ -109,3 +109,46 @@ def test_the_latest_file_is_never_a_profiled_one(tool, tmp_path, capsys):
     found = tool.get_latest_bench_file("9ff1d0a", "gram", path=f"{tmp_path}/")
     assert found == str(tmp_path / f"0001_{name}.json")
     capsys.readouterr()
+
+
+def save_stats(path, stats):
+    """A file with one benchmark with the given ``stats``."""
+    path.write_text(
+        json.dumps({"benchmarks": [{"fullname": "m.py::t", "stats": stats}]})
+    )
+    return str(path)
+
+
+STATS = {"mean": 1.5, "median": 1.2, "min": 1.0, "stddev": 0.3, "iqr": 0.1}
+
+
+def test_the_default_is_the_minimum_without_spread(tool, tmp_path):
+    """``load_benchmark`` takes the minimum, and no spread, by default."""
+    path = save_stats(tmp_path / "a.json", STATS)
+    assert tool.DEFAULT_STAT == "min"
+    assert tool.DEFAULT_SPREAD == "none"
+    assert tool.load_benchmark(path) == {"m.py::t": (1.0, 0.0)}
+    assert tool.load_benchmark(path, "mean", "stddev") == {"m.py::t": (1.5, 0.3)}
+    assert tool.load_benchmark(path, "median", "iqr") == {"m.py::t": (1.2, 0.1)}
+
+
+def test_the_spread_widens_the_tolerance(tool, tmp_path, capsys):
+    """A change of 10% is flagged with the minimum alone, and not if the
+    spreads of the rounds are added to the tolerance."""
+    slow = dict(STATS, min=1.1, mean=1.65, median=1.32)
+    ref = save_stats(tmp_path / "ref.json", STATS)
+    new = save_stats(tmp_path / "new.json", slow)
+    assert tool.main(["--fail-on-regression", ref, new]) == 2
+    assert "REGRESSION" in capsys.readouterr().out
+    assert tool.main(["--fail-on-regression", "--spread", "stddev", ref, new]) == 0
+    assert tool.main(["--fail-on-regression", "--stat", "mean", ref, new]) == 2
+
+
+def test_the_stat_is_the_one_of_the_command_line(tool, tmp_path, capsys):
+    """Only the minimum changed: it is flagged with ``--stat min`` and not
+    with ``--stat median``."""
+    only_min = dict(STATS, min=1.3)
+    ref = save_stats(tmp_path / "ref.json", STATS)
+    new = save_stats(tmp_path / "new.json", only_min)
+    assert tool.main(["--fail-on-regression", "--stat", "median", ref, new]) == 0
+    assert tool.main(["--fail-on-regression", "--stat", "min", ref, new]) == 2
