@@ -2,6 +2,8 @@
 
 import copy
 import gc
+import itertools
+import types
 
 import numpy as np
 import pytest
@@ -374,3 +376,60 @@ def test_cache_keys_keep_their_terms_after_a_clear(chain, cases, monkeypatch):
             keys = [*cache._reduced, *cache._left, *cache._right]
             assert all(key[0] in cache._terms for key in keys)
         assert np.allclose(cache.reduce(term, overlap), reference)
+
+
+def _reduce_sequentially(cache, rep, overlap):
+    """Reference: contract one site at a time."""
+    tensor = rep.tensor
+    support = list(rep.support)
+    for pos in range(len(support) - 1, -1, -1):
+        site = support[pos]
+        if site in overlap:
+            continue
+        n_sites = len(support)
+        tensor = np.tensordot(
+            tensor, cache.sigma(site).T, axes=([pos, n_sites + pos], [0, 1])
+        )
+        support.pop(pos)
+    n_sites = len(support)
+    if n_sites == 0:
+        return np.array([[complex(tensor)]])
+    order = [support.index(site) for site in overlap]
+    tensor = np.transpose(tensor, order + [n_sites + p for p in order])
+    dim = int(np.prod(tensor.shape[:n_sites]))
+    return tensor.reshape(dim, dim)
+
+
+def _random_density(rng, dim):
+    matrix = rng.normal(size=(dim, dim)) + 1j * rng.normal(size=(dim, dim))
+    matrix = matrix @ matrix.conj().T
+    return matrix / np.trace(matrix)
+
+
+@pytest.mark.parametrize(
+    "support", [("a",), ("a", "b"), ("c", "a", "b"), ("b", "d", "a", "c")]
+)
+def test_dense_reduction_matches_the_site_by_site_contraction(support):
+    """Sites with different dimensions, states that are not diagonal (and one
+    site that is not in the state, so it is maximally mixed), supports in any
+    order, and every overlap, in any order."""
+    rng = np.random.default_rng(11)
+    dims = {"a": 2, "b": 3, "c": 2, "d": 4}
+    rho = types.SimpleNamespace(
+        site_factors={
+            "a": _random_density(rng, 2),
+            "b": _random_density(rng, 3),
+            "c": _random_density(rng, 2),
+        },
+        system=types.SimpleNamespace(dimensions=dims),
+    )
+    cache = _cov_fast.DenseTermCache(rho)
+    shape = [dims[site] for site in support]
+    tensor = rng.normal(size=shape * 2) + 1j * rng.normal(size=shape * 2)
+    rep = _cov_fast._DenseTerm(tuple(support), tensor)
+    for size in range(len(support) + 1):
+        for overlap in itertools.permutations(sorted(support), size):
+            result = cache._reduce_dense(rep, overlap)
+            expected = _reduce_sequentially(cache, rep, overlap)
+            assert result.shape == expected.shape
+            assert np.allclose(result, expected, atol=1e-12), overlap
