@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796419789247,
+  "lastUpdate": 1796434099924,
   "repoUrl": "https://github.com/QILPCM-IFLP-CONICET/QALMA",
   "entries": {
     "QALMA benchmarks (normalized)": [
@@ -300,6 +300,66 @@ window.BENCHMARK_DATA = {
             "value": 654.7798076227116,
             "unit": "x reference (median)",
             "extra": "median: 0.719881 s; reference: 0.00109943 s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "matera@fisica.unlp.edu.ar",
+            "name": "Juan Mauricio Matera",
+            "username": "mmatera"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "40191b2929cd62fc313291cf8337cca6b7c7bcdb",
+          "message": "Merge pull request #166 from QILPCM-IFLP-CONICET/qutip_block_policy\n\nqutip block policy",
+          "timestamp": "2026-12-04T22:27:28-03:00",
+          "tree_id": "9bbf9d1ff3ff6538b068fd620d18b81bb52ad696",
+          "url": "https://github.com/QILPCM-IFLP-CONICET/QALMA/commit/40191b2929cd62fc313291cf8337cca6b7c7bcdb"
+        },
+        "date": 1796434099638,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_to_n_body_operator-gibbs_sz_as_product-1]",
+            "value": 1.413629617882898,
+            "unit": "x reference (median)",
+            "extra": "median: 0.00249565 s; reference: 0.00176542 s"
+          },
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
+            "value": 0.4214889374744996,
+            "unit": "x reference (median)",
+            "extra": "median: 0.000744105 s; reference: 0.00176542 s"
+          },
+          {
+            "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
+            "value": 4.566146299471538,
+            "unit": "x reference (median)",
+            "extra": "median: 0.00806117 s; reference: 0.00176542 s"
+          },
+          {
+            "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
+            "value": 8.26719930669096,
+            "unit": "x reference (median)",
+            "extra": "median: 0.0145951 s; reference: 0.00176542 s"
+          },
+          {
+            "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
+            "value": 52.23395169426705,
+            "unit": "x reference (median)",
+            "extra": "median: 0.0922149 s; reference: 0.00176542 s"
+          },
+          {
+            "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
+            "value": 663.7526905785851,
+            "unit": "x reference (median)",
+            "extra": "median: 1.1718 s; reference: 0.00176542 s"
           }
         ]
       }
