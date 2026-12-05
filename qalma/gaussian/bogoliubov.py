@@ -68,9 +68,11 @@ def bogoliubov_transformation(h_mat: np.ndarray) -> Tuple[np.ndarray, np.ndarray
             "positive definite."
         ) from err
     k_mat = chol.conj().T
-    eta = np.diag(np.concatenate([np.ones(n_half), -np.ones(n_half)]))
-    lam, vecs = np.linalg.eigh(k_mat @ eta @ k_mat.conj().T)
-    t_mat = np.linalg.solve(k_mat, vecs) * np.sqrt(np.abs(lam))[None, :]
+    # ``eta`` is diagonal (+1 for the first half, -1 for the second one).
+    eta = np.concatenate([np.ones(n_half), -np.ones(n_half)])
+    lam, vecs = np.linalg.eigh((k_mat * eta[None, :]) @ k_mat.conj().T)
+    # ``k_mat`` is upper triangular.
+    t_mat = scipy.linalg.solve_triangular(k_mat, vecs) * np.sqrt(np.abs(lam))[None, :]
     return lam, t_mat
 
 
@@ -78,6 +80,34 @@ def quadrature_map(n_modes: int) -> np.ndarray:
     """Matrix ``W`` such that ``(b, b^dag) = W (x, p)``, with unit commutator."""
     eye = np.eye(n_modes)
     return np.block([[eye, 1j * eye], [eye, -1j * eye]]) / np.sqrt(2.0)
+
+
+def _w_left(x: np.ndarray) -> np.ndarray:
+    """``W @ x`` for ``W = quadrature_map(n)``, without building ``W``."""
+    half = x.shape[0] // 2
+    top, bottom = x[:half], x[half:]
+    return np.concatenate([top + 1j * bottom, top - 1j * bottom], axis=0) / np.sqrt(2.0)
+
+
+def _wdag_left(x: np.ndarray) -> np.ndarray:
+    """``W^dagger @ x`` for ``W = quadrature_map(n)``, without building ``W``."""
+    half = x.shape[0] // 2
+    top, bottom = x[:half], x[half:]
+    return np.concatenate([top + bottom, 1j * (bottom - top)], axis=0) / np.sqrt(2.0)
+
+
+def _w_right(x: np.ndarray) -> np.ndarray:
+    """``x @ W`` for ``W = quadrature_map(n)``, without building ``W``."""
+    half = x.shape[1] // 2
+    left, right = x[:, :half], x[:, half:]
+    return np.concatenate([left + right, 1j * (left - right)], axis=1) / np.sqrt(2.0)
+
+
+def _wdag_right(x: np.ndarray) -> np.ndarray:
+    """``x @ W^dagger`` for ``W = quadrature_map(n)``, without building ``W``."""
+    half = x.shape[1] // 2
+    left, right = x[:, :half], x[:, half:]
+    return np.concatenate([left - 1j * right, left + 1j * right], axis=1) / np.sqrt(2.0)
 
 
 def symplectic_spectrum(sigma: np.ndarray) -> np.ndarray:
@@ -180,30 +210,37 @@ def bogoliubov_reduced(
     if n_modes == 0:
         lam, t_mat = bogoliubov_transformation(h_mat)
         return lam, t_mat, 0, None
-    scale = max(float(np.linalg.norm(h_mat, 2)), 1e-300)
+    # The spectral norm of a Hermitian matrix is its largest |eigenvalue|, and
+    # the eigenvalues alone are much cheaper than the eigenvectors: if no
+    # eigenvalue is below the threshold there are no zero modes (nor candidates
+    # to be discarded as static modes) and the eigenvectors are not needed.
+    spectrum = np.linalg.eigvalsh(h_mat)
+    scale = max(float(np.max(np.abs(spectrum))), 1e-300)
     tol = zero_rtol * scale
-    eigenvalues, eigenvectors = np.linalg.eigh(h_mat)
-    if eigenvalues[0] < -tol:
+    if spectrum[0] < -tol:
         raise ValueError(
             "Unstable quadratic form: the bosonic Hamiltonian is not "
             "positive semidefinite."
         )
-    static_both = (
-        np.zeros(2 * n_modes, dtype=bool)
-        if static is None
-        else np.concatenate([static, static])
-    )
-    candidates = eigenvalues <= tol
-    static_weight = np.sum(
-        np.abs(eigenvectors[static_both][:, candidates]) ** 2, axis=0
-    )
-    n_zero = int(np.sum(static_weight < 0.5))
+    if spectrum[0] > tol:
+        lam, t_mat = bogoliubov_transformation(h_mat)
+        return lam, t_mat, 0, None
+    if static is None:
+        # Every eigenvector below the threshold is a zero mode.
+        n_zero = int(np.sum(spectrum <= tol))
+    else:
+        eigenvalues, eigenvectors = np.linalg.eigh(h_mat)
+        static_both = np.concatenate([static, static])
+        candidates = eigenvalues <= tol
+        static_weight = np.sum(
+            np.abs(eigenvectors[static_both][:, candidates]) ** 2, axis=0
+        )
+        n_zero = int(np.sum(static_weight < 0.5))
     if n_zero == 0:
         lam, t_mat = bogoliubov_transformation(h_mat)
         return lam, t_mat, 0, None
 
-    w_map = quadrature_map(n_modes)
-    m_complex = w_map.conj().T @ h_mat @ w_map
+    m_complex = _w_right(_wdag_left(h_mat))
     if np.max(np.abs(m_complex.imag)) > 1e-8 * scale:
         raise ValueError(
             "The bosonic Hamiltonian has not the structure of a quadratic form."
@@ -262,11 +299,8 @@ def bogoliubov_reduced(
             "Unstable quadratic form: besides the zero modes, the bosonic "
             "Hamiltonian is not positive definite."
         )
-    w_reduced = quadrature_map(n_reduced)
-    lam, t_reduced = bogoliubov_transformation(
-        w_reduced @ m_reduced @ w_reduced.conj().T
-    )
-    t_mat = w_map @ z_mat @ w_reduced.conj().T @ t_reduced
+    lam, t_reduced = bogoliubov_transformation(_wdag_right(_w_left(m_reduced)))
+    t_mat = _w_left(_wdag_right(z_mat) @ t_reduced)
 
     # Conserved charges conjugate to the zero modes, symplectically orthogonal
     # to the quotient basis: P = N^T Omega R.

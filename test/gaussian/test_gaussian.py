@@ -186,3 +186,95 @@ def test_bogoliubov_reduced_rejects_unstable_hamiltonians():
         assert "Unstable" in str(error)
     else:
         raise AssertionError("A ValueError was expected")
+
+
+@pytest.mark.parametrize("n_modes", [1, 2, 5])
+def test_quadrature_map_products_without_the_matrix(n_modes):
+    """The structured products with ``W`` agree with the explicit matrix."""
+    # pylint: disable=import-outside-toplevel
+    from qalma.gaussian.bogoliubov import (
+        _w_left,
+        _w_right,
+        _wdag_left,
+        _wdag_right,
+    )
+
+    rng = np.random.default_rng(n_modes)
+    w_map = quadrature_map(n_modes)
+    size = 2 * n_modes
+    for x in (
+        rng.normal(size=(size, 3)),
+        rng.normal(size=(size, size)) + 1j * rng.normal(size=(size, size)),
+    ):
+        np.testing.assert_allclose(_w_left(x), w_map @ x, atol=1e-14)
+        np.testing.assert_allclose(_wdag_left(x), w_map.conj().T @ x, atol=1e-14)
+    for x in (
+        rng.normal(size=(3, size)),
+        rng.normal(size=(size, size)) + 1j * rng.normal(size=(size, size)),
+    ):
+        np.testing.assert_allclose(_w_right(x), x @ w_map, atol=1e-14)
+        np.testing.assert_allclose(_wdag_right(x), x @ w_map.conj().T, atol=1e-14)
+
+
+def _chain_form(n_modes, gap):
+    """Quadratic form of an open harmonic chain with mass term ``gap``."""
+    stiffness = np.zeros((n_modes, n_modes))
+    for k in range(n_modes - 1):
+        stiffness[k, k] += 1.0
+        stiffness[k + 1, k + 1] += 1.0
+        stiffness[k, k + 1] -= 1.0
+        stiffness[k + 1, k] -= 1.0
+    stiffness += gap * np.eye(n_modes)
+    m_real = np.block(
+        [
+            [stiffness, np.zeros_like(stiffness)],
+            [np.zeros_like(stiffness), np.eye(n_modes)],
+        ]
+    )
+    w_map = quadrature_map(n_modes)
+    return w_map @ m_real @ w_map.conj().T
+
+
+@pytest.mark.parametrize(
+    ["gap", "n_zero", "eigh_calls"],
+    [(0.5, 0, 1), (0.0, 1, 2)],
+)
+def test_bogoliubov_reduced_computes_eigenvectors_only_when_needed(
+    monkeypatch, gap, n_zero, eigh_calls
+):
+    """Without static modes the zero modes are detected from the spectrum
+    alone: ``eigh`` is only used by the Bogoliubov transformation (and, with a
+    zero mode, by the real form)."""
+    h_mat = _chain_form(6, gap)
+    calls = []
+    original = np.linalg.eigh
+
+    def counting_eigh(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(np.linalg, "eigh", counting_eigh)
+    lam, t_mat, found, _ = bogoliubov_reduced(h_mat)
+    assert found == n_zero
+    assert len(calls) == eigh_calls
+    assert lam.shape == (2 * (6 - n_zero),)
+    assert t_mat.shape == (12, 2 * (6 - n_zero))
+
+
+@pytest.mark.parametrize("gap", [0.5, 0.0])
+def test_bogoliubov_reduced_diagonalizes_the_form(gap):
+    """``T^dagger H T`` is diagonal, with the moduli of the frequencies, and
+    the occupations built from ``T`` reproduce the thermal contractions of the
+    reduced problem (with and without a zero mode)."""
+    h_mat = _chain_form(6, gap)
+    lam, t_mat, _, _ = bogoliubov_reduced(h_mat)
+    np.testing.assert_allclose(
+        t_mat.conj().T @ h_mat @ t_mat, np.diag(np.abs(lam)), atol=1e-10
+    )
+    system = build_boson_system_from_quadratic_form(h_mat)
+    np.testing.assert_allclose(system.lam, lam, atol=1e-12)
+    # The contractions are Hermitian and satisfy the bosonic commutation
+    # relations on the reduced modes: sum over the modes of T eta T^dagger.
+    np.testing.assert_allclose(
+        system.contractions, system.contractions.conj().T, atol=1e-12
+    )

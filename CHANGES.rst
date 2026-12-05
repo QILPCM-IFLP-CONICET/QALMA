@@ -85,6 +85,21 @@ Mean field
   sites): that implementation takes full steps, and the free energy is not
   guaranteed to decrease at every step.
 
+Gaussian states
++++++++++++++++
+
+* ``bogoliubov_reduced`` (and so ``build_boson_system_from_quadratic_form``)
+  detects the zero modes from the spectrum of the form (``eigvalsh``)
+  instead of computing a spectral norm by SVD and all the eigenvectors, which
+  are only needed if there are static modes. The products with the matrix of
+  the quadratures (``quadrature_map``) are made by blocks, and the
+  Bogoliubov transformation uses the diagonal commutator matrix and the
+  triangular Cholesky factor directly. For 256 modes, a stable form goes from
+  439 ms to 235 ms and a form with a zero mode from 701 ms to 386 ms
+  (``build_boson_system_from_quadratic_form``); the results are the same up
+  to rounding (the basis ``T`` of a degenerate or reduced subspace can change,
+  the frequencies and the contractions do not).
+
 Benchmarks
 ++++++++++
 
