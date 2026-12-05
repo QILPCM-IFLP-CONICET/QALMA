@@ -847,12 +847,49 @@ def reduce_to_proper_spaces(operator: _Qobj, observable: _Qobj) -> _Qobj:
     )
 
 
+#: Largest dimension for which the exponential of a Hermitian operator is
+#: computed by diagonalizing it (see :func:`safe_exp_and_normalize`). For the
+#: operators of the time evolution (dense, 128 x 128) the diagonalization takes
+#: 2.6 ms and ``Qobj.expm`` 27 to 40 ms; at 1024 x 1024 it is still faster
+#: (1.2 s against 1.7 s).
+MAX_EIGH_EXP_DIM = 1024
+
+
+def _exp_and_normalize_hermitian(operator: _Qobj) -> Optional[Tuple[_Qobj, float]]:
+    """Exponential of a Hermitian operator from its eigendecomposition.
+
+    Returns ``None`` if the diagonalization fails (the caller uses the general
+    algorithm then).
+    """
+    try:
+        values, vectors = np.linalg.eigh(operator.full())
+    except np.linalg.LinAlgError:
+        return None
+    shift = values[-1]
+    weights = np.exp(values - shift)
+    trace = weights.sum()
+    matrix = (vectors * (weights / trace)) @ vectors.conj().T
+    result = _Qobj(
+        # fast_from_numpy reads the buffer as complex128 without checks
+        _fast_from_numpy(np.ascontiguousarray(matrix, dtype=np.complex128)),
+        dims=operator._dims,
+        isherm=True,
+        isunitary=False,
+        copy=False,
+    )
+    return result, np.log(trace) + shift
+
+
 def safe_exp_and_normalize(operator: _Qobj) -> Tuple[_Qobj, float]:
     """
     Compute the exponential of a ``Qobj`` operator avoiding overflows.
 
     Compute the decomposition of exp(operator) as rho*exp(f)
     with f = Tr[exp(operator)], for operator a Qutip operator.
+
+    A Hermitian operator of dimension up to ``MAX_EIGH_EXP_DIM`` is
+    exponentiated from its eigendecomposition (the result agrees with
+    ``Qobj.expm`` to rounding, and is returned as a dense ``Qobj``).
 
     operator: Qobj
 
@@ -861,6 +898,10 @@ def safe_exp_and_normalize(operator: _Qobj) -> Tuple[_Qobj, float]:
 
     """
     assert isinstance(operator, _Qobj)
+    if 0 < operator.shape[0] <= MAX_EIGH_EXP_DIM and operator.isherm:
+        result = _exp_and_normalize_hermitian(operator)
+        if result is not None:
+            return result
     num_eigvals = min(3, operator.shape[0])
     try:
         k_0 = max(
