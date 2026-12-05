@@ -23,6 +23,21 @@ States
 Scalar products
 +++++++++++++++
 
+* ``orthogonalize_basis_svd`` and ``orthogonalize_basis_cholesky`` do not
+  build the terms of the linear combinations whose coefficient is zero within
+  the rounding errors (below ``1e-14`` times the largest entry), and the
+  symmetric method computes ``sqrtm`` of the inverse Gram matrix once, and not
+  once for each coefficient. The inverse of the Gram matrix of a structured
+  basis has many of these coefficients, and they made each operator of the
+  result a sum of as many terms as operators in the basis, which made the
+  verification of the orthonormality (the largest cost) slow. With the 45
+  nearest-neighbour two-body operators of the first 6 sites of a 20 site chain: covariance, SVD
+  592 ms -> 37 ms and Cholesky 115 ms -> 28 ms. The default method
+  (Gram-Schmidt) is not changed, and the results are the same within rounding
+  errors. ``orthogonalize_basis_svd`` returns an empty list for an empty basis
+  without calling ``scipy.linalg.sqrtm``, which fails with empty matrices in
+  old versions of scipy.
+
 * The fast covariance kernel reads the dense local factors of the product
   state, instead of building the ``Qobj`` of every site first. The first
   evaluation with a new scalar product of a sum of one-body terms (``Sx``
