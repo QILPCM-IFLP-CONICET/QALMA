@@ -24,6 +24,7 @@ from qalma.operators.product import (
     ProductOperator,
     ScalarOperator,
 )
+from qalma.operators.utils import dense_kron
 from qalma.qutip_tools.tools import (
     is_empty_op,
 )
@@ -273,15 +274,17 @@ def _term_as_dense(term: ProductOperator, block: Tuple[str, ...], dims: Dict[str
     matrix = cache.get(block)
     if matrix is not None:
         return matrix
-    matrix = np.ones((1, 1), dtype=complex)
+    matrix = None
     for site in block:
         factor = term.site_factors.get(site)
         if factor is None:
-            local = np.eye(dims[site])
+            local = np.eye(dims[site], dtype=complex)
         else:
             local = np.asarray(factor.full() if hasattr(factor, "full") else factor)
-        matrix = np.kron(matrix, local)
-    matrix = term.prefactor * matrix
+        matrix = local if matrix is None else dense_kron(matrix, local)
+    if matrix is None:
+        matrix = np.ones((1, 1), dtype=complex)
+    matrix = term.prefactor * matrix.astype(complex, copy=False)
     if matrix.size <= _MAX_CACHED_DENSE_SIZE:
         cache[block] = matrix
     return matrix

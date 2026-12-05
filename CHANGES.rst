@@ -32,6 +32,12 @@ Operators
   them. The square of ``-sx_total - sx_total^2/(N-1)`` takes less than half of
   the time: 42 ms -> 18 ms for ``N=10``, 177 ms -> 74 ms for ``N=20``; and
   Gram-Schmidt of the two-body basis, 77 ms, is not slower.
+* The matrix of each product over its block is built with ``dense_kron``
+  (``qalma.operators.utils``) instead of ``numpy.kron``: for the small local
+  factors, ``numpy.kron`` spends most of its time in the Python code that
+  prepares the axes (7 us against 1.2 us for two 2x2 matrices). ``simplify`` of
+  the square of ``-sx_total - sx_total^2/(N-1)`` goes from 390 ms to 131 ms
+  (``N=10``) and from 1.5 s to 0.53 s (``N=14``).
 
 Scalar products
 +++++++++++++++
