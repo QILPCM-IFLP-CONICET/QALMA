@@ -116,6 +116,17 @@ how to add one, is in ``CONTRIBUTING.rst``.
 Running and comparing
 ~~~~~~~~~~~~~~~~~~~~~
 
+* ``tools/compare_benchmarks.py`` compares the minimum of the rounds
+  (``--stat min``, before the mean) and adds no spread to the tolerance
+  (``--spread none``, before the standard deviations of both runs): a change is
+  flagged when it exceeds ``--threshold`` (5%). In repeated runs of the same
+  code (``tools/benchmark_reproducibility.py``) the minimum is the most
+  reproducible statistic, and the standard deviations made the tolerance so
+  wide that a slowdown of 10% was detected in about 20% of the benchmarks
+  (97% now, with 3% of false alarms). ``--stat mean`` and ``--spread stddev``
+  give the previous behavior. ``tools/benchmark_reproducibility.py`` measures
+  the false alarms of each combination from runs of the same commit.
+
 * New dashboard of the performance: ``.github/workflows/benchmark.yml`` runs
   ``make benchmark-dashboard`` on each push to ``master`` (and on demand) and
   publishes the history of the times in the GitHub Pages of the repository
