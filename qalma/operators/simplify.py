@@ -6,6 +6,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple, cast
 
 import numpy as np
 from qutip import Qobj
+from qutip.core.data.csr import fast_from_scipy as _fast_from_scipy
 from scipy.sparse import csr_matrix as _sp_csr_matrix
 
 from qalma.model import SystemDescriptor
@@ -28,6 +29,9 @@ from qalma.qutip_tools.tools import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: Largest number of entries of a dense block kept in a term (16 KiB, 5 sites).
+_MAX_CACHED_DENSE_SIZE = 1024
 
 __all__ = ["collect_nbody_terms", "group_terms_by_blocks", "simplify_qutip_sums"]
 
@@ -257,6 +261,32 @@ def group_terms_by_blocks(operator: Operator, fn: Optional[Callable] = None):
     )
 
 
+def _term_as_dense(term: ProductOperator, block: Tuple[str, ...], dims: Dict[str, int]):
+    """Dense matrix of a product operator over ``block``, prefactor included.
+
+    The matrix is kept in the term (a product operator does not change), as
+    ``to_qutip`` does with its result: the sums of the algorithms that simplify
+    many sums that share terms (as Gram-Schmidt) would otherwise build the
+    Kronecker products of the same term again and again.
+    """
+    cache = term.__dict__.setdefault("_dense_block_cache", {})
+    matrix = cache.get(block)
+    if matrix is not None:
+        return matrix
+    matrix = np.ones((1, 1), dtype=complex)
+    for site in block:
+        factor = term.site_factors.get(site)
+        if factor is None:
+            local = np.eye(dims[site])
+        else:
+            local = np.asarray(factor.full() if hasattr(factor, "full") else factor)
+        matrix = np.kron(matrix, local)
+    matrix = term.prefactor * matrix
+    if matrix.size <= _MAX_CACHED_DENSE_SIZE:
+        cache[block] = matrix
+    return matrix
+
+
 def _sum_products_as_qobj(system, block: Tuple[str, ...], terms: List[ProductOperator]):
     """Sum of product operators acting on ``block``, as a single Qobj.
 
@@ -291,16 +321,13 @@ def _sum_products_as_qobj(system, block: Tuple[str, ...], terms: List[ProductOpe
     size = int(np.prod(block_dims))
     total = np.zeros((size, size), dtype=complex)
     for term in terms:
-        matrix = np.ones((1, 1), dtype=complex)
-        for site in block:
-            factor = term.site_factors.get(site)
-            if factor is None:
-                local = np.eye(dims[site])
-            else:
-                local = np.asarray(factor.full() if hasattr(factor, "full") else factor)
-            matrix = np.kron(matrix, local)
-        total += term.prefactor * matrix
-    return Qobj(_sp_csr_matrix(total), dims=[block_dims, block_dims])
+        total += _term_as_dense(term, block, dims)
+    # ``total`` is C-contiguous complex128, as ``fast_from_scipy`` requires.
+    return Qobj(
+        _fast_from_scipy(_sp_csr_matrix(total)),
+        dims=[block_dims, block_dims],
+        copy=False,
+    )
 
 
 def simplify_qutip_sums(sum_operator: SumOperator) -> Operator:

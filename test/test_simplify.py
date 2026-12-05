@@ -208,3 +208,34 @@ def test_sum_products_as_qobj_matches_term_by_term(local_spin, block_size):
     expected = _reference_sum_as_qobj(terms, block)
     assert result.dims == expected.dims
     assert np.abs(result.full() - expected.full()).max() < 1e-12
+
+
+def test_sum_products_as_qobj_keeps_the_blocks_of_the_terms(monkeypatch):
+    """The dense matrix of a term is built once for each block, so the
+    algorithms that simplify many sums that share terms do not repeat it."""
+    # pylint: disable=import-outside-toplevel
+    import numpy as np
+
+    import qalma.operators.simplify as simplify_module
+    from qalma import build_system
+    from qalma.operators import ProductOperator
+    from qalma.operators.simplify import _sum_products_as_qobj
+
+    system = build_system("open chain lattice", "spin", L=4, J=1.0)
+    sites = tuple(sorted(system.sites))
+    block = sites[:3]
+    terms = [
+        system.site_operator(a, sites[0]) * system.site_operator(b, sites[2])
+        for a, b in (("Sx", "Sz"), ("Sy", "Sy"), ("Sz", "Sx"))
+    ]
+    assert all(isinstance(term, ProductOperator) for term in terms)
+    first = _sum_products_as_qobj(system, block, terms)
+
+    calls = []
+    original = np.kron
+    monkeypatch.setattr(
+        simplify_module.np, "kron", lambda *args: (calls.append(1), original(*args))[1]
+    )
+    second = _sum_products_as_qobj(system, block, terms)
+    assert not calls, "the products were built again"
+    assert np.abs(first.full() - second.full()).max() == 0
