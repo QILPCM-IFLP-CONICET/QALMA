@@ -34,7 +34,9 @@ Scalar products
   nearest-neighbour two-body operators of the first 6 sites of a 20 site chain: covariance, SVD
   592 ms -> 37 ms and Cholesky 115 ms -> 28 ms. The default method
   (Gram-Schmidt) is not changed, and the results are the same within rounding
-  errors.
+  errors. ``orthogonalize_basis_svd`` returns an empty list for an empty basis
+  without calling ``scipy.linalg.sqrtm``, which fails with empty matrices in
+  old versions of scipy.
 
 * The fast covariance kernel reads the dense local factors of the product
   state, instead of building the ``Qobj`` of every site first. The first

@@ -122,6 +122,20 @@ def test_orthogonalize_empty_basis(method_name):
     assert not list(ORTHOGONALIZERS[method_name]([], scalar_product))
 
 
+def test_orthogonalize_svd_empty_basis_does_not_call_sqrtm(monkeypatch):
+    """Old versions of scipy fail in ``sqrtm`` with an empty matrix: the empty
+    basis must not reach it."""
+    import qalma.scalarprod.orthogonalize as module
+
+    def sqrtm_not_empty(matrix, *args, **kwargs):
+        assert np.size(matrix) > 0, "sqrtm of an empty matrix"
+        return np.linalg.cholesky(matrix)
+
+    monkeypatch.setattr(module, "_sqrtm", sqrtm_not_empty)
+    scalar_product = SCALAR_PRODUCTS["hilbert-schmidt"]
+    assert list(orthogonalize_basis_svd([], scalar_product)) == []
+
+
 SINGULAR_BASES = {
     "collinear": [SX_A, 2 * SX_A],
     "dependent": [SX_A, SY_A, SX_A + 2 * SY_A],

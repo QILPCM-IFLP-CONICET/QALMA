@@ -392,6 +392,9 @@ def orthogonalize_basis_svd(basis, sp: Callable, tol: float = 1.0e-5):
 
     """
     local_basis = basis
+    if len(local_basis) == 0:
+        # ``scipy.linalg.sqrtm`` fails with empty matrices in old versions.
+        return []
 
     # Compute the inverse Gram matrix for the given basis
     inv_gram_matrix = _inv(gram_matrix(basis=local_basis, sp=sp))
