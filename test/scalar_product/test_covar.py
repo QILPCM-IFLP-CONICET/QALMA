@@ -1,4 +1,4 @@
-import os
+from test.env_flags import heavy_lowlevel_tests_enabled
 from test.helper import (
     OPERATOR_TYPE_CASES,
     TEST_CASES_STATES,
@@ -12,7 +12,7 @@ from qalma.settings import QALMA_TOLERANCE
 
 
 @pytest.mark.skipif(
-    not os.environ.get("QALMA_HEAVY_LOWLEVELTESTS", 0),
+    not heavy_lowlevel_tests_enabled(),
     reason="run only if explicitly required",
 )
 @pytest.mark.parametrize(["rho_name"], [(rho_name,) for rho_name in TEST_CASES_STATES])

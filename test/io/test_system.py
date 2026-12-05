@@ -146,9 +146,13 @@ def test_expressions_cannot_run_code(tmp_path):
     with h5py.File(filename, "w") as h5file:
         write_system(h5file.create_group("system"), system)
     edit_spec(filename, edit)
-    with h5py.File(filename, "r") as h5file:
-        with pytest.raises(SyntaxError):
-            read_system(h5file["system"])
+    # The expressions are evaluated when the operators of the model are
+    # requested, or earlier, depending on whether the text of the path is
+    # syntactically valid (``C:\Users\...`` is not).
+    with pytest.raises(SyntaxError):
+        with h5py.File(filename, "r") as h5file:
+            loaded = read_system(h5file["system"])
+        loaded.global_operator("Hamiltonian")
     assert not marker.exists()
 
 

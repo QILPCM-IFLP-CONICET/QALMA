@@ -1,7 +1,11 @@
-"""Benchmark tests for symmetry_breaking_mfa.
+"""Tests of symmetry_breaking_mfa on large systems.
+
+They check the quality of the result (free energies), not the time that it
+takes, so they are not timing benchmarks: they do not use the ``benchmark``
+fixture and are not part of ``make benchmark``.
 
 Run with:
-    BENCHMARKS=1 pytest test/meanfield/test_symmetry_breaking_benchmarks.py -v
+    BENCHMARKS=1 pytest test/meanfield/test_symmetry_breaking_large.py -v
 
 These tests exercise cases that are too slow for the regular test suite:
 - Large system sizes (L=8, 12, 16)
@@ -11,7 +15,7 @@ These tests exercise cases that are too slow for the regular test suite:
 - Many auxiliary fields (numfields=6, 8)
 """
 
-import os
+from test.benchmark_utils import BENCHMARKS
 
 import numpy as np
 import pytest
@@ -57,12 +61,12 @@ def _free_energy_mixed(system, H, beta):
 
 
 skipif_no_benchmarks = pytest.mark.skipif(
-    not os.environ.get("BENCHMARKS", 0),
-    reason="set BENCHMARKS=1 to run benchmark tests",
+    not BENCHMARKS,
+    reason="set BENCHMARKS=1 to run the slow tests",
 )
 
 # ---------------------------------------------------------------------------
-# Benchmark 1: XX and XXX chains — continuous U(1) symmetry
+# Case 1: XX and XXX chains — continuous U(1) symmetry
 # Requires many SC steps and multiple attempts to escape the mixed state.
 # ---------------------------------------------------------------------------
 
@@ -79,7 +83,7 @@ skipif_no_benchmarks = pytest.mark.skipif(
         (12, 1.0, 1.0, 5.0, 6, "xxx_afm_L12_b5"),
     ],
 )
-def test_benchmark_continuous_symmetry(L, Jz, Jxy, beta, numfields, label):
+def test_continuous_symmetry(L, Jz, Jxy, beta, numfields, label):
     """symmetry_breaking_mfa must beat both mixed state and SC for XX/XXX chains.
 
     These models have a continuous U(1)/SU(2) symmetry. The SC solution
@@ -121,7 +125,7 @@ def test_benchmark_continuous_symmetry(L, Jz, Jxy, beta, numfields, label):
 
 
 # ---------------------------------------------------------------------------
-# Benchmark 2: frustrated J1-J2 chain at large system sizes and low T
+# Case 2: frustrated J1-J2 chain at large system sizes and low T
 # ---------------------------------------------------------------------------
 
 
@@ -136,7 +140,7 @@ def test_benchmark_continuous_symmetry(L, Jz, Jxy, beta, numfields, label):
         (16, 0.5, 10.0, 8, "j1j2_L16_J2=0.5_b10"),
     ],
 )
-def test_benchmark_j1j2_large(L, J2, beta, numfields, label):
+def test_j1j2_large(L, J2, beta, numfields, label):
     """symmetry_breaking_mfa on large frustrated chains at low temperature.
 
     The J1-J2 chain near the critical point J2/J1=0.5 is highly frustrated
@@ -175,7 +179,7 @@ def test_benchmark_j1j2_large(L, J2, beta, numfields, label):
 
 
 # ---------------------------------------------------------------------------
-# Benchmark 3: improvement vs numfields sweep
+# Case 3: improvement vs numfields sweep
 # Documents how much the symmetry-breaking strategy gains as m grows.
 # ---------------------------------------------------------------------------
 
@@ -188,7 +192,7 @@ def test_benchmark_j1j2_large(L, J2, beta, numfields, label):
         (12, 1.0, 1.0, 3.0, "xxx_afm_L12_b3"),
     ],
 )
-def test_benchmark_numfields_sweep(L, Jz, Jxy, beta, label):
+def test_numfields_sweep(L, Jz, Jxy, beta, label):
     """F[sigma_m] is non-increasing with numfields for symmetry_breaking_mfa.
 
     Also checks that the variance ratio R_m = Var[sigma_m] / Var[sigma_SC]

@@ -165,3 +165,161 @@ def test_sum_as_blocks():
                     block not in visited
                 ), f"{block} is associated to more than a term"
                 visited.append(block)
+
+
+def _reference_sum_as_qobj(terms, block):
+    """The sum of products as a Qobj, built term by term (the original way)."""
+    return sum(term.to_qutip_operator().to_qutip(block) for term in terms)
+
+
+@pytest.mark.parametrize("local_spin", [None, 1])
+@pytest.mark.parametrize("block_size", [2, 3, 4])
+def test_sum_products_as_qobj_matches_term_by_term(local_spin, block_size):
+    """The dense Kronecker sum is the sum of the Qobj of each term."""
+    # pylint: disable=import-outside-toplevel
+    import numpy as np
+
+    from qalma import build_system
+    from qalma.operators import ProductOperator
+    from qalma.operators.simplify import _sum_products_as_qobj
+
+    options = {} if local_spin is None else {"local_S": local_spin}
+    system = build_system("open chain lattice", "spin", L=5, J=1.0, **options)
+    sites = tuple(system.sites)
+    block = tuple(sorted(sites[:block_size]))
+    rng = np.random.default_rng(block_size)
+    labels = ("Sx", "Sy", "Sz")
+    terms = []
+    for _ in range(6):
+        order = list(rng.permutation(block))  # the sites are not in block order
+        factors = {
+            site: system.site_operator(labels[rng.integers(3)], site).to_qutip((site,))
+            for site in order
+        }
+        prefactor = complex(rng.normal(), rng.normal())
+        terms.append(
+            ProductOperator(
+                {site: factor.full() for site, factor in factors.items()},
+                prefactor,
+                system,
+            )
+        )
+    result = _sum_products_as_qobj(system, block, terms)
+    expected = _reference_sum_as_qobj(terms, block)
+    assert result.dims == expected.dims
+    assert np.abs(result.full() - expected.full()).max() < 1e-12
+
+
+def test_sum_products_as_qobj_keeps_the_blocks_of_the_terms(monkeypatch):
+    """The dense matrix of a term is built once for each block, so the
+    algorithms that simplify many sums that share terms do not repeat it."""
+    # pylint: disable=import-outside-toplevel
+    import numpy as np
+
+    import qalma.operators.simplify as simplify_module
+    from qalma import build_system
+    from qalma.operators import ProductOperator
+    from qalma.operators.simplify import _sum_products_as_qobj
+
+    system = build_system("open chain lattice", "spin", L=4, J=1.0)
+    sites = tuple(sorted(system.sites))
+    block = sites[:3]
+    terms = [
+        system.site_operator(a, sites[0]) * system.site_operator(b, sites[2])
+        for a, b in (("Sx", "Sz"), ("Sy", "Sy"), ("Sz", "Sx"))
+    ]
+    assert all(isinstance(term, ProductOperator) for term in terms)
+    first = _sum_products_as_qobj(system, block, terms)
+
+    calls = []
+    original = np.kron
+    monkeypatch.setattr(
+        simplify_module.np, "kron", lambda *args: (calls.append(1), original(*args))[1]
+    )
+    second = _sum_products_as_qobj(system, block, terms)
+    assert not calls, "the products were built again"
+    assert np.abs(first.full() - second.full()).max() == 0
+
+
+@pytest.mark.parametrize(
+    ["shape_a", "shape_b"],
+    [
+        ((2, 2), (2, 2)),
+        ((4, 4), (2, 2)),
+        ((3, 3), (5, 5)),
+        ((2, 3), (4, 1)),
+        ((1, 1), (3, 3)),
+    ],
+)
+@pytest.mark.parametrize("is_complex", [False, True])
+def test_dense_kron_matches_numpy(shape_a, shape_b, is_complex):
+    """``dense_kron`` is ``numpy.kron`` of two matrices (shape and dtype)."""
+    # pylint: disable=import-outside-toplevel
+    import numpy as np
+
+    from qalma.operators.utils import dense_kron
+
+    rng = np.random.default_rng(0)
+
+    def matrix(shape):
+        values = rng.normal(size=shape)
+        return values + 1j * rng.normal(size=shape) if is_complex else values
+
+    first, second = matrix(shape_a), matrix(shape_b)
+    result, expected = dense_kron(first, second), np.kron(first, second)
+    assert result.shape == expected.shape
+    assert result.dtype == expected.dtype
+    assert np.abs(result - expected).max() < 1e-14
+
+
+def test_dense_kron_other_shapes_use_numpy():
+    """Arguments that are not matrices are handled as ``numpy.kron`` does."""
+    # pylint: disable=import-outside-toplevel
+    import numpy as np
+
+    from qalma.operators.utils import dense_kron
+
+    vec, mat = np.arange(3.0), np.eye(2)
+    assert np.array_equal(dense_kron(vec, mat), np.kron(vec, mat))
+    assert np.array_equal(dense_kron(2.0, mat), np.kron(2.0, mat))
+
+
+def test_term_as_dense_does_not_use_numpy_kron(monkeypatch):
+    """The dense matrix of a product over its block is built without
+    ``numpy.kron`` (the Python overhead of its small calls dominated the
+    simplification of sums of products) and agrees with the Kronecker
+    product of its factors."""
+    # pylint: disable=import-outside-toplevel
+    import numpy as np
+
+    from qalma import build_system
+    from qalma.operators.simplify import _term_as_dense
+
+    system = build_system("open chain lattice", "spin", L=4, J=1.0)
+    sites = tuple(sorted(system.sites))
+    term = (
+        2.0
+        * system.site_operator("Sx", sites[0])
+        * system.site_operator("Sz", sites[2])
+    )
+    block = sites[:3]
+    dims = {site: 2 for site in sites}
+    expected = (
+        np.kron(
+            np.kron(
+                system.site_operator("Sx", sites[0]).to_qutip((sites[0],)).full(),
+                np.eye(2),
+            ),
+            system.site_operator("Sz", sites[2]).to_qutip((sites[2],)).full(),
+        )
+        * 2.0
+    )
+
+    def fail(*args, **kwargs):
+        raise AssertionError("numpy.kron was called")
+
+    monkeypatch.setattr(np, "kron", fail)
+    result = _term_as_dense(term, block, dims)
+    monkeypatch.undo()
+    assert result.dtype == complex
+    assert np.abs(result - expected).max() < 1e-14

@@ -1,11 +1,13 @@
 """Test functions that implement n-body projections."""
 
-import os
+from itertools import combinations
+from test.env_flags import all_tests_enabled
 from test.helper import (
     CHAIN_SIZE,
     HAMILTONIAN,
     OPERATOR_TYPE_CASES,
     PRODUCT_GIBBS_GENERATOR_TESTS,
+    SITES,
     SX_A,
     SX_B,
     SX_TOTAL,
@@ -14,7 +16,9 @@ from test.helper import (
     check_operator_equality,
 )
 
+import numpy as np
 import pytest
+import qutip
 
 from qalma.meanfield import project_meanfield
 from qalma.operators import (
@@ -29,14 +33,10 @@ from qalma.operators.states import (
     GibbsProductDensityOperator,
     ProductDensityOperator,
 )
-from qalma.projections import (
-    one_body_from_qutip_operator,
-    project_operator_to_n_body,
-)
+from qalma.projections import one_body_from_qutip_operator
 from qalma.projections.nbody import (
-    _project_product_operator_combinatorial,
-    _project_qutip_operator_combinatorial,
-    _project_qutip_operator_recursive,
+    _project_block_operator,
+    _project_product_operator,
     project_to_n_body_operator,
 )
 from qalma.settings import QALMA_TOLERANCE
@@ -94,7 +94,7 @@ EXPECTED_PROJECTIONS["sx_A*sx_B"]["x semipolarized"] = -0.00386592 + -0.0621765 
 ##################################### Heavier tests #####################################################
 
 
-if os.environ.get("QALMA_ALLTESTS"):
+if all_tests_enabled():
     ## Full Identity:
     TEST_OPERATORS["2^CHAIN_SIZE*Identity"] = ProductOperator(
         {name: 2 * site_descr["identity"] for name, site_descr in SYSTEM.sites.items()},
@@ -128,98 +128,125 @@ if os.environ.get("QALMA_ALLTESTS"):
 ######################################################
 
 
-@pytest.mark.parametrize(["op_name", "op_test"], list(TEST_OPERATORS.items()))
-def test_compare_recursive_and_iterative_n_body_projections(op_name, op_test):
-    """Compare the results of the recursive and the iterative implementations
-    of the n-body projections.
-    """
-    failed = {}
-    print(f"projecting <<{op_name}>> in mean field")
-    isherm = op_test.isherm
+def reference_projection(operator, n_max, sigma):
+    r"""Reference n-body projection, independent of the library routines.
 
+    Applies :math:`\sum_{|T|\le n}Q_T\otimes P_{S\setminus T}` to the dense
+    matrix of ``operator`` over all the sites, with
+    :math:`P_i(X)=\mathrm{Tr}_i(\sigma_i X)\otimes 1_i`, :math:`Q_i=1-P_i`, and
+    :math:`\sigma_i` the single-site marginals of ``sigma``.
+    """
+    sites = SITES
+    k = len(sites)
+    dims = [SYSTEM.dimensions[site] for site in sites]
+    tensor = operator.to_qutip(sites).full().reshape(dims + dims)
+    rhos = [
+        (
+            np.eye(dim) / dim
+            if sigma is None
+            else sigma.partial_trace(frozenset({site})).to_qutip().full()
+        )
+        for site, dim in zip(sites, dims)
+    ]
+
+    def apply_p(x, i):
+        moved = np.moveaxis(x, (i, k + i), (0, 1))
+        reduced = np.tensordot(rhos[i].T, moved, axes=([0, 1], [0, 1]))
+        restored = np.multiply.outer(np.eye(dims[i]), reduced)
+        return np.moveaxis(restored, (0, 1), (i, k + i))
+
+    result = np.zeros_like(tensor)
+    for n_t in range(n_max + 1):
+        for subset in combinations(range(k), n_t):
+            term = tensor
+            for i in range(k):
+                p_term = apply_p(term, i)
+                term = term - p_term if i in subset else p_term
+            result = result + term
+    dim = int(np.prod(dims))
+    return result.reshape(dim, dim)
+
+
+def check_against_reference(result, operator, n_max, sigma, tolerance):
+    """True if ``result`` is the reference projection of ``operator``."""
+    expected = reference_projection(operator, n_max, sigma)
+    distance = np.linalg.norm(result.to_qutip(SITES).full() - expected)
+    if distance > tolerance:
+        print(f"distance to the reference projection: {distance}")
+    return distance < tolerance
+
+
+@pytest.mark.parametrize(["op_name", "op_test"], list(TEST_OPERATORS.items()))
+def test_n_body_projection_matches_reference(op_name, op_test):
+    """The projection of the operators matches the reference projection, and
+    preserves the hermiticity.
+    """
+    failed = []
+    isherm = op_test.isherm
     for state_name, sigma0 in TEST_STATES.items():
-        print(f"  = sigma0{state_name}:\n", sigma0)
-        if sigma0 is not None:
-            print(" <sx>=", sigma0.expect(SX_TOTAL) / CHAIN_SIZE)
-        else:
-            print(" <sx>=", 0)
-        for n_body in [1]:
-            print("   n=", n_body)
-            result_m = project_operator_to_n_body(op_test, n_body, sigma0)
-            result_n = project_to_n_body_operator(op_test, n_body, sigma0)
+        for n_body in range(1, 4):
+            result = project_to_n_body_operator(op_test, n_body, sigma0)
             if isherm:
                 assert (
-                    result_m.isherm
-                ), "project_operator_to_n_body should preserve hermiticity"
-                assert (
-                    result_n.isherm
+                    result.isherm
                 ), "project_to_n_body_operator should preserve hermiticity"
+            if not check_against_reference(result, op_test, n_body, sigma0, 1e-8):
+                failed.append((state_name, n_body))
+    assert not failed, f"Projections do not match the reference for {failed}."
 
-            if not check_operator_equality(result_m, result_n, 1.0e-6):
-                failed[
-                    (
-                        state_name,
-                        n_body,
-                    )
-                ] = f"Result m:\n{result_m}\n\n Result n:\n{result_n}\n\nDelta = \n{result_m.to_qutip()-result_n.to_qutip()}"
-            else:
-                print("    ...OK")
-    if failed:
-        for fail in failed:
-            print(f" failed with <<{fail}>> as state seed. ")
-            print(failed[fail])
-            print(60 * "=")
-        assert False, "Projections do not match."
+
+@pytest.mark.parametrize("n_body", [1, 2])
+def test_sum_of_blocks_matches_reference(n_body):
+    """A sum of dense blocks, given with their supports out of order, matches
+    the reference projection.
+
+    The supports of the reductions of a batch of blocks must be matched with
+    their matrices in the order of the batch (a sorted list of supports was
+    matched before with the matrices in the original order).
+    """
+    rng = np.random.default_rng(7)
+    supports = [(2, 3), (0, 1, 2), (1, 3), (0, 2, 3), (1, 2, 3), (0, 1)]
+    blocks = []
+    for support in supports:
+        names = [SITES[pos] for pos in support if pos < len(SITES)]
+        dims = [SYSTEM.dimensions[name] for name in names]
+        dim = int(np.prod(dims))
+        matrix = rng.normal(size=(dim, dim)) + 1j * rng.normal(size=(dim, dim))
+        blocks.append(
+            BlockOperator(
+                qutip.Qobj(matrix + matrix.conj().T, dims=[dims, dims]),
+                SYSTEM,
+                names={name: i for i, name in enumerate(names)},
+            )
+        )
+    operator = SumOperator(tuple(blocks), SYSTEM)
+    failed = []
+    for state_name, sigma0 in TEST_STATES.items():
+        result = project_to_n_body_operator(operator, n_body, sigma0)
+        if not check_against_reference(result, operator, n_body, sigma0, 1e-8):
+            failed.append(state_name)
+    assert not failed, f"Projections do not match the reference for {failed}."
 
 
 @pytest.mark.parametrize(["op_name", "op_test"], list(TEST_OPERATORS.items()))
-def test_compare_iterative_and_recursive_n_body_qutip_projections(op_name, op_test):
-    """This test compares the results of using the recursive
-    `_project_qutip_operator_recursive` and the iterative
-    `_project_qutip_operator_combinatorial` n-body projections.
-    """
-    failed = {}
-    print(f"projecting <<{op_name}>> in mean field")
-    print("op_test:", op_test)
-    print("op_test:", op_test.to_qutip_operator())
+def test_block_projection_matches_reference(op_name, op_test):
+    """The projection of dense blocks matches the reference projection."""
     op_test = op_test.to_qutip_operator()
     assert isinstance(op_test, BlockOperator)
-
+    failed = []
     for state_name, sigma0 in TEST_STATES.items():
         if not isinstance(sigma0, ProductDensityOperator):
             continue
-
-        print(f"  = sigma0{state_name}")
         for n_body in range(0, 4):
-            print("   n=", n_body)
-            result_m = _project_qutip_operator_recursive(op_test, n_body, sigma0)
-            result_n = _project_qutip_operator_combinatorial(op_test, n_body, sigma0)
-            if not check_operator_equality(result_m, result_n, 5e-6):
-                failed[
-                    (
-                        state_name,
-                        n_body,
-                    )
-                ] = f"Result m:\n{result_m}\n\n Result n:\n{result_n}\n\nDelta = \n{result_m.to_qutip()-result_n.to_qutip()}"
-            else:
-                print("    ...OK")
-    if failed:
-        for fail in failed:
-            print(f" failed with <<{fail}>> as state seed. ")
-            print(failed[fail])
-            print(60 * "=")
-        assert False, "Self-consistency failed for some seeds."
+            result = _project_block_operator(op_test, n_body, sigma0)
+            if not check_against_reference(result, op_test, n_body, sigma0, 1e-8):
+                failed.append((state_name, n_body))
+    assert not failed, f"Projections do not match the reference for {failed}."
 
 
 @pytest.mark.parametrize(["op_name", "op_test"], list(TEST_OPERATORS.items()))
-def test_compare_iterative_and_recursive_n_body_product_projections(op_name, op_test):
-    """This test compares the results of using the recursive
-    `project_operator_to_n_body` and the iterative specific
-    `_project_product_operator_combinatorial` product n-body projections.
-    """
-    failed = {}
-    print(f"projecting <<{op_name}>> in mean field")
-    print("op_test:", op_test)
+def test_product_projection_matches_reference(op_name, op_test):
+    """The projection of product operators matches the reference projection."""
     if not isinstance(op_test, ProductOperator):
         op_test = op_test.to_qutip_operator().as_sum_of_products()
     if not isinstance(op_test, ProductOperator):
@@ -227,49 +254,26 @@ def test_compare_iterative_and_recursive_n_body_product_projections(op_name, op_
             op_test = sorted(op_test.terms, key=lambda x: len(x.acts_over()))[-1]
         else:
             return
-
+    failed = []
     for state_name, sigma0 in TEST_STATES.items():
         if not isinstance(sigma0, ProductDensityOperator):
             continue
-        print(f"  = sigma0{state_name}")
         for n_body in range(0, 4):
-            print("   n=", n_body)
-            result_m = project_operator_to_n_body(op_test, n_body, sigma0)
-            result_n = _project_product_operator_combinatorial(op_test, n_body, sigma0)
-            if not check_operator_equality(result_m, result_n, 1e-7):
-                failed[
-                    (
-                        state_name,
-                        n_body,
-                    )
-                ] = f"Result m:\n{result_m}\n\n Result n:\n{result_n}\n\nDelta = \n{result_m.to_qutip()-result_n.to_qutip()}"
-            else:
-                print("    ...OK")
-    if failed:
-        for fail in failed:
-            print(f" failed with <<{fail}>> as state seed. ")
-            print(failed[fail])
-            print(60 * "=")
-        assert False, "Self-consistency failed for some seeds."
+            result = _project_product_operator(op_test, n_body, sigma0)
+            if not check_against_reference(result, op_test, n_body, sigma0, 1e-8):
+                failed.append((state_name, n_body))
+    assert not failed, f"Projections do not match the reference for {failed}."
 
 
-@pytest.mark.parametrize(
-    ["op_name", "projection_name", "projection_function"],
-    [
-        (name, proj_name, proj_func)
-        for name in TEST_OPERATORS
-        for proj_name, proj_func in (
-            ("project_to_n_body_operator", project_to_n_body_operator),
-            ("project_operator_to_n_body", project_operator_to_n_body),
-        )
-    ],
-)
-def test_idempotency_nbody_projection(op_name, projection_name, projection_function):
-    """Test the mean field projection over different states, and using both
-    implementations.
+@pytest.mark.parametrize("op_name", list(TEST_OPERATORS))
+def test_idempotency_nbody_projection(op_name):
+    """Projecting onto three-body operators and then onto two-body operators is
+    the same as projecting onto two-body operators.
 
     Also check if hermiticity is preserved.
     """
+    projection_name = "project_to_n_body_operator"
+    projection_function = project_to_n_body_operator
     op_test = TEST_OPERATORS[op_name]
     print("testing the consistency of projection in", op_name)
     isherm = op_test.isherm
@@ -294,20 +298,15 @@ def test_idempotency_nbody_projection(op_name, projection_name, projection_funct
 
 
 @pytest.mark.parametrize(
-    ["state_name", "state", "projection_name", "projection_function"],
+    ["state_name", "state"],
     [
-        (state_name, state, proj_name, proj_func)
+        (state_name, state)
         for state_name, state in TEST_CASES_STATES.items()
-        for proj_name, proj_func in (
-            ("project_to_n_body_operator", project_to_n_body_operator),
-            ("project_operator_to_n_body", project_operator_to_n_body),
-        )
         if isinstance(state, (GibbsProductDensityOperator, ProductDensityOperator))
     ],
 )
-def test_2body_to_1body_product_projection(
-    state_name, state, projection_name, projection_function
-):
+def test_2body_to_1body_product_projection(state_name, state):
+    projection_function = project_to_n_body_operator
     print(
         "Check that two-body operators project correctly to one body operators for the state",
         state_name,
@@ -382,43 +381,25 @@ def test_self_consistent_meanfield_projection(op_name, op_test):
 
 
 @pytest.mark.parametrize(["op_name", "op_test"], list(TEST_OPERATORS.items()))
-def test_compare_meanfield_projection_using_iterative_and_recursive_projections(
-    op_name, op_test
-):
-    """Compare the results of the self-consistent mean field projection from
-    both iterative and recursive projection routines.
+def test_meanfield_projection_with_dense_block_projections(op_name, op_test):
+    """The self-consistent mean field projection uses ``proj_func``, and gives
+    the same result if the operator is projected through its dense block.
     """
-    failed = {}
-    print(f"projecting <<{op_name}>> in mean field")
+    calls = []
+
+    def dense_projection(operator, n_max, sigma):
+        calls.append(n_max)
+        return project_to_n_body_operator(operator.to_qutip_operator(), n_max, sigma)
+
+    failed = []
     for state_name, sigma0 in TEST_STATES.items():
-        result_m = project_meanfield(
-            op_test, sigma0, proj_func=project_operator_to_n_body
-        )
-        result_n = project_meanfield(
-            op_test, sigma0, proj_func=project_to_n_body_operator
-        )
+        calls.clear()
+        result_m = project_meanfield(op_test, sigma0, proj_func=dense_projection)
+        assert calls, "project_meanfield did not use proj_func"
+        result_n = project_meanfield(op_test, sigma0)
         if not check_operator_equality(result_m.to_qutip(), result_n.to_qutip()):
-            failed[state_name] = (
-                f"Result:\n{result_m}\n\n Result n:\n{result_n}\n\nDelta = \n{result_m.to_qutip()-result_n.to_qutip()}"
-            )
-            print("*****************", state_name)
-            print("m rho_0\n", result_m.to_qutip().ptrace([0]))
-            print("m rho_1\n", result_m.to_qutip().ptrace([1]))
-            print("n rho_0\n", result_n.to_qutip().ptrace([0]))
-            print("n rho_1\n", result_n.to_qutip().ptrace([1]))
-            print("*****************")
-
-    if failed:
-        for fail in failed:
-            print(f" failed with <<{fail}>> as state seed. ")
-            print(failed[fail])
-
-        fail_msg = (
-            "Meanfield projection 2: Self-consistency failed for some seeds:\n  *"
-            + "\n  *".join(key for key in failed)
-            + "."
-        )
-        assert False, fail_msg
+            failed.append(state_name)
+    assert not failed, f"Mean field projections differ for the seeds {failed}."
 
 
 @pytest.mark.parametrize(

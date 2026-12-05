@@ -19,10 +19,16 @@ Compare the effect of the number of threads with::
 Every benchmark stores in ``extra_info["blas"]`` the thread pools that were
 actually active and the CPUs available (see ``test/conftest.py``), so the
 saved files tell which configuration they correspond to. A warning is emitted
-if the pools add up to more threads than CPUs, or if several BLAS libraries
-are loaded: their thread pools add up, and that can make the benchmarks that
+if the pools add up to more threads than CPUs, if a pool has more threads than
+physical cores, or if several BLAS libraries are loaded: their thread pools add up, and that can make the benchmarks that
 call BLAS with small matrices (DMRG, RPA, small exact Gibbs states) orders of
 magnitude slower.
+
+The exact Gibbs cases of more than 8 sites (``DENSE_SITES``, 10 by default)
+build the dense state on purpose, to exercise large matrices. They are not the
+cost of ``partial_trace`` in QALMA: above
+``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` (8 sites) it approximates
+the environment with a mean field.
 
 The sizes can be changed through environment variables with comma separated
 lists: ``DENSE_RAW_SIZES`` (matrix dimensions), ``DENSE_SITES`` (sites of the
