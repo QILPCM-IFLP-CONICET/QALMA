@@ -31,6 +31,14 @@ from qalma.utils import eval_expr, replace_variable_type
 
 logger = logging.getLogger(__name__)
 
+__all__ = [
+    "FermionicSignWarning",
+    "SystemDescriptor",
+    "build_spin_chain",
+    "build_system",
+    "build_system_from_dims",
+]
+
 
 class FermionicSignWarning(UserWarning):
     """Warn that a model with fermionic operators is treated as bosonic.
@@ -1447,8 +1455,6 @@ def build_system(
     model = model_from_alps_xml(models_lib_file, model_name, parms)
     graph = graph_from_alps_xml(lattice_lib_file, geometry_name, parms)
 
-    assert model is not None
-    assert graph is not None
     return SystemDescriptor(graph, model, parms, qubit_split=qubit_split)
 
 

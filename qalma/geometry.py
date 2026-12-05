@@ -26,6 +26,12 @@ from qalma.utils import eval_expr, find_ref, next_name
 
 logger = logging.getLogger(__name__)
 
+__all__ = [
+    "GraphDescriptor",
+    "graph_from_alps_xml",
+    "list_geometries_in_alps_xml",
+]
+
 
 def list_geometries_in_alps_xml(filename=LATTICE_LIB_FILE) -> Tuple[str, ...]:
     """List all the graph names in a lattice.xml ALPS file."""
@@ -54,6 +60,12 @@ def graph_from_alps_xml(
 
     Load from `filename` xml library a Graph or LatticeGraph of name `name`,
     using `parms` as parameters.
+
+    Raises
+    ------
+    ValueError
+        If the library has no graph or lattice graph called `name`. See
+        :func:`list_geometries_in_alps_xml` for the available names.
     """
     xmltree = ET.parse(filename)
     lattices = xmltree.getroot()
@@ -96,7 +108,9 @@ def graph_from_alps_xml(
                 return None
         return new_coords
 
-    def process_coordinates(text: Optional[str] = None) -> Optional[list]:
+    def process_coordinates(
+        text: Optional[str] = None, node_parms: Optional[dict] = None
+    ) -> Optional[list]:
         """Parse a space-separated coordinate string into a list of floats.
 
         Parameters
@@ -105,6 +119,10 @@ def graph_from_alps_xml(
             Space-separated coordinate expressions, possibly containing
             parameter references. Returns ``None`` if ``text`` is empty
             or ``None``.
+        node_parms : dict, optional
+            The parameters of the node that contains the expressions: the
+            defaults declared in the XML updated with the user values.
+            If not given, only the values passed by the user are used.
 
         Returns
         -------
@@ -115,7 +133,8 @@ def graph_from_alps_xml(
         if text:
             coords_expr = [c for c in text.split(" ") if c != ""]
             try:
-                return [eval_expr(c.strip(), parms) for c in coords_expr]
+                values = parms if node_parms is None else node_parms
+                return [eval_expr(c.strip(), values) for c in coords_expr]
             except SyntaxError:
                 logger.error(coords_expr, "are not valid coordinates.")
                 raise
@@ -169,7 +188,7 @@ def graph_from_alps_xml(
 
         for b_desc in node.findall("./BASIS"):
             for vert in b_desc.findall("./VECTOR"):
-                coords = process_coordinates(vert.text)
+                coords = process_coordinates(vert.text, parms)
                 basis.append(coords)
 
         for b_desc in node.findall("./RECIPROCALBASIS"):
@@ -484,13 +503,13 @@ def graph_from_alps_xml(
             loops[l_type] = loop_type_list
         return unitcell
 
-    def process_vertex(node, _parms):
+    def process_vertex(node, node_parms):
         """Process a <VERTEX> node."""
         v_attributes = node.attrib
         v_attributes["type"] = v_attributes.get("type", "0")
         v_attributes["coords"] = None
         for coord_desc in node.findall("./COORDINATE"):
-            v_attributes["coords"] = process_coordinates(coord_desc.text)
+            v_attributes["coords"] = process_coordinates(coord_desc.text, node_parms)
         return v_attributes
 
     # Try to find a graph
@@ -503,7 +522,10 @@ def graph_from_alps_xml(
         if ("name", name) in lat_desc.items():
             return process_latticegraph(lat_desc, parms)
 
-    return None
+    raise ValueError(
+        f"The library {filename} has no geometry called {name!r}. "
+        f"Available geometries: {', '.join(list_geometries_in_alps_xml(filename))}."
+    )
 
 
 class GraphDescriptor:
