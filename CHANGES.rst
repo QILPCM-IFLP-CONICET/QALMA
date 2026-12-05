@@ -63,6 +63,21 @@ Operators
 Scalar products
 +++++++++++++++
 
+* The fast covariance kernel evaluates a pair of terms, at least one of them
+  dense, with a dot product of two cached vectors (the entries of
+  :math:`\sigma_O A_O` and of :math:`B_O^T`, for the reduction onto the overlap
+  :math:`O`), instead of two matrix products and a trace. The pairs of
+  products keep the evaluation site by site. Replaying the 202 scalar
+  products of ``local-adaptive-memory-2`` (``N=10``) with warm caches takes
+  107 ms -> 37 ms, and the evolution goes from 462 ms to 415 ms
+  (``local-adaptive-memory-3``: 364 ms -> 318 ms); ``polarized`` does not
+  change. A single product with cold caches is between 6% faster and 3-5%
+  slower (the vectors are built once per term and overlap). The values agree
+  with the previous ones to round-off (1e-15). The cache also keeps a
+  reference to the term of every new entry after being cleared by its size
+  limits: before, the ``id`` of a term that could be freed was left in the
+  keys of the reductions.
+
 * The cache of the fast covariance kernel (``DenseTermCache``) is also bounded
   in memory: it is cleared when the arrays that it holds take more than
   ``qalma.scalarprod._cov_fast.MAX_CACHE_BYTES`` (256 MiB). The limit on the

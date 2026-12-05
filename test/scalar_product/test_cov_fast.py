@@ -264,7 +264,8 @@ def _cache_nbytes(cache):
     total = sum(
         _cov_fast._representation_nbytes(rep) for _, rep in cache._terms.values()
     )
-    return total + sum(matrix.nbytes for matrix in cache._reduced.values())
+    arrays = (*cache._reduced.values(), *cache._left.values(), *cache._right.values())
+    return total + sum(array.nbytes for array in arrays)
 
 
 def test_cache_counts_its_bytes(chain, cases):
@@ -304,3 +305,72 @@ def test_cache_is_bounded_in_bytes(chain, cases, monkeypatch):
         assert cache.nbytes == _cache_nbytes(cache)
     assert clears, "the limit was never reached: use a smaller one"
     assert largest > 0.5 * limit
+
+
+def _dense_terms(cases_ops):
+    """The dense terms (``BlockOperator``) of some of the operators."""
+    terms = []
+    for name in ("dense_block", "three_body", "ham_squared"):
+        terms.extend(
+            term
+            for term in _cov_fast._flat_terms(cases_ops[name].simplify().flat())
+            if isinstance(term, BlockOperator)
+        )
+    return terms
+
+
+@pytest.mark.parametrize("hermitian", [True, False])
+def test_pair_kernel_is_a_dot_product_of_cached_vectors(chain, cases, hermitian):
+    """``left_vector @ right_vector`` is the trace ``Tr[sigma a^dagger b]``
+    (symmetrized if not ``hermitian``), over the overlap of two terms."""
+    _, _, _, _ = chain
+    rho, cases_ops = cases
+    cache = _cov_fast.DenseTermCache(rho)
+    terms = _dense_terms(cases_ops)
+    assert len(terms) >= 2
+    checked = 0
+    for term_1 in terms[:4]:
+        for term_2 in terms[:4]:
+            overlap = tuple(sorted(term_1.acts_over() & term_2.acts_over()))
+            if not overlap:
+                continue
+            red_1 = cache.reduce(term_1, overlap)
+            red_2 = cache.reduce(term_2, overlap)
+            sigma = cache.sigma_block(overlap)
+            if hermitian:
+                expected = np.trace(sigma @ red_1 @ red_2)
+            else:
+                dag = red_1.conj().T
+                expected = 0.5 * (
+                    np.trace(sigma @ dag @ red_2) + np.trace(sigma @ red_2 @ dag)
+                )
+            value = cache.left_vector(term_1, overlap, hermitian) @ cache.right_vector(
+                term_2, overlap
+            )
+            assert np.isclose(value, expected, atol=1e-12)
+            checked += 1
+    assert checked > 0
+
+
+def test_cache_keys_keep_their_terms_after_a_clear(chain, cases, monkeypatch):
+    """When the cache is cleared before a new entry, the id in the key still
+    belongs to a term that the cache references, so that it cannot be reused
+    by another object."""
+    rho, cases_ops = cases
+    term = max(_dense_terms(cases_ops), key=lambda t: len(t.acts_over()))
+    sites = sorted(term.acts_over())
+    overlaps = [(site,) for site in sites] + [tuple(sites[:2]), tuple(sites[1:])]
+    assert len(sites) >= 3
+    monkeypatch.setattr(_cov_fast, "MAX_CACHE_ENTRIES", 2)
+    cache = _cov_fast.DenseTermCache(rho)
+    for overlap in overlaps:
+        reference = _cov_fast.DenseTermCache(rho).reduce(term, overlap)
+        for call in (
+            lambda: cache.reduce(term, overlap),
+            lambda: cache.left_vector(term, overlap, True),
+            lambda: cache.right_vector(term, overlap),
+        ):
+            call()
+            keys = [*cache._reduced, *cache._left, *cache._right]
+            assert all(key[0] in cache._terms for key in keys)
+        assert np.allclose(cache.reduce(term, overlap), reference)

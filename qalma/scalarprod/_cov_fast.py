@@ -28,7 +28,11 @@ Two kinds of terms are supported:
 * *dense* terms (:class:`BlockOperator` acting on at most
   :data:`MAX_DENSE_SITES` sites): they are reduced onto the overlap,
   :math:`\mathrm{Tr}_{S\setminus O}[\sigma\,A]`, with NumPy tensor
-  contractions; the reductions are cached.
+  contractions; the reductions are cached. For a pair with at least one dense
+  term, the kernel :math:`\mathrm{Tr}[\sigma_O A_O B_O]` is the dot product of
+  two vectors that depend on one term each (the entries of
+  :math:`\sigma_O A_O` and of :math:`B_O^T`), which are cached too: a pair
+  costs one dot product instead of two matrix products and a trace.
 
 The functions return ``None`` when some term is of another type, so that the
 caller can fall back on the general implementation.
@@ -97,6 +101,8 @@ class DenseTermCache:
         self._terms: Dict[int, Tuple[object, object]] = {}
         self._means: Dict[int, complex] = {}
         self._reduced: Dict[Tuple[int, Tuple[str, ...]], NDArray] = {}
+        self._left: Dict[Tuple[int, Tuple[str, ...], bool], NDArray] = {}
+        self._right: Dict[Tuple[int, Tuple[str, ...]], NDArray] = {}
         self._blocks: Dict[Tuple[str, ...], NDArray] = {}
         self._nbytes = 0
 
@@ -110,14 +116,16 @@ class DenseTermCache:
         self._terms.clear()
         self._means.clear()
         self._reduced.clear()
+        self._left.clear()
+        self._right.clear()
         self._nbytes = 0
 
     def _check_size(self, new_bytes: int = 0):
         """Clear the cache if adding ``new_bytes`` would exceed a limit."""
-        if (
-            len(self._terms) + len(self._reduced) > MAX_CACHE_ENTRIES
-            or self._nbytes + new_bytes > MAX_CACHE_BYTES
-        ):
+        entries = (
+            len(self._terms) + len(self._reduced) + len(self._left) + len(self._right)
+        )
+        if entries > MAX_CACHE_ENTRIES or self._nbytes + new_bytes > MAX_CACHE_BYTES:
             self.clear()
 
     def sigma(self, site: str) -> NDArray:
@@ -201,9 +209,65 @@ class DenseTermCache:
         else:
             result = self._reduce_dense(cast(_DenseTerm, rep), overlap)
         self._check_size(result.nbytes)
+        self._retain(term, rep)
         self._reduced[key] = result
         self._nbytes += result.nbytes
         return result
+
+    def _retain(self, term, rep):
+        """Keep a reference to ``term``, whose ``id`` is part of a new key.
+
+        The size check that precedes a new entry may have cleared the cache,
+        and with it the reference to the term: without it, the term could be
+        freed and its ``id`` reused by another one.
+        """
+        key = id(term)
+        if key not in self._terms:
+            self._terms[key] = (term, rep)
+            self._nbytes += _representation_nbytes(rep)
+
+    def left_vector(self, term, overlap: Tuple[str, ...], hermitian: bool) -> NDArray:
+        r"""Vector ``u`` such that ``u @ right_vector(b) = k(term, b)``.
+
+        With :math:`A_O` the reduction of ``term`` onto ``overlap`` and
+        :math:`\sigma_O` the reference state there, the entries of
+        :math:`\sigma_O A_O` if ``hermitian``; otherwise those of
+        :math:`(\sigma_O A_O^\dagger + A_O^\dagger \sigma_O)/2`.
+        """
+        key = (id(term), overlap, hermitian)
+        try:
+            return self._left[key]
+        except KeyError:
+            pass
+        reduced = self.reduce(term, overlap)
+        sigma = self.sigma_block(overlap)
+        if hermitian:
+            matrix = sigma @ reduced
+        else:
+            dagger = reduced.conj().T
+            matrix = 0.5 * (sigma @ dagger + dagger @ sigma)
+        vector = matrix.ravel()
+        self._check_size(vector.nbytes)
+        if id(term) not in self._terms:
+            self._retain(term, self.term(term))
+        self._left[key] = vector
+        self._nbytes += vector.nbytes
+        return vector
+
+    def right_vector(self, term, overlap: Tuple[str, ...]) -> NDArray:
+        """Entries of the transpose of the reduction of ``term`` onto ``overlap``."""
+        key = (id(term), overlap)
+        try:
+            return self._right[key]
+        except KeyError:
+            pass
+        vector = self.reduce(term, overlap).T.ravel()
+        self._check_size(vector.nbytes)
+        if id(term) not in self._terms:
+            self._retain(term, self.term(term))
+        self._right[key] = vector
+        self._nbytes += vector.nbytes
+        return vector
 
     def _reduce_dense(self, rep: _DenseTerm, overlap: Tuple[str, ...]) -> NDArray:
         tensor = rep.tensor
@@ -277,46 +341,37 @@ def _flat_terms(operator) -> Sequence:
     return operator.terms if hasattr(operator, "terms") else (operator,)
 
 
-def _pair_value(cache, t_1, t_2, overlap, hermitian) -> complex:
-    """Kernel ``k(t_1, t_2)`` for two terms with overlapping supports."""
+def _pair_value(cache, t_1, t_2, hermitian) -> complex:
+    """Kernel ``k(t_1, t_2)`` for two product terms with overlapping supports."""
     rep_1, rep_2 = cache.term(t_1), cache.term(t_2)
-    if isinstance(rep_1, _ProductTerm) and isinstance(rep_2, _ProductTerm):
-        sites = set(rep_1.factors) | set(rep_2.factors)
-        direct = complex(rep_1.prefactor * rep_2.prefactor)
-        if hermitian:
-            for site in sites:
-                a = rep_1.factors.get(site)
-                b = rep_2.factors.get(site)
-                prod = b if a is None else (a if b is None else a @ b)
-                direct *= np.trace(cache.sigma(site) @ prod)
-            return complex(np.real(direct))
-        direct = np.conj(rep_1.prefactor) * rep_2.prefactor
-        reverse = direct
+    sites = set(rep_1.factors) | set(rep_2.factors)
+    direct = complex(rep_1.prefactor * rep_2.prefactor)
+    if hermitian:
         for site in sites:
             a = rep_1.factors.get(site)
             b = rep_2.factors.get(site)
-            sig = cache.sigma(site)
-            a_dag = None if a is None else a.conj().T
-            if a_dag is None:
-                value = np.trace(sig @ b)
-                direct *= value
-                reverse *= value
-            elif b is None:
-                value = np.trace(sig @ a_dag)
-                direct *= value
-                reverse *= value
-            else:
-                direct *= np.trace(sig @ a_dag @ b)
-                reverse *= np.trace(sig @ b @ a_dag)
-        return 0.5 * (direct + reverse)
-
-    red_1 = cache.reduce(t_1, overlap)
-    red_2 = cache.reduce(t_2, overlap)
-    sig = cache.sigma_block(overlap)
-    if hermitian:
-        return complex(np.real(np.trace(sig @ red_1 @ red_2)))
-    red_1 = red_1.conj().T
-    return 0.5 * (np.trace(sig @ red_1 @ red_2) + np.trace(sig @ red_2 @ red_1))
+            prod = b if a is None else (a if b is None else a @ b)
+            direct *= np.trace(cache.sigma(site) @ prod)
+        return complex(np.real(direct))
+    direct = np.conj(rep_1.prefactor) * rep_2.prefactor
+    reverse = direct
+    for site in sites:
+        a = rep_1.factors.get(site)
+        b = rep_2.factors.get(site)
+        sig = cache.sigma(site)
+        a_dag = None if a is None else a.conj().T
+        if a_dag is None:
+            value = np.trace(sig @ b)
+            direct *= value
+            reverse *= value
+        elif b is None:
+            value = np.trace(sig @ a_dag)
+            direct *= value
+            reverse *= value
+        else:
+            direct *= np.trace(sig @ a_dag @ b)
+            reverse *= np.trace(sig @ b @ a_dag)
+    return 0.5 * (direct + reverse)
 
 
 def fast_cov_prod_sp(
@@ -345,10 +400,13 @@ def fast_cov_prod_sp(
         cache = DenseTermCache(rho)
     terms_1 = _flat_terms(op_1)
     terms_2 = _flat_terms(op_2)
+    reps_1: List[object] = []
     reps_2: List[object] = []
     for term in terms_1:
-        if cache.term(term) is None:
+        rep = cache.term(term)
+        if rep is None:
             return None
+        reps_1.append(rep)
     for term in terms_2:
         rep = cache.term(term)
         if rep is None:
@@ -364,22 +422,38 @@ def fast_cov_prod_sp(
 
     index: Dict[str, List[int]] = defaultdict(list)
     supports_2 = [_support(rep) for rep in reps_2]
+    products_2 = [isinstance(rep, _ProductTerm) for rep in reps_2]
     for pos, support in enumerate(supports_2):
         for site in support:
             index[site].append(pos)
 
+    left_vectors = cache._left  # pylint: disable=protected-access
+    right_vectors = cache._right  # pylint: disable=protected-access
     for pos_1, term_1 in enumerate(terms_1):
-        support_1 = _support(cache.term(term_1))
+        support_1 = _support(reps_1[pos_1])
+        product_1 = isinstance(reps_1[pos_1], _ProductTerm)
         partners: Set[int] = set()
         for site in support_1:
             partners.update(index.get(site, ()))
+        mean_1 = means_1[pos_1]
+        id_1 = id(term_1)
         for pos_2 in partners:
-            overlap = tuple(sorted(support_1.intersection(supports_2[pos_2])))
-            value = _pair_value(cache, term_1, terms_2[pos_2], overlap, hermitian)
-            if hermitian:
-                disjoint = np.real(means_1[pos_1] * means_2[pos_2])
+            term_2 = terms_2[pos_2]
+            if product_1 and products_2[pos_2]:
+                value = _pair_value(cache, term_1, term_2, hermitian)
             else:
-                disjoint = np.conj(means_1[pos_1]) * means_2[pos_2]
+                overlap = tuple(sorted(support_1.intersection(supports_2[pos_2])))
+                left = left_vectors.get((id_1, overlap, hermitian))
+                if left is None:
+                    left = cache.left_vector(term_1, overlap, hermitian)
+                right = right_vectors.get((id(term_2), overlap))
+                if right is None:
+                    right = cache.right_vector(term_2, overlap)
+                value = left @ right
+            if hermitian:
+                disjoint = np.real(mean_1 * means_2[pos_2])
+            else:
+                disjoint = np.conj(mean_1) * means_2[pos_2]
             result += value - disjoint
     return float(np.real(result)) if hermitian else complex(result)
 
