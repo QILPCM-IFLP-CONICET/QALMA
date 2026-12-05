@@ -56,6 +56,11 @@ MAX_DENSE_SITES = 6
 #: The cache is cleared when it holds more entries than this.
 MAX_CACHE_ENTRIES = 200_000
 
+#: The cache is cleared when the arrays that it holds take more bytes than
+#: this (256 MiB). The tensors of the dense terms take up to 64 KiB each, so
+#: the number of entries alone does not bound the memory.
+MAX_CACHE_BYTES = 256 * 1024**2
+
 
 class _ProductTerm:
     """A product term: prefactor and local factors on its sites."""
@@ -82,6 +87,8 @@ class DenseTermCache:
 
     Entries are keyed by ``id(term)``; the cache keeps a reference to every
     term it stores, so that the ids remain unique while the entries exist.
+    The cache is cleared as a whole when it exceeds ``MAX_CACHE_ENTRIES``
+    entries or ``MAX_CACHE_BYTES`` bytes of arrays.
     """
 
     def __init__(self, rho: ProductDensityOperator):
@@ -91,15 +98,26 @@ class DenseTermCache:
         self._means: Dict[int, complex] = {}
         self._reduced: Dict[Tuple[int, Tuple[str, ...]], NDArray] = {}
         self._blocks: Dict[Tuple[str, ...], NDArray] = {}
+        self._nbytes = 0
+
+    @property
+    def nbytes(self) -> int:
+        """Bytes of the arrays of the terms and of the reductions in the cache."""
+        return self._nbytes
 
     def clear(self):
         """Drop all the cached data."""
         self._terms.clear()
         self._means.clear()
         self._reduced.clear()
+        self._nbytes = 0
 
-    def _check_size(self):
-        if len(self._terms) + len(self._reduced) > MAX_CACHE_ENTRIES:
+    def _check_size(self, new_bytes: int = 0):
+        """Clear the cache if adding ``new_bytes`` would exceed a limit."""
+        if (
+            len(self._terms) + len(self._reduced) > MAX_CACHE_ENTRIES
+            or self._nbytes + new_bytes > MAX_CACHE_BYTES
+        ):
             self.clear()
 
     def sigma(self, site: str) -> NDArray:
@@ -133,8 +151,10 @@ class DenseTermCache:
         rep = _make_representation(term)
         if rep is None:
             return None
-        self._check_size()
+        size = _representation_nbytes(rep)
+        self._check_size(size)
         self._terms[key] = (term, rep)
+        self._nbytes += size
         return rep
 
     def mean(self, term) -> complex:
@@ -180,7 +200,9 @@ class DenseTermCache:
             result = scalar * matrix
         else:
             result = self._reduce_dense(cast(_DenseTerm, rep), overlap)
+        self._check_size(result.nbytes)
         self._reduced[key] = result
+        self._nbytes += result.nbytes
         return result
 
     def _reduce_dense(self, rep: _DenseTerm, overlap: Tuple[str, ...]) -> NDArray:
@@ -219,6 +241,13 @@ class DenseTermCache:
             matrix = np.kron(matrix, self.sigma(site))
         self._blocks[overlap] = matrix
         return matrix
+
+
+def _representation_nbytes(rep) -> int:
+    """Bytes of the arrays of the representation of a term."""
+    if isinstance(rep, _ProductTerm):
+        return sum(factor.nbytes for factor in rep.factors.values())
+    return cast(_DenseTerm, rep).tensor.nbytes
 
 
 def _make_representation(term) -> Optional[object]:

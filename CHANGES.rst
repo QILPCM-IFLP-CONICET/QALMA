@@ -23,6 +23,15 @@ States
 Scalar products
 +++++++++++++++
 
+* The cache of the fast covariance kernel (``DenseTermCache``) is also bounded
+  in memory: it is cleared when the arrays that it holds take more than
+  ``qalma.scalarprod._cov_fast.MAX_CACHE_BYTES`` (256 MiB). The limit on the
+  number of entries did not bound the memory: the tensors of the dense terms
+  take up to 64 KiB, so 200 000 entries could take several GiB in a scalar
+  product used with many different operators. The time of the kernel does not
+  change (140 ms and 142 ms for the scalar product of the square of the
+  Hamiltonian with itself, 20 sites).
+
 * ``orthogonalize_basis_svd`` and ``orthogonalize_basis_cholesky`` do not
   build the terms of the linear combinations whose coefficient is zero within
   the rounding errors (below ``1e-14`` times the largest entry), and the
