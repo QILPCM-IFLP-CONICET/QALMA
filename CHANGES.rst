@@ -20,6 +20,18 @@ States
   recomputed if ``k`` is replaced, and the callers receive copies. The memory
   is ``16 * 4**sites`` bytes (1 MB with 8 sites).
 
+* ``safe_exp_and_normalize`` (the exponential of the generators of the Gibbs
+  states, of the local states and of the partial traces) computes the
+  exponential of a Hermitian operator of dimension up to 1024
+  (``qalma.qutip_tools.tools.MAX_EIGH_EXP_DIM``) from its eigendecomposition,
+  and not with ``Qobj.expm`` and the sparse eigenvalue solver that chose its
+  shift. For the dense ``128 x 128`` operators of the adaptive MaxEnt evolution
+  it takes 2.6 ms instead of 27-40 ms (and more when the norm of the operator
+  is larger), with a difference to ``expm`` below 1e-16; at ``1024 x 1024``
+  1.2 s instead of 1.7 s. The adaptive MaxEnt evolution of a local perturbation
+  with ``CHAIN_SIZE=10`` goes from 520-750 ms to 440-465 ms, and its time is
+  more stable. Non-Hermitian operators use the previous algorithm.
+
 Operators
 +++++++++
 
