@@ -35,6 +35,7 @@ changes the statistics of all the pairs that include it).
 import argparse
 import itertools
 import json
+import ntpath
 import statistics
 import sys
 from typing import Dict, List, Sequence, Tuple
@@ -71,7 +72,8 @@ def run_info(filename: str) -> dict:
             break
     blas = extra.get("blas") or {}
     return {
-        "file": filename.rsplit("/", 1)[-1],
+        # ntpath understands both "/" and "\\", whatever the platform.
+        "file": ntpath.basename(filename),
         "datetime": str(data.get("datetime", ""))[:19],
         "chain_size": extra.get("chain_size"),
         "profiled": extra.get("profiled"),
