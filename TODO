@@ -11,9 +11,9 @@
 
 - [x] Remove duplicated functionality in the projection modules. Done (PRs #156, #159): one implementation per kind of term; `project_operator_to_n_body`, `project_k_to_sep` and `estimate_log_of_partial_trace` were removed.
 - [x] Clean up the n-body projection implementation. A branch is consistently faster than Schmidt recursion for `n ≥ 2`. Keep `schmidt_dec_rest_last_qutip_operator`, which decomposes block operators into sums of products. Done (PRs #156, #159): the Schmidt and product recursions were removed; sums are projected through arrays (`qalma/projections/_dense_route.py`, following `ProductStateKernel`), with shared partial traces. `schmidt_dec_rest_last_qutip_operator` is kept.
-- [ ] Make global operators load lazily to speed up operations on `SystemDescription` objects read from disk.
-- [ ] Fix the handling of `QALMA_ALLTESTS=0`, which is currently interpreted as true in four files.
-- [ ] Define the `to_qutip` policy for blocks.
+- [x] Make global operators load lazily to speed up operations on `SystemDescription` objects read from disk. Done: `global_operator(name)` evaluates only that operator (`test/models/test_lazy_global_operators.py`).
+- [x] Fix the handling of `QALMA_ALLTESTS=0`. Done: `test/env_flags.py` is the only parser of the flags of the suite.
+- [x] Define the `to_qutip` policy for blocks. Done: `block` is a minimum (the sites of the operator that are not in it go after it, for the arithmetic), its order is followed, and a name that is not a site of the system is a `KeyError` (`check_block_sites`, `test/test_to_qutip_block.py`). Not audited: the MPS (`MPSGSOperator`) beyond the check of the names.
 - [ ] Reconsider the validation tests that are enabled by `BENCHMARKS=1`. They were intentionally left enabled because the plan was to remove them, along with the `BENCHMARKS` variable, in favor of pytest's name-based filtering.
 - [ ] Consider unifying the extraction of operators into dense tensors of `qalma/projections/_dense_route.py` and `ProductStateKernel` (`product_kernel._flatten`). They follow different rules for long products.
 
@@ -24,9 +24,8 @@
 - [x] Implement an analytical gradient for `variational_quadratic_mfa`. Done in `ProductStateKernel` (PR #151). The self-consistent step, the two-body projection to a quadratic form, the choice of generators and the free energies were moved to arrays afterwards (PR #153); the whole call is about 40-60 times faster on chains of 8-16 sites. The kernel also flattens Pauli strings, Pauli sums and tensor products. What remains: blocks of more than 6 sites still use the operator route.
 - [ ] Optimize `build_boson_system_from_quadratic_form`: checks and contractions take as much time as the transformation itself. Also investigate why `bogoliubov_reduced` with a zero mode takes about 2.8 times longer than the stable form.
 - [ ] Investigate the performance difference between SVD-based and Cholesky-based orthogonalization; SVD is about 12 times slower.
-- [ ] Introduce a size threshold for the fast covariance kernel, which is slower than the general kernel for small sums (`SX_TOTAL`).
 - [ ] Investigate whether indexing `DenseTermCache` by object identity causes cache misses in real-world usage.
-- [ ] Cache the dense form used by exact Gibbs reduction. Exact Gibbs reduction currently re-diagonalizes on every call, whereas pair reduction densifies only once.
+- [x] Cache the dense form used by exact Gibbs reduction. Done: `GibbsDensityOperator` keeps the matrix of states of at most `MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE` sites (`_dense_state`). The exponential was computed again in every `to_qutip`, `partial_trace` and each term of `expect` (8 times in `expect` of a Hamiltonian of 8 sites). What remains: the states of more than 8 sites that the benchmarks densify on purpose (`DENSE_SITES`) do not keep it, and `max_exact_sites` passed explicitly above the setting does not extend the cache.
 - [ ] Speed up `simplify` of sums of products: simplifying the square of `-sx_total - sx_total^2/(N-1)` (about 11 thousand products, 1457 terms) takes 13 s with 14 sites, about 1 ms per product (it makes the first call of the projection benchmarks of that operator slow, and `make benchmark-scaling` reports it). Building `H^2` costs about 3 times more than projecting it (8.9 s vs 2.9 s for a chain of 64 sites, before PR #159).
 - [ ] Measure the n-body projections in the cases that were not benchmarked: fermionic and bosonic models, large sparse blocks (the dense route uses `full()`, with memory d^(2k)), and correlated reference states on large systems.
 
@@ -43,6 +42,9 @@
 
 - [ ] Decide which statistic `compare_benchmarks` should use by default (mean, median, or minimum). Compare the reproducibility of three runs of the same commit on Euterpe. The tool already accepts `--stat`; only its default value needs to change.
 
+- [ ] Check the n-body projections and the DMRG with one thread per physical core in both machines of the benchmarks (Euterpe: 6 cores, 12 logical; the laptop: 4 cores, 8 logical). The measurements so far: with one BLAS pool of 12 threads the DMRG times were between 7% faster and 29% slower than with 6 (no clear pattern); in the laptop, projections of 8 sites went from 77 ms to 167 ms when the fifth thread (the first SMT sibling) was used, both with MKL and with OpenBLAS. They were measured with the implementation of the projections before PR #159 (`probe_projection_threads.py`); repeat them with the array route.
+- [ ] Decide whether the library should limit the BLAS threads (`threadpoolctl.threadpool_limits`) around the DMRG and the short dense routes. For now it only documents the rule (`docs/user/configuration.rst`).
+
 ## Documentation
 
-- [ ] Document the behavior change introduced in 0032 in `CHANGES.rst` or the Sphinx documentation: a model description that cannot be evaluated now fails on the operator's first use, rather than when the model is loaded. This change is currently documented only in `CHANGES`.
+- [x] Document the behavior change of the lazy evaluation of the global operators (an operator that cannot be evaluated fails on its first use, not when the model is loaded). Done in `CHANGES.rst` and `docs/user/systems.rst`.

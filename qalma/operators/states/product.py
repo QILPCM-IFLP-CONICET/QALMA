@@ -23,6 +23,7 @@ from qalma.operators.product import (
     ScalarOperator,
 )
 from qalma.operators.states.basic import DensityOperatorMixin, DensityOperatorProtocol
+from qalma.operators.utils import check_block_sites
 from qalma.qutip_tools.tools import (
     _to_array,
     fast_logm,
@@ -341,6 +342,7 @@ class ProductDensityOperator(DensityOperatorMixin, ProductOperator):
             has no sites.
 
         """
+        check_block_sites(self.system, block)
         prefactor = self.prefactor
         if prefactor == 0 or len(self.system.dimensions) == 0:
             return np.exp(-sum(np.log(dim) for dim in self.system.dimensions.values()))

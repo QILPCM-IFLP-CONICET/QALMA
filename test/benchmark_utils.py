@@ -26,10 +26,9 @@ import copy
 import math
 import os
 import time
+from test.env_flags import env_flag
 
 import pytest
-
-_FALSE_VALUES = ("", "0", "false", "no", "off")
 
 
 def benchmarks_enabled() -> bool:
@@ -39,7 +38,7 @@ def benchmarks_enabled() -> bool:
     ``BENCHMARKS=false``, ``BENCHMARKS=no`` and ``BENCHMARKS=off`` disable
     them.
     """
-    return os.environ.get("BENCHMARKS", "").strip().lower() not in _FALSE_VALUES
+    return env_flag("BENCHMARKS")
 
 
 #: True if the benchmarks were requested through ``BENCHMARKS``.

@@ -12,7 +12,9 @@ from test.helper import (
 
 import numpy as np
 import pytest
+from qutip import Qobj
 
+from qalma import settings
 from qalma.model import build_system
 from qalma.operators import (
     BlockOperator,
@@ -233,3 +235,115 @@ def test_large_gibbs_pt_2():
     print("rho_00_10_qutip", rho_00_10_qutip, rho_00_10_qutip.site_names)
 
     check_operator_equality(rho_00_10_qutip, rho_00_10)
+
+
+# The dense state of a Gibbs state is computed once and kept.
+
+
+def _chain_gibbs(length=4):
+    """A Gibbs state of a spin chain and its Hamiltonian."""
+    system = build_system(
+        "chain lattice", "spin", L=length, a=1, J=1, Gamma=0.5, Jz0=1.0, Jxy0=0.7
+    )
+    hamiltonian = system.global_operator("Hamiltonian")
+    return GibbsDensityOperator(1.3 * hamiltonian, system), hamiltonian
+
+
+def _count_exponentials(monkeypatch):
+    """Count the calls of ``qutip.Qobj.expm`` (the cost of the dense state)."""
+    calls = []
+    original = Qobj.expm
+
+    def counting(self, *args, **kwargs):
+        calls.append(self.shape)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Qobj, "expm", counting)
+    return calls
+
+
+def _blocks(sites):
+    """Orders and subsets of the sites, as ``to_qutip`` receives them."""
+    return [
+        None,
+        tuple(reversed(sites)),
+        (sites[3], sites[1]),
+        (sites[2],),
+        tuple(sites[:2]),
+        (sites[3], sites[0], sites[2]),
+    ]
+
+
+@pytest.mark.parametrize("block_index", range(6))
+def test_gibbs_dense_cache_matches_the_uncomputed_state(monkeypatch, block_index):
+    """``to_qutip`` returns the same matrix with and without the cache, for
+    any order of the sites and for the partial traces."""
+    state, _ = _chain_gibbs()
+    block = _blocks(sorted(state.system.sites))[block_index]
+    with monkeypatch.context() as ctx:
+        ctx.setattr(settings, "MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE", 0)
+        reference_state, _ = _chain_gibbs()
+        reference = reference_state.to_qutip(block)
+        assert reference_state._dense_cache is None  # pylint: disable=W0212
+    for _ in range(2):  # the first call fills the cache, the second uses it
+        result = state.to_qutip(block)
+        assert result.dims == reference.dims
+        assert np.max(np.abs(result.full() - reference.full())) < 1e-12
+    assert state._dense_cache is not None  # pylint: disable=W0212
+
+
+def test_gibbs_dense_state_is_exponentiated_once(monkeypatch):
+    """Expectation values, reductions and matrices of one state share one
+    exponential. Without the cache each call (and each term of the
+    Hamiltonian in ``expect``) computed it again."""
+    state, hamiltonian = _chain_gibbs()
+    calls = _count_exponentials(monkeypatch)
+    sites = sorted(state.system.sites)
+    state.to_qutip()
+    state.to_qutip_operator()
+    state.partial_trace(frozenset(sites[:2]))
+    state.partial_trace(frozenset(sites[2:]))
+    state.expect(hamiltonian)
+    state.expect(hamiltonian)
+    assert len(calls) == 1, calls
+
+
+def test_gibbs_dense_cache_does_not_change_the_expectation_value(monkeypatch):
+    """The value of ``expect`` is the trace of the dense state."""
+    state, hamiltonian = _chain_gibbs()
+    value = state.expect(hamiltonian)
+    reference_state, _ = _chain_gibbs()
+    rho = reference_state.to_qutip_operator().to_qutip()
+    expected = (rho * hamiltonian.to_qutip(tuple(sorted(state.system.sites)))).tr()
+    assert abs(value - expected) < 1e-12
+
+
+def test_gibbs_dense_cache_is_not_modified_by_the_caller():
+    """The matrices returned are copies of the cached one."""
+    state, _ = _chain_gibbs()
+    first = state.to_qutip()
+    reference = first.full().copy()
+    first *= 2.0
+    second = state.to_qutip()
+    assert np.max(np.abs(second.full() - reference)) < 1e-12
+
+
+def test_gibbs_dense_cache_is_recomputed_when_the_generator_changes():
+    """The cache is valid only for the generator it was computed for."""
+    state, hamiltonian = _chain_gibbs()
+    state.to_qutip()
+    new_generator = 0.7 * hamiltonian
+    state.k = new_generator
+    state.normalized = False
+    fresh = GibbsDensityOperator(new_generator, state.system)
+    assert np.max(np.abs(state.to_qutip().full() - fresh.to_qutip().full())) < 1e-12
+
+
+def test_gibbs_dense_cache_is_not_used_above_the_threshold(monkeypatch):
+    """The states of more sites than
+    ``settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` do not keep their matrix."""
+    monkeypatch.setattr(settings, "MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE", 3)
+    state, _ = _chain_gibbs(4)
+    result = state.to_qutip()
+    assert state._dense_cache is None  # pylint: disable=W0212
+    assert abs(result.tr() - 1.0) < 1e-12

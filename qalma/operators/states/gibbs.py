@@ -11,6 +11,7 @@ from typing import Callable, Dict, Iterable, Optional, Tuple, Union, cast
 import numpy as np
 from qutip import Qobj
 
+from qalma import settings
 from qalma.model import SystemDescriptor
 from qalma.operators.arithmetic import OneBodyOperator
 from qalma.operators.basic import (
@@ -26,6 +27,7 @@ from qalma.operators.states.basic import (
 )
 from qalma.operators.states.product import ProductDensityOperator
 from qalma.operators.states.utils import k_by_site_from_operator
+from qalma.operators.utils import check_block_sites
 from qalma.qutip_tools.tools import is_diagonal_op, safe_exp_and_normalize
 
 __all__ = ["GibbsDensityOperator", "GibbsProductDensityOperator"]
@@ -68,6 +70,10 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
     prefactor: complex
     #: The generator :math:`K`. May be shifted during normalization.
     k: Operator
+    # ``(k, matrix)``: the dense state (without ``prefactor``) of the whole
+    # system, in the lexicographical order of the sites, that was computed for
+    # the generator ``k``. It is used only while ``self.k`` is that object.
+    _dense_cache: Optional[Tuple[Operator, Qobj]] = None
 
     def __init__(
         self,
@@ -338,9 +344,12 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
         """Return the QuTiP matrix representation of the Gibbs state.
 
         If not yet normalized, computes :math:`e^{-K}`, normalizes it, and
-        stores the free energy. Subsequent calls use the cached normalized
-        generator. If ``block`` is a proper subset of all system sites, the
-        result is a partial trace over the missing sites.
+        stores the free energy. Subsequent calls use the normalized
+        generator. For the states of at most
+        ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` sites the matrix
+        itself is kept, so the exponential is computed once per state; the
+        matrices returned are copies. If ``block`` is a proper subset of all
+        system sites, the result is a partial trace over the missing sites.
 
         Parameters
         ----------
@@ -356,30 +365,84 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
             :math:`K` evaluates to a scalar.
 
         """
+        check_block_sites(self.system, block)
         system = self.system
         all_sites = tuple(system.sites)
         if block is None:
             block = tuple(sorted(all_sites))
         n_kept = len(block)
         if n_kept < len(all_sites):
-            assert all(
-                site in all_sites for site in block
-            ), "sites must be in the (sub)system"
             block = block + tuple(
                 sorted((site for site in all_sites if site not in block))
             )
 
-        # The matrices below are already written in the order of ``block``.
-        if self.normalized:
-            result = (-self.k).to_qutip(block).expm()
-        else:
-            k_qutip = self.k.to_qutip(block)
-            if not isinstance(k_qutip, Qobj):
+        if n_kept > 0 and len(all_sites) <= settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE:
+            canonical = tuple(sorted(all_sites))
+            dense = self._dense_state(canonical)
+            if dense is None:
                 return 1.0
-            result, log_prefactor = safe_exp_and_normalize(-k_qutip)
-            self.k = self.k + log_prefactor
-            self._free_energy = -log_prefactor
-            self.normalized = True
+            return self._reorder_dense(dense, canonical, block, n_kept)
+
+        # The matrices below are already written in the order of ``block``.
+        result = self._exponentiate(block)
+        if result is None:
+            return 1.0
+        if n_kept < len(block):
+            result = result.ptrace(tuple(range(n_kept)))
+        return result
+
+    def _exponentiate(self, block: Tuple[str, ...]) -> Optional[Qobj]:
+        """Compute :math:`e^{-K}` over ``block``, normalizing ``K`` if needed.
+
+        Returns ``None`` if :math:`K` evaluates to a scalar.
+        """
+        if self.normalized:
+            return (-self.k).to_qutip(block).expm()
+        k_qutip = self.k.to_qutip(block)
+        if not isinstance(k_qutip, Qobj):
+            return None
+        result, log_prefactor = safe_exp_and_normalize(-k_qutip)
+        self.k = self.k + log_prefactor
+        self._free_energy = -log_prefactor
+        self.normalized = True
+        return result
+
+    def _dense_state(self, sites: Tuple[str, ...]) -> Optional[Qobj]:
+        """Return the dense state over all the ``sites``, computing it once.
+
+        The matrix is kept in the state (see ``_dense_cache``), so the
+        exponential of ``-K`` is computed once for the many reductions and
+        expectation values of the same state. Only the states of at most
+        ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` sites use it
+        (the memory grows as ``4**sites``). It is recomputed if ``k`` is
+        replaced by another operator.
+
+        Returns ``None`` if :math:`K` evaluates to a scalar.
+        """
+        cache = self._dense_cache
+        if cache is not None and cache[0] is self.k:
+            return cache[1]
+        result = self._exponentiate(sites)
+        if result is None:
+            return None
+        # ``k`` may have been shifted by the normalization.
+        self._dense_cache = (self.k, result)
+        return result
+
+    @staticmethod
+    def _reorder_dense(
+        dense: Qobj, canonical: Tuple[str, ...], block: Tuple[str, ...], n_kept: int
+    ) -> Qobj:
+        """Write ``dense`` in the order of ``block`` and trace out the tail.
+
+        Returns a new object, so the cached matrix is never modified by the
+        caller.
+        """
+        if block == canonical:
+            result = dense.copy()
+        else:
+            position = {site: pos for pos, site in enumerate(canonical)}
+            result = dense.permute([position[site] for site in block])
         if n_kept < len(block):
             result = result.ptrace(tuple(range(n_kept)))
         return result
@@ -666,4 +729,5 @@ class GibbsProductDensityOperator(DensityOperatorMixin, Operator):
             ``block``.
 
         """
+        check_block_sites(self.system, block)
         return self.to_product_state().to_qutip(block)

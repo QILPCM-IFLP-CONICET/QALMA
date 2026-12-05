@@ -28,6 +28,7 @@ import qutip  # type: ignore[import-untyped]
 from scipy import sparse
 
 from qalma.model import SystemDescriptor
+from qalma.operators.utils import check_block_sites
 from qalma.settings import QALMA_TOLERANCE
 
 from .arithmetic import SumOperator
@@ -575,6 +576,7 @@ class PauliSumOperator(SumOperator):
         Each string is a signed permutation matrix:
         :math:`X^x Z^z |j\\rangle = (-1)^{|j \\wedge z|} |j \\oplus x\\rangle`.
         """
+        check_block_sites(self.system, block)
         system = self.system
         sites = system.sites
         acts_over = self.acts_over()

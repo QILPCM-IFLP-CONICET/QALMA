@@ -8,6 +8,28 @@ follow `Semantic Versioning <https://semver.org>`_.
 Unreleased
 ------------------
 
+States
+++++++
+
+* ``GibbsDensityOperator`` keeps its dense matrix after computing it, for the
+  states of at most ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE``
+  sites (8 by default). Before, ``to_qutip``, ``to_qutip_operator``, the exact
+  ``partial_trace`` and each term of ``expect`` exponentiated :math:`-K` again:
+  with 8 sites, ``expect`` of a Hamiltonian went from 300 ms to 50 ms, and
+  repeated calls on the same state from 300 ms to 5 ms. The matrix is
+  recomputed if ``k`` is replaced, and the callers receive copies. The memory
+  is ``16 * 4**sites`` bytes (1 MB with 8 sites).
+
+Scalar products
++++++++++++++++
+
+* The fast covariance kernel reads the dense local factors of the product
+  state, instead of building the ``Qobj`` of every site first. The first
+  evaluation with a new scalar product of a sum of one-body terms (``Sx``
+  total, 20 sites) went from 1.8 ms to 0.7 ms, and it is now faster than the
+  general implementation (1.0 ms) for all the sizes tried: before, it was
+  twice as slow. No size threshold is needed.
+
 Mean field
 ++++++++++
 
@@ -95,7 +117,9 @@ Running and comparing
   libraries, their threads and the available CPUs, and warns if the threads of
   all the libraries add up to more than the CPUs, or if several BLAS libraries
   are loaded (for instance numpy and scipy from pip wheels): the benchmarks
-  with small matrices can then become orders of magnitude slower.
+  with small matrices can then become orders of magnitude slower. It also
+  records the physical cores (Linux) and warns if a pool has more threads than
+  physical cores, which makes the short calls slower in the machines measured.
 * The timing benchmarks are skipped by a hook of ``test/conftest.py`` (also if
   ``pytest-benchmark`` is not installed) instead of a ``skipif`` in each
   module. ``BENCHMARKS=0``, ``false``, ``no`` and ``off`` now disable them
@@ -319,6 +343,28 @@ The times are for one call with ``CHAIN_SIZE=20``, unless said otherwise.
 Bug fixes
 +++++++++
 
+* ``to_qutip(block)`` raises ``KeyError``, with the names that are not sites
+  of the system, in all the operators and states. Before, ``ProductOperator``
+  (and the sums of products) ignored them without any warning, so a mistyped
+  site name returned a matrix with fewer factors than asked;
+  ``GibbsDensityOperator`` raised an ``AssertionError`` (that disappears with
+  ``python -O``) or a ``KeyError`` depending on the block; and the others raised
+  a ``KeyError`` with the name alone. The check is
+  ``qalma.operators.utils.check_block_sites``, and
+  ``test/test_to_qutip_block.py`` checks the same contract (unknown sites and
+  the order of the factors) for every class.
+* ``QALMA_ALLTESTS`` and ``QALMA_HEAVY_LOWLEVELTESTS`` of the test suite
+  were read in five different ways, and several of them were wrong:
+  ``QALMA_HEAVY_LOWLEVELTESTS=0`` ran the heavy tests (any non-empty string
+  was true); ``QALMA_ALLTESTS=false``, ``off`` or the empty string enabled the
+  slow tests in ``test/helper.py`` and ``test/states/test_projections.py``;
+  and with the variable unset, ``test/models/test_generic.py`` and
+  ``test/models/test_graphs.py`` ran their slow tests, the others did not. All
+  of them use now ``test/env_flags.py`` (the same rule as ``BENCHMARKS``): ``0``,
+  ``false``, ``no``, ``off`` and the empty string switch a flag off, any other
+  value switches it on, and an unset variable is off. The CI sets
+  ``QALMA_ALLTESTS=1``, so it is not affected; a plain ``pytest test`` skips
+  now those two slow tests.
 * The n-body projection of a dense block (``BlockOperator``) relative to a
   state that is not a product state (for instance, an exact
   ``GibbsDensityOperator``) failed with an ``AttributeError``, for any
@@ -568,6 +614,9 @@ Changes
 Documentation
 +++++++++++++
 
+* New section "Threads of the linear algebra library" in
+  ``docs/user/configuration.rst``: the threads of all the BLAS libraries add
+  up, and the total should not exceed the physical cores.
 * The docstring of ``n_body_projection`` states its convention for reference
   states that are not product states: for ``n_max>=1`` the projection is
   relative to the product of the single-site marginals, and for ``n_max=0``

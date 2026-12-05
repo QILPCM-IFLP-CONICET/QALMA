@@ -23,7 +23,7 @@ from qalma.settings import (
     QALMA_ALLOW_OVERWRITE_BINDINGS,
 )
 
-from .utils import find_arithmetic_implementation
+from .utils import check_block_sites, find_arithmetic_implementation
 
 logger = logging.getLogger(__name__)
 
@@ -384,6 +384,13 @@ class Operator:  # pylint: disable=too-many-public-methods
             block, the result is defined over the sites where the operator
             acts.
 
+        Raises
+        ------
+        KeyError
+            If ``block`` has a name that is not a site of the system. Every
+            class checks it with
+            :func:`~qalma.operators.utils.check_block_sites`.
+
         Notes
         -----
         Several operators converted with the same ``block`` can be added and
@@ -712,6 +719,7 @@ class LocalOperator(Operator):
 
     def to_qutip(self, block: Optional[Tuple[str, ...]] = None):
         """Convert to a Qutip object."""
+        check_block_sites(self.system, block)
         cached = self._to_qutip_cache.get(block, None)
         if cached is not None:
             return cached

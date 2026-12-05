@@ -3,6 +3,7 @@
 import logging
 import os
 from numbers import Number
+from test.env_flags import all_tests_enabled
 from typing import Iterable
 
 import numpy as np
@@ -201,7 +202,7 @@ OPERATOR_TYPE_CASES = {
 }
 
 
-if str(os.environ.get("QALMA_ALLTESTS", "0")) not in ("0", "False"):
+if all_tests_enabled():
     OPERATOR_TYPE_CASES.update(
         {
             "product, 1": ProductOperator({}, prefactor=1.0, system=SYSTEM),

@@ -10,7 +10,8 @@ matrices) can get two orders of magnitude slower.
 For every test that uses the ``benchmark`` fixture, the information about the
 pools is stored in ``benchmark.extra_info["blas"]`` (it ends up in the JSON of
 ``--benchmark-save``), and a warning is emitted, once, if the configuration is
-suspicious. Requires ``threadpoolctl`` (included in the ``bench`` extra) to
+suspicious (more threads than CPUs, a pool that uses the SMT siblings of the
+physical cores, or several BLAS libraries). Requires ``threadpoolctl`` (included in the ``bench`` extra) to
 see the pools; otherwise only the environment variables are recorded.
 
 The size of the chain of ``test.helper`` (``CHAIN_SIZE``) is stored in
@@ -52,6 +53,54 @@ def available_cpus() -> int:
         return os.cpu_count() or 1
 
 
+def parse_physical_cores(cpuinfo: str, allowed=None):
+    """Count the physical cores in the text of ``/proc/cpuinfo``.
+
+    Parameters
+    ----------
+    cpuinfo : str
+        Content of ``/proc/cpuinfo``.
+    allowed : collection of int, optional
+        Logical CPUs to consider (the affinity of the process). By default,
+        all of them.
+
+    Returns
+    -------
+    int or None
+        Number of distinct ``(physical id, core id)`` pairs among the logical
+        CPUs, or ``None`` if the text does not have that information (some
+        virtual machines and ARM systems).
+    """
+    cores = set()
+    for block in cpuinfo.split("\n\n"):
+        fields = {}
+        for line in block.splitlines():
+            key, sep, value = line.partition(":")
+            if sep:
+                fields[key.strip()] = value.strip()
+        if not {"processor", "core id"} <= fields.keys():
+            continue
+        if allowed is not None and int(fields["processor"]) not in allowed:
+            continue
+        cores.add((fields.get("physical id", "0"), fields["core id"]))
+    return len(cores) or None
+
+
+def physical_cores():
+    """Return the physical cores available to this process, or ``None``.
+
+    Only on Linux. A logical CPU that shares its core with another one (SMT,
+    hyper-threading) counts for the core, not for a new one.
+    """
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8") as cpuinfo:
+            text = cpuinfo.read()
+        allowed = os.sched_getaffinity(0)
+    except (OSError, AttributeError):
+        return None
+    return parse_physical_cores(text, allowed)
+
+
 def blas_info() -> dict:
     """Describe the BLAS thread pools of the process.
 
@@ -64,8 +113,10 @@ def blas_info() -> dict:
         is not installed, ``total_threads`` (sum over the pools),
         ``concurrent_threads`` (threads that can be busy or spinning at the
         same time: the calling thread, shared by all the libraries, plus the
-        workers of every pool) and ``oversubscribed``
-        (``concurrent_threads > cpus``).
+        workers of every pool), ``oversubscribed``
+        (``concurrent_threads > cpus``), ``physical_cores`` (``None`` if it
+        is not known) and ``uses_smt`` (some pool has more threads than
+        physical cores).
     """
     info = {
         "env": {name: os.environ.get(name) for name in THREAD_ENV_VARS},
@@ -74,6 +125,8 @@ def blas_info() -> dict:
         "total_threads": None,
         "concurrent_threads": None,
         "oversubscribed": None,
+        "physical_cores": physical_cores(),
+        "uses_smt": None,
     }
     try:
         from threadpoolctl import threadpool_info
@@ -95,6 +148,8 @@ def blas_info() -> dict:
     # a pool of n threads has n - 1 workers, the n-th is the calling thread
     info["concurrent_threads"] = 1 + sum(count - 1 for count in counts)
     info["oversubscribed"] = info["concurrent_threads"] > info["cpus"]
+    if info["physical_cores"] is not None:
+        info["uses_smt"] = max(counts, default=0) > info["physical_cores"]
     return info
 
 
@@ -119,6 +174,16 @@ def _warnings_for(info: dict) -> list:
             "BLAS calls can be orders of magnitude slower. Set "
             "OPENBLAS_NUM_THREADS (e.g. `make benchmark-dense THREADS=n`) so "
             "that the total does not exceed the CPUs."
+        )
+    if info["uses_smt"]:
+        messages.append(
+            f"a BLAS pool has more threads than the {info['physical_cores']} "
+            "physical cores available (it uses the SMT siblings). The large "
+            "dense operations do not gain from them, and the short and "
+            "frequent calls (DMRG, RPA, projections) can be slower than with "
+            "one thread per core: it depends on the machine and the "
+            "library. Compare with `make benchmark-dense "
+            f"THREADS={info['physical_cores']}`."
         )
     libraries = {pool["filepath"] for pool in pools}
     if len(libraries) > 1:
