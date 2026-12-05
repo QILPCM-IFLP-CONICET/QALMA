@@ -26,37 +26,37 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_to_n_body_operator-gibbs_sz_as_product-1]",
             "value": 26.16708488170383,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0427239 s; reference: 0.00163273 s"
          },
          {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 1.0777071327687968,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00175961 s; reference: 0.00163273 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 200.17535200257853,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.326833 s; reference: 0.00163273 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 400.2773625586334,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.653546 s; reference: 0.00163273 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 47.09865544476029,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0768995 s; reference: 0.00163273 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 1300.5534303575346,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 2.12346 s; reference: 0.00163273 s"
           }
         ]
@@ -86,43 +86,43 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_operator_to_n_body-gibbs_sz_as_product-1]",
             "value": 31.2510888656782,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.034473 s; reference: 0.0011031 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 1.0063906408923537,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00111015 s; reference: 0.0011031 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_operator_to_n_body-gibbs_sz_as_product-2]",
             "value": 1.1087501331472969,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00122306 s; reference: 0.0011031 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 189.66187032429525,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.209216 s; reference: 0.0011031 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 234.5832177119982,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.258768 s; reference: 0.0011031 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 43.1534710213747,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0476025 s; reference: 0.0011031 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 730.8670113024579,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.806218 s; reference: 0.0011031 s"
           }
         ]
@@ -152,43 +152,43 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_operator_to_n_body-gibbs_sz_as_product-1]",
             "value": 31.803836694023737,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0349 s; reference: 0.00109735 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 1.030747682382404,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00113109 s; reference: 0.00109735 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_operator_to_n_body-gibbs_sz_as_product-2]",
             "value": 1.1292640185306075,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0012392 s; reference: 0.00109735 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 191.3980267027432,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.210031 s; reference: 0.00109735 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 236.66975197578174,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.25971 s; reference: 0.00109735 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 44.53109169267963,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0488662 s; reference: 0.00109735 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 670.0550398195393,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.735286 s; reference: 0.00109735 s"
           }
         ]
@@ -218,43 +218,43 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_operator_to_n_body-gibbs_sz_as_product-1]",
             "value": 27.75037557665352,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0414785 s; reference: 0.0014947 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 0.864072525515965,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00129153 s; reference: 0.0014947 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_operator_to_n_body-gibbs_sz_as_product-2]",
             "value": 0.9561307056946323,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00142913 s; reference: 0.0014947 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 167.1747181627417,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.249876 s; reference: 0.0014947 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 208.38865887263523,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.311479 s; reference: 0.0014947 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 38.83255419224806,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0580431 s; reference: 0.0014947 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 613.4272889936506,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.916891 s; reference: 0.0014947 s"
           }
         ]
@@ -284,43 +284,43 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_operator_to_n_body-gibbs_sz_as_product-1]",
             "value": 38.36494165959009,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0668422 s; reference: 0.00174227 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 1.1967831677331782,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00208512 s; reference: 0.00174227 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_operator_to_n_body-gibbs_sz_as_product-2]",
             "value": 1.2144715552626801,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00211594 s; reference: 0.00174227 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 237.05264559601667,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.41301 s; reference: 0.00174227 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 289.16592462870096,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.503806 s; reference: 0.00174227 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 52.15049248889929,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0908604 s; reference: 0.00174227 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 741.6617734428498,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 1.29218 s; reference: 0.00174227 s"
           }
         ]
@@ -350,43 +350,43 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_operator_to_n_body-gibbs_sz_as_product-1]",
             "value": 27.758690505242495,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0405552 s; reference: 0.00146099 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 0.8660847328934869,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00126534 s; reference: 0.00146099 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_operator_to_n_body-gibbs_sz_as_product-2]",
             "value": 0.9478490969475215,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0013848 s; reference: 0.00146099 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 3.227749178465343,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00471571 s; reference: 0.00146099 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 6.500027720898904,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00949648 s; reference: 0.00146099 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 38.618884715874984,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0564218 s; reference: 0.00146099 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 554.0658402406159,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.809485 s; reference: 0.00146099 s"
           }
         ]
@@ -416,43 +416,43 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_operator_to_n_body-gibbs_sz_as_product-1]",
             "value": 39.87643624000483,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0689877 s; reference: 0.00173004 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 1.29530391817325,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00224092 s; reference: 0.00173004 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_operator_to_n_body-gibbs_sz_as_product-2]",
             "value": 1.2460888142298634,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00215578 s; reference: 0.00173004 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 4.428036262772056,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00766067 s; reference: 0.00173004 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 8.47203182818447,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0146569 s; reference: 0.00173004 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 54.417261932807484,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0941439 s; reference: 0.00173004 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 831.7405432688324,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 1.43894 s; reference: 0.00173004 s"
           }
         ]
@@ -482,43 +482,43 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_operator_to_n_body-gibbs_sz_as_product-1]",
             "value": 33.66611831496801,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0386585 s; reference: 0.00114829 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 1.0823389561836485,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00124284 s; reference: 0.00114829 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_operator_to_n_body-gibbs_sz_as_product-2]",
             "value": 1.2017112401893448,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00137991 s; reference: 0.00114829 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 3.681766801050258,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00422774 s; reference: 0.00114829 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 7.878040390473754,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00904628 s; reference: 0.00114829 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 41.587917686181484,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.047755 s; reference: 0.00114829 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 622.2298974979936,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.7145 s; reference: 0.00114829 s"
           }
         ]
@@ -548,43 +548,43 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_operator_to_n_body-gibbs_sz_as_product-1]",
             "value": 27.49055630229837,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0415574 s; reference: 0.0015117 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 0.8502873593614175,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00128538 s; reference: 0.0015117 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_operator_to_n_body-gibbs_sz_as_product-2]",
             "value": 0.9212500396894127,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00139265 s; reference: 0.0015117 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 2.925696039413111,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00442276 s; reference: 0.0015117 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 6.07297035911511,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00918049 s; reference: 0.0015117 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 37.836608021682515,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0571974 s; reference: 0.0015117 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 568.603152352837,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.859555 s; reference: 0.0015117 s"
           }
         ]
@@ -614,43 +614,43 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_operator_to_n_body-gibbs_sz_as_product-1]",
             "value": 27.79685238418143,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.053504 s; reference: 0.00192482 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 0.857702166744622,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00165092 s; reference: 0.00192482 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_operator_to_n_body-gibbs_sz_as_product-2]",
             "value": 0.9808891419539525,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00188804 s; reference: 0.00192482 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 3.6093197189020234,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0069473 s; reference: 0.00192482 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 6.728671014754801,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0129515 s; reference: 0.00192482 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 38.5316205860776,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0741665 s; reference: 0.00192482 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 518.8449025398742,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.998684 s; reference: 0.00192482 s"
           }
         ]
@@ -680,37 +680,37 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_to_n_body_operator-gibbs_sz_as_product-1]",
             "value": 9.66891072705859,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0146581 s; reference: 0.001516 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 0.4417969105604277,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.000669765 s; reference: 0.001516 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 3.520189287358232,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00533661 s; reference: 0.001516 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 7.079202402129861,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0107321 s; reference: 0.001516 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 37.78289408600753,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0572789 s; reference: 0.001516 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 499.66449912488036,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.757492 s; reference: 0.001516 s"
           }
         ]
@@ -740,37 +740,37 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_to_n_body_operator-gibbs_sz_as_product-1]",
             "value": 1.183474509055778,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00172312 s; reference: 0.00145599 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 0.33806929595678786,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.000492225 s; reference: 0.00145599 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 3.5433654284395275,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00515909 s; reference: 0.00145599 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 7.170660864503978,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0104404 s; reference: 0.00145599 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 38.76840040505402,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0564463 s; reference: 0.00145599 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 480.9154106505567,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.700207 s; reference: 0.00145599 s"
           }
         ]
@@ -800,37 +800,37 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_to_n_body_operator-gibbs_sz_as_product-1]",
             "value": 1.4437701306241415,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00155229 s; reference: 0.00107517 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 0.4468301203568513,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.000480417 s; reference: 0.00107517 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 4.143954846146659,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00445544 s; reference: 0.00107517 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 8.797299396433035,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00945857 s; reference: 0.00107517 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 47.76606703966823,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0513565 s; reference: 0.00107517 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 672.5889847922438,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.723145 s; reference: 0.00107517 s"
           }
         ]
@@ -860,37 +860,37 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_to_n_body_operator-gibbs_sz_as_product-1]",
             "value": 1.3059891526789913,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0016604 s; reference: 0.00127137 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 0.374264919002034,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00047583 s; reference: 0.00127137 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 3.942701731641998,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00501265 s; reference: 0.00127137 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 7.773479626585436,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.009883 s; reference: 0.00127137 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 43.380233267534116,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0551525 s; reference: 0.00127137 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 556.951756507484,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.708094 s; reference: 0.00127137 s"
           }
         ]
@@ -920,37 +920,37 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_to_n_body_operator-gibbs_sz_as_product-1]",
             "value": 1.17996755871,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00171423 s; reference: 0.00145278 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 0.33485558878990596,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.000486471 s; reference: 0.00145278 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 3.5926763783837794,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00521936 s; reference: 0.00145278 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 6.968835235349296,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0101242 s; reference: 0.00145278 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 38.44983388702624,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0558591 s; reference: 0.00145278 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 498.96878980180753,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.724891 s; reference: 0.00145278 s"
           }
         ]
@@ -980,37 +980,37 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_to_n_body_operator-gibbs_sz_as_product-1]",
             "value": 1.1793530083346755,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00223061 s; reference: 0.00189138 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 0.33824534355566493,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.000639752 s; reference: 0.00189138 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 3.6249720773294016,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00685622 s; reference: 0.00189138 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 6.729722592104781,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0127285 s; reference: 0.00189138 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 38.17446849122614,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0722026 s; reference: 0.00189138 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 476.9481726220519,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.902092 s; reference: 0.00189138 s"
           }
         ]
@@ -1040,37 +1040,37 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_to_n_body_operator-gibbs_sz_as_product-1]",
             "value": 1.3185865338530804,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00144969 s; reference: 0.00109943 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 0.36528867363126666,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.000401608 s; reference: 0.00109943 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 3.8415790071952176,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00422353 s; reference: 0.00109943 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 7.405996770967461,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00814234 s; reference: 0.00109943 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 42.64991700179402,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0468904 s; reference: 0.00109943 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 654.7798076227116,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.719881 s; reference: 0.00109943 s"
           }
         ]
@@ -1100,37 +1100,37 @@ window.BENCHMARK_DATA = {
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_to_n_body_operator-gibbs_sz_as_product-1]",
             "value": 1.413629617882898,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00249565 s; reference: 0.00176542 s"
           },
           {
             "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
             "value": 0.4214889374744996,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.000744105 s; reference: 0.00176542 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
             "value": 4.566146299471538,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.00806117 s; reference: 0.00176542 s"
           },
           {
             "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
             "value": 8.26719930669096,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0145951 s; reference: 0.00176542 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
             "value": 52.23395169426705,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 0.0922149 s; reference: 0.00176542 s"
           },
           {
             "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
             "value": 663.7526905785851,
-            "unit": "x reference (median)",
+            "unit": "time / reference (median, lower is better)",
             "extra": "median: 1.1718 s; reference: 0.00176542 s"
           }
         ]
