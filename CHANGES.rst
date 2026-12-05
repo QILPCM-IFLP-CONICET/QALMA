@@ -63,6 +63,18 @@ Operators
 Scalar products
 +++++++++++++++
 
+* The reduction of a dense term onto the overlap of a pair
+  (``DenseTermCache._reduce_dense``) is one matrix product with the entries of
+  the reference state on the rest of the sites, instead of one tensor
+  contraction per site: 8.9 us -> 2.3 us for the 3466 reductions of
+  ``local-adaptive-memory-2``. The scalar products with cold caches take
+  between 0.5 and 0.6 times as much for the square of the Hamiltonian
+  (``covariance`` benchmarks, ``N=10``; median 0.71 of the whole set), the
+  Gram matrices of the bases of 4 sites take 0.6 times as much (median 0.80
+  of the set), and the evolutions ``local-adaptive-memory-2`` and ``-3`` go from
+  314 ms to 290 ms and from 253 ms to 232 ms. The values agree with the
+  previous ones to round-off.
+
 * The fast covariance kernel evaluates a pair of terms, at least one of them
   dense, with a dot product of two cached vectors (the entries of
   :math:`\sigma_O A_O` and of :math:`B_O^T`, for the reduction onto the overlap

@@ -104,6 +104,7 @@ class DenseTermCache:
         self._left: Dict[Tuple[int, Tuple[str, ...], bool], NDArray] = {}
         self._right: Dict[Tuple[int, Tuple[str, ...]], NDArray] = {}
         self._blocks: Dict[Tuple[str, ...], NDArray] = {}
+        self._sigma_flat: Dict[Tuple[str, ...], NDArray] = {}
         self._nbytes = 0
 
     @property
@@ -270,25 +271,39 @@ class DenseTermCache:
         return vector
 
     def _reduce_dense(self, rep: _DenseTerm, overlap: Tuple[str, ...]) -> NDArray:
+        r"""Reduce a dense term onto ``overlap`` in one step.
+
+        With the axes of the tensor ordered as (kept rows, kept columns, rest
+        rows, rest columns), the reduction is the product of a matrix by the
+        entries of :math:`\sigma_R^T`, where :math:`\sigma_R` is the reference
+        state on the rest of the sites:
+        :math:`\mathrm{Tr}_R[\sigma_R A]_{ab} = \sum_{ij} A_{aibj}\,\sigma_{R,ji}`.
+        This takes one matrix product, instead of one contraction per site.
+        """
         tensor = rep.tensor
-        support = list(rep.support)
-        for pos in range(len(support) - 1, -1, -1):
-            site = support[pos]
-            if site in overlap:
-                continue
-            n_sites = len(support)
-            # Tr[sigma_s T] = sum_{ab} T[.., a, .., b, ..] sigma_s[b, a]
-            tensor = np.tensordot(
-                tensor, self.sigma(site).T, axes=([pos, n_sites + pos], [0, 1])
-            )
-            support.pop(pos)
+        support = rep.support
         n_sites = len(support)
-        if n_sites == 0:
-            return np.array([[complex(tensor)]])
-        order = [support.index(site) for site in overlap]
-        tensor = np.transpose(tensor, order + [n_sites + p for p in order])
-        dim = int(np.prod(tensor.shape[:n_sites]))
-        return tensor.reshape(dim, dim)
+        keep = [support.index(site) for site in overlap]
+        rest = [pos for pos in range(n_sites) if support[pos] not in overlap]
+        dim = 1
+        for pos in keep:
+            dim *= tensor.shape[pos]
+        if not rest:
+            order = keep + [n_sites + pos for pos in keep]
+            return np.transpose(tensor, order).reshape(dim, dim)
+        rest_sites = tuple(support[pos] for pos in rest)
+        sigma_t = self._sigma_flat.get(rest_sites)
+        if sigma_t is None:
+            sigma_t = self.sigma_block(rest_sites).T.ravel()
+            self._sigma_flat[rest_sites] = sigma_t
+        order = (
+            keep
+            + [n_sites + pos for pos in keep]
+            + rest
+            + [n_sites + pos for pos in rest]
+        )
+        matrix = np.transpose(tensor, order).reshape(dim * dim, sigma_t.size)
+        return (matrix @ sigma_t).reshape(dim, dim)
 
     def sigma_block(self, overlap: Tuple[str, ...]) -> NDArray:
         """Return the reference state on the sites of ``overlap`` (kron order).
