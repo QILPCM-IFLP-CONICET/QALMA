@@ -26,8 +26,12 @@ Operators
 * ``simplify`` of sums of products groups the products that act on the same
   small block (fewer than 6 sites) with Kronecker products of dense matrices,
   instead of building a ``BlockOperator`` and a ``Qobj`` for each product.
-  The square of ``-sx_total - sx_total^2/(N-1)`` takes half of the time:
-  42 ms -> 21 ms for ``N=10``, 177 ms -> 83 ms for ``N=20``.
+  The matrix of each product over its block is kept in the term, and the
+  ``Qobj`` of the block is built with ``fast_from_scipy``, so the algorithms
+  that simplify many sums that share terms (Gram-Schmidt) do not pay again for
+  them. The square of ``-sx_total - sx_total^2/(N-1)`` takes less than half of
+  the time: 42 ms -> 18 ms for ``N=10``, 177 ms -> 74 ms for ``N=20``; and
+  Gram-Schmidt of the two-body basis, 77 ms, is not slower.
 
 Scalar products
 +++++++++++++++
