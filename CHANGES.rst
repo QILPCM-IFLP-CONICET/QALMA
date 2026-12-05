@@ -98,7 +98,10 @@ Scalar products
   with the previous ones to round-off (1e-15). The cache also keeps a
   reference to the term of every new entry after being cleared by its size
   limits: before, the ``id`` of a term that could be freed was left in the
-  keys of the reductions.
+  keys of the reductions. The entries of the cache grow with the number of
+  terms: the scalar product of the square of the Hamiltonian with itself has
+  122 751 entries (58 MB) with 50 sites, and reaches
+  ``MAX_CACHE_ENTRIES`` at about 65 sites (see the comment of that constant).
 
 * The cache of the fast covariance kernel (``DenseTermCache``) is also bounded
   in memory: it is cleared when the arrays that it holds take more than

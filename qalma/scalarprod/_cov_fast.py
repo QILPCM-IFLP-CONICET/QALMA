@@ -58,6 +58,21 @@ from qalma.operators.states import ProductDensityOperator
 MAX_DENSE_SITES = 6
 
 #: The cache is cleared when it holds more entries than this.
+#:
+#: An entry is a term, a reduction, or one of the two vectors of a pair of
+#: terms (see :meth:`DenseTermCache.left_vector`), so a dense term that meets
+#: other terms on ``k`` different overlaps takes about ``3 k`` entries. Measured
+#: with the scalar product of the square of the Heisenberg Hamiltonian of a
+#: chain with itself (about ``N**2`` terms): 77 000 entries and 37 MB for
+#: 40 sites, 123 000 entries and 58 MB for 50, 179 000 and 85 MB for 60. The
+#: limit is reached at about 65 sites; beyond it the cache is cleared in the
+#: middle of the product, which stays correct but recomputes what was cleared.
+#: The memory is bounded by :data:`MAX_CACHE_BYTES`, that would be reached at
+#: about 560 000 entries: to use many sites with operators of that kind, raise
+#: this limit (``qalma.scalarprod._cov_fast.MAX_CACHE_ENTRIES = 500_000``; it is
+#: read each time that an entry is added). The scalar products of sums of local
+#: operators with a local perturbation, as in the time evolution, do not depend
+#: on the size of the system.
 MAX_CACHE_ENTRIES = 200_000
 
 #: The cache is cleared when the arrays that it holds take more bytes than
