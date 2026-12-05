@@ -83,6 +83,31 @@ the same commit, pass explicit files to the comparison tool::
     make benchmark-dense THREADS=4 BENCHMARK_FILE=bench_t4
     python tools/compare_benchmarks.py <json of t1> <json of t4>
 
+Reproducibility of the comparison
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``tools/compare_benchmarks.py`` flags the changes of the chosen statistic
+(``--stat``, the minimum of the rounds by default) beyond a tolerance (the
+``--threshold`` of 5%, plus the spread of the rounds if ``--spread stddev`` or
+``--spread iqr`` is given; none by default). To know how many of those flags are false
+alarms on a machine, run a set three times on the same commit, without changing
+the code, and give the files to ``tools/benchmark_reproducibility.py``::
+
+    for i in 1 2 3; do make benchmark-gaussian; done
+    python tools/benchmark_reproducibility.py .benchmarks/*/*_gaussian_bench_*_$(git rev-parse --short HEAD).json
+
+It prints the spread of the mean, the median and the minimum across the runs,
+and the fraction of the benchmarks that the comparison flags as slower for
+each statistic and each tolerance (standard deviation, interquartile range or
+none), with the same code and with a synthetic slowdown. It also prints the
+conditions of each file and its speed factor (the median time relative to the
+first file): if they differ, the runs were made at different speeds of the
+machine (power profile, temperature of a laptop, other jobs), and
+``--correct-drift`` divides the times of each run by its factor, and
+``--drop-slow 0.2`` discards the runs whose factor differs from the median one
+by more than 20% (a single run made while the machine was busy spoils all the
+pairs that include it).
+
 Writing benchmarks
 ~~~~~~~~~~~~~~~~~~
 

@@ -14,11 +14,12 @@ def compare_benchmarks(ref_bench, new_bench, threshold=0.05):
     Parameters
     ----------
     ref_bench, new_bench : dict
-        Map from the full name of each benchmark to ``(value, stddev)``, as
+        Map from the full name of each benchmark to ``(value, spread)``, as
         returned by :func:`load_benchmark`.
     threshold : float
         Relative change, with respect to the reference, that is tolerated
-        in addition to the sum of the standard deviations of both runs.
+        in addition to the sum of the spreads of both runs (zero by default,
+        see :func:`load_benchmark`).
 
     Returns
     -------
@@ -35,9 +36,8 @@ def compare_benchmarks(ref_bench, new_bench, threshold=0.05):
         mean_ref, std_ref = ref_bench[name]
         mean_new, std_new = new_bench[name]
         diff = mean_new - mean_ref
-        # just consider changes larger than a 5% relative to the
-        # worst case, plus the sum of the standard deviations of both
-        # cases:
+        # just consider changes larger than a relative ``threshold`` of the
+        # reference, plus the sum of the spreads of both cases:
         threshold_diff = std_ref + std_new + threshold * mean_ref
         if abs(diff) > threshold_diff:
             pct = abs(diff) / mean_ref * 100
@@ -161,11 +161,28 @@ def get_commit_hash(ref="HEAD"):
     )
 
 
-def load_benchmark(filename, stat="mean"):
-    """Load a ``--benchmark-save`` file as a map name -> (stat, stddev).
+#: Statistic used as the time of each benchmark by default. The minimum of the
+#: rounds is the most reproducible: in five runs of the same code of a set of
+#: 25 benchmarks (a laptop) its spread across runs was 2.7% (median over the
+#: benchmarks), against 4.2% for the median and 7.4% for the mean
+#: (``tools/benchmark_reproducibility.py``).
+DEFAULT_STAT = "min"
+
+#: Measure of the spread of the rounds that is added to the tolerance by
+#: default: none. With the standard deviation or the interquartile range the
+#: tolerance is so wide that a synthetic slowdown of 10% is flagged in 15-25% of
+#: the benchmarks; without a spread term, with the minimum, in 97% of them, with
+#: 3% of false alarms (same runs, threshold 5%).
+DEFAULT_SPREAD = "none"
+
+
+def load_benchmark(filename, stat=DEFAULT_STAT, spread=DEFAULT_SPREAD):
+    """Load a ``--benchmark-save`` file as a map name -> (stat, spread).
 
     ``stat`` is the statistic of ``bench["stats"]`` used as the time of each
-    benchmark (``"mean"``, ``"median"`` or ``"min"``).
+    benchmark (``"min"``, ``"median"`` or ``"mean"``). ``spread`` is the
+    measure of the dispersion of the rounds that the comparison adds to its
+    tolerance (``"stddev"``, ``"iqr"``, or ``"none"`` for zero).
     """
     with open(filename, "r") as f:
         data = json.load(f)
@@ -173,12 +190,12 @@ def load_benchmark(filename, stat="mean"):
     for bench in data["benchmarks"]:
         name = bench["fullname"]
         value = bench["stats"][stat]
-        stddev = bench["stats"]["stddev"]
-        result[name] = (value, stddev)
+        width = 0.0 if spread == "none" else bench["stats"][spread]
+        result[name] = (value, width)
     return result
 
 
-def _compare_files(ref_file, new_file, stat, threshold):
+def _compare_files(ref_file, new_file, stat, threshold, spread=DEFAULT_SPREAD):
     """Print the comparison of two files.
 
     Returns ``(regressions, comparable)``: the number of benchmarks that got
@@ -188,8 +205,8 @@ def _compare_files(ref_file, new_file, stat, threshold):
     comparable = check_profiled(ref_file, new_file) and comparable
     if not comparable:
         return 0, False
-    ref_bench = load_benchmark(ref_file, stat)
-    new_bench = load_benchmark(new_file, stat)
+    ref_bench = load_benchmark(ref_file, stat, spread)
+    new_bench = load_benchmark(new_file, stat, spread)
     lines, regressions = compare_benchmarks(ref_bench, new_bench, threshold)
     if not lines:
         print("No significant changes found.")
@@ -224,14 +241,23 @@ def main(argv=None):
         default=0.05,
         help=(
             "Relative change, with respect to the reference, tolerated in "
-            "addition to the standard deviations (default: 0.05)"
+            "addition to the spreads of both runs (default: 0.05)"
         ),
     )
     parser.add_argument(
         "--stat",
         choices=("mean", "median", "min"),
-        default="mean",
-        help="Statistic used as the time of each benchmark (default: mean)",
+        default=DEFAULT_STAT,
+        help=f"Statistic used as the time of each benchmark (default: {DEFAULT_STAT})",
+    )
+    parser.add_argument(
+        "--spread",
+        choices=("stddev", "iqr", "none"),
+        default=DEFAULT_SPREAD,
+        help=(
+            "Measure of the dispersion of the rounds added to the tolerance "
+            f"(default: {DEFAULT_SPREAD})"
+        ),
     )
     parser.add_argument(
         "--fail-on-regression",
@@ -270,7 +296,7 @@ def main(argv=None):
                     f"    Comparing {ref_file} ({reference}) to {new_file} (current branch)"
                 )
                 found, comparable = _compare_files(
-                    ref_file, new_file, args.stat, args.threshold
+                    ref_file, new_file, args.stat, args.threshold, args.spread
                 )
                 regressions += found
                 incomparable += not comparable
@@ -282,7 +308,7 @@ def main(argv=None):
     else:
         ref_file, new_file = args.files
         found, comparable = _compare_files(
-            ref_file, new_file, args.stat, args.threshold
+            ref_file, new_file, args.stat, args.threshold, args.spread
         )
         regressions += found
         incomparable += not comparable
