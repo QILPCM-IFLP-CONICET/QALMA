@@ -27,6 +27,7 @@ from qalma.operators.states.basic import (
 )
 from qalma.operators.states.product import ProductDensityOperator
 from qalma.operators.states.utils import k_by_site_from_operator
+from qalma.operators.utils import check_block_sites
 from qalma.qutip_tools.tools import is_diagonal_op, safe_exp_and_normalize
 
 __all__ = ["GibbsDensityOperator", "GibbsProductDensityOperator"]
@@ -364,15 +365,13 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
             :math:`K` evaluates to a scalar.
 
         """
+        check_block_sites(self.system, block)
         system = self.system
         all_sites = tuple(system.sites)
         if block is None:
             block = tuple(sorted(all_sites))
         n_kept = len(block)
         if n_kept < len(all_sites):
-            assert all(
-                site in all_sites for site in block
-            ), "sites must be in the (sub)system"
             block = block + tuple(
                 sorted((site for site in all_sites if site not in block))
             )
@@ -730,4 +729,5 @@ class GibbsProductDensityOperator(DensityOperatorMixin, Operator):
             ``block``.
 
         """
+        check_block_sites(self.system, block)
         return self.to_product_state().to_qutip(block)

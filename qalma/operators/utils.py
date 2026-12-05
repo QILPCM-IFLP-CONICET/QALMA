@@ -1,7 +1,7 @@
 """Utility functions used in Operator classes."""
 
 import logging
-from typing import Callable, Optional
+from typing import Callable, Optional, Tuple
 
 from qalma.settings import (
     QALMA_INFER_ARITHMETICS,
@@ -9,7 +9,35 @@ from qalma.settings import (
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["find_arithmetic_implementation", "register_dispatch_fallback"]
+__all__ = [
+    "check_block_sites",
+    "find_arithmetic_implementation",
+    "register_dispatch_fallback",
+]
+
+
+def check_block_sites(system, block: Optional[Tuple[str, ...]]) -> None:
+    """Check that the sites of ``block`` belong to ``system``.
+
+    This is the common validation of the argument ``block`` of ``to_qutip``:
+    a name that is not a site of the system is an error, not something to
+    ignore. Without a system (or without a block) there is nothing to check.
+
+    Raises
+    ------
+    KeyError
+        If ``block`` has a name that is not a site of ``system``.
+    """
+    if block is None or system is None:
+        return
+    sites = system.sites
+    unknown = [site for site in block if site not in sites]
+    if unknown:
+        raise KeyError(
+            f"to_qutip: {unknown} are not sites of the system "
+            f"(block={tuple(block)})."
+        )
+
 
 # Classes that, when no handler is registered for them, use the handlers of
 # another class (e.g. PauliStringOperator -> ProductOperator). This is

@@ -13,6 +13,7 @@ from scipy.linalg import expm as _scp_expm
 from scipy.linalg._matfuncs_inv_ssq import LogmExactlySingularWarning
 
 from qalma.model import SystemDescriptor
+from qalma.operators.utils import check_block_sites
 from qalma.qutip_tools.tools import (
     _to_array,
     fast_logm,
@@ -642,6 +643,7 @@ class ProductOperator(Operator):
             Full tensor-product operator over ``block``.
 
         """
+        check_block_sites(self.system, block)
         cached = self._to_qutip_cache.get(block, None)
         if cached is not None:
             return cached
@@ -926,6 +928,7 @@ class ScalarOperator(ProductOperator):
             bare scalar if ``block`` is an empty tuple.
 
         """
+        check_block_sites(self.system, block)
         system = self.system
         sites = system.sites
         if block is None:

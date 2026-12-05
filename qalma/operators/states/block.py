@@ -18,6 +18,7 @@ from qalma.operators.states.basic import (
     DensityOperatorMixin,
     DensityOperatorProtocol,
 )
+from qalma.operators.utils import check_block_sites
 
 logger = logging.getLogger(__name__)
 
@@ -204,6 +205,7 @@ class BlockDensityOperator(DensityOperatorMixin, BlockOperator):
             The normalized density matrix restricted to ``block``.
 
         """
+        check_block_sites(self.system, block)
         self.normalize()
         # set the prefactor temporarily to 1, because it should
         # not be taken into account in the conversion of a state.

@@ -17,6 +17,7 @@ from qalma.operators.product import (
     ProductOperator,
     ScalarOperator,
 )
+from qalma.operators.utils import check_block_sites
 from qalma.qutip_tools.tools import (
     decompose_qutip_operator,
     decompose_qutip_operator_hermitian,
@@ -446,6 +447,7 @@ class BlockOperator(Operator):
             `self.operator`.
 
         """
+        check_block_sites(self.system, block)
         site_names_dict = self.site_names
         site_names = sorted(site_names_dict, key=lambda x: site_names_dict[x])
         system = self.system

@@ -13,7 +13,7 @@
 - [x] Clean up the n-body projection implementation. A branch is consistently faster than Schmidt recursion for `n ≥ 2`. Keep `schmidt_dec_rest_last_qutip_operator`, which decomposes block operators into sums of products. Done (PRs #156, #159): the Schmidt and product recursions were removed; sums are projected through arrays (`qalma/projections/_dense_route.py`, following `ProductStateKernel`), with shared partial traces. `schmidt_dec_rest_last_qutip_operator` is kept.
 - [x] Make global operators load lazily to speed up operations on `SystemDescription` objects read from disk. Done: `global_operator(name)` evaluates only that operator (`test/models/test_lazy_global_operators.py`).
 - [x] Fix the handling of `QALMA_ALLTESTS=0`. Done: `test/env_flags.py` is the only parser of the flags of the suite.
-- [ ] Define the `to_qutip` policy for blocks.
+- [x] Define the `to_qutip` policy for blocks. Done: `block` is a minimum (the sites of the operator that are not in it go after it, for the arithmetic), its order is followed, and a name that is not a site of the system is a `KeyError` (`check_block_sites`, `test/test_to_qutip_block.py`). Not audited: the MPS (`MPSGSOperator`) beyond the check of the names.
 - [ ] Reconsider the validation tests that are enabled by `BENCHMARKS=1`. They were intentionally left enabled because the plan was to remove them, along with the `BENCHMARKS` variable, in favor of pytest's name-based filtering.
 - [ ] Consider unifying the extraction of operators into dense tensors of `qalma/projections/_dense_route.py` and `ProductStateKernel` (`product_kernel._flatten`). They follow different rules for long products.
 
