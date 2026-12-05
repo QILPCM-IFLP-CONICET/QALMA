@@ -21,6 +21,7 @@ from qalma.operators.utils import check_block_sites
 from qalma.qutip_tools.tools import (
     decompose_qutip_operator,
     decompose_qutip_operator_hermitian,
+    extend_and_permute,
     is_diagonal_op,
     is_empty_op,
     scalar_value,
@@ -452,7 +453,6 @@ class BlockOperator(Operator):
         site_names = sorted(site_names_dict, key=lambda x: site_names_dict[x])
         system = self.system
         sites = system.sites
-        operator_qutip: _Qobj = self.operator * self.prefactor
         if block is None:
             if len(sites) > 8:
                 logger.warning(
@@ -464,35 +464,38 @@ class BlockOperator(Operator):
             block = tuple(sorted(self.system.sites.keys()))
 
         if len(block) == 0 or list(block) == site_names:
-            return operator_qutip
+            return self.operator * self.prefactor
 
         # Look for sites in block that are not in site_names
         out_sites = tuple(
             (site for site in block if site not in site_names_dict and site in sites)
         )
         # Add identities and operators in block but not in site_names
+        extra_identities: Tuple[_Qobj, ...] = ()
         if out_sites:
             next_index: int = len(site_names)
             site_names_dict = site_names_dict.copy()
             site_names_dict.update(
                 {site: next_index + i for i, site in enumerate(out_sites)}
             )
-            extra_identities = (sites[site]["identity"] for site in out_sites)
-            operator_qutip = (
-                _tensor(operator_qutip, *extra_identities)
-                if site_names
-                else _tensor(*extra_identities)
-            )
+            extra_identities = tuple(sites[site]["identity"] for site in out_sites)
 
         # Add sites which are in site_names, but not in block
         block = block + tuple((site for site in site_names if site not in block))
         shuffle: List[int] = list(site_names_dict[site] for site in block)
-        assert len(shuffle) == len(
-            operator_qutip.dims[0]
-        ), f"len({shuffle})!=len({operator_qutip.dims[0]})"
-        if shuffle == sorted(shuffle):
-            return operator_qutip
-        return operator_qutip.permute(shuffle)
+        if not site_names:
+            # Operator without sites: only the identities.
+            result = _tensor(*extra_identities)
+            return result if shuffle == sorted(shuffle) else result.permute(shuffle)
+        assert len(shuffle) == len(self.operator.dims[0]) + len(
+            extra_identities
+        ), f"len({shuffle})!=len({self.operator.dims[0]}) + {len(extra_identities)}"
+        return extend_and_permute(
+            self.operator,
+            self.prefactor,
+            extra_identities,
+            None if shuffle == sorted(shuffle) else shuffle,
+        )
 
     def tr(self) -> complex:
         """Compute the trace."""

@@ -59,6 +59,16 @@ Operators
   (``local-adaptive-memory-2``, ``N=10``) went from 495-545 ms to 436-439 ms,
   and ``local-single-basis-first-order-2`` and ``-3`` from 36 to 34 ms and from
   57 to 52 ms.
+* ``BlockOperator.to_qutip`` extends and permutes the operator on the data of
+  the ``Qobj`` (``qalma.qutip_tools.tools.extend_and_permute``): the scaling by
+  the prefactor, the Kronecker products with the identities and the permutation
+  are applied to the qutip data, and the ``Qobj`` is built once, with cached
+  ``Dimensions``. The matrix, its dimensions and its data type are the same;
+  most of the time of ``qutip.tensor`` and ``Qobj.permute`` for these small
+  operators is spent building the dimensions from lists (17 us instead of 70 us
+  for the two extensions of a commutator). The adaptive MaxEnt evolution of the
+  benchmarks (``local-adaptive-memory-2``, ``N=10``, one BLAS thread) goes from
+  285-290 ms to 245 ms.
 
 Scalar products
 +++++++++++++++
