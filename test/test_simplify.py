@@ -165,3 +165,46 @@ def test_sum_as_blocks():
                     block not in visited
                 ), f"{block} is associated to more than a term"
                 visited.append(block)
+
+
+def _reference_sum_as_qobj(terms, block):
+    """The sum of products as a Qobj, built term by term (the original way)."""
+    return sum(term.to_qutip_operator().to_qutip(block) for term in terms)
+
+
+@pytest.mark.parametrize("local_spin", [None, 1])
+@pytest.mark.parametrize("block_size", [2, 3, 4])
+def test_sum_products_as_qobj_matches_term_by_term(local_spin, block_size):
+    """The dense Kronecker sum is the sum of the Qobj of each term."""
+    # pylint: disable=import-outside-toplevel
+    import numpy as np
+
+    from qalma import build_system
+    from qalma.operators import ProductOperator
+    from qalma.operators.simplify import _sum_products_as_qobj
+
+    options = {} if local_spin is None else {"local_S": local_spin}
+    system = build_system("open chain lattice", "spin", L=5, J=1.0, **options)
+    sites = tuple(system.sites)
+    block = tuple(sorted(sites[:block_size]))
+    rng = np.random.default_rng(block_size)
+    labels = ("Sx", "Sy", "Sz")
+    terms = []
+    for _ in range(6):
+        order = list(rng.permutation(block))  # the sites are not in block order
+        factors = {
+            site: system.site_operator(labels[rng.integers(3)], site).to_qutip((site,))
+            for site in order
+        }
+        prefactor = complex(rng.normal(), rng.normal())
+        terms.append(
+            ProductOperator(
+                {site: factor.full() for site, factor in factors.items()},
+                prefactor,
+                system,
+            )
+        )
+    result = _sum_products_as_qobj(system, block, terms)
+    expected = _reference_sum_as_qobj(terms, block)
+    assert result.dims == expected.dims
+    assert np.abs(result.full() - expected.full()).max() < 1e-12

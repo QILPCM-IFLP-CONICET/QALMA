@@ -257,3 +257,50 @@ def test_local_states_read_without_qutip_conversion(chain, monkeypatch):
     cache = _cov_fast.DenseTermCache(fresh)
     for site in sites:
         assert np.allclose(cache.sigma(site), expected[site], atol=1e-14)
+
+
+def _cache_nbytes(cache):
+    """Bytes of the arrays of the cache, computed from its content."""
+    total = sum(
+        _cov_fast._representation_nbytes(rep) for _, rep in cache._terms.values()
+    )
+    return total + sum(matrix.nbytes for matrix in cache._reduced.values())
+
+
+def test_cache_counts_its_bytes(chain, cases):
+    """``nbytes`` is the size of the arrays that the cache holds."""
+    system, sites, ops, ham = chain
+    rho, cases_ops = cases
+    cache = _cov_fast.DenseTermCache(rho)
+    assert cache.nbytes == 0
+    for name in ("hamiltonian", "dense_block", "three_body"):
+        op = cases_ops[name].simplify().flat()
+        _cov_fast.fast_cov_prod_sp(rho, op, op, True, cache)
+    assert cache.nbytes > 0
+    assert cache.nbytes == _cache_nbytes(cache)
+    cache.clear()
+    assert cache.nbytes == 0
+
+
+def test_cache_is_bounded_in_bytes(chain, cases, monkeypatch):
+    """The cache is cleared when it exceeds its byte limit, and the values do
+    not change."""
+    system, sites, ops, ham = chain
+    rho, cases_ops = cases
+    limit = 40_000
+    monkeypatch.setattr(_cov_fast, "MAX_CACHE_BYTES", limit)
+    cache = _cov_fast.DenseTermCache(rho)
+    clears = []
+    original_clear = cache.clear
+    monkeypatch.setattr(cache, "clear", lambda: (clears.append(1), original_clear()))
+    largest = 0
+    for name in ("ham_squared", "dense_block", "three_body", "hamiltonian"):
+        op = cases_ops[name].simplify().flat()
+        # hermitian=False: the dense block of the cases is not hermitian.
+        value = _cov_fast.fast_cov_prod_sp(rho, op, op, False, cache)
+        assert value == pytest.approx(np.real(exact_cov(rho, op, op, sites)), abs=1e-10)
+        largest = max(largest, cache.nbytes)
+        assert cache.nbytes <= limit
+        assert cache.nbytes == _cache_nbytes(cache)
+    assert clears, "the limit was never reached: use a smaller one"
+    assert largest > 0.5 * limit

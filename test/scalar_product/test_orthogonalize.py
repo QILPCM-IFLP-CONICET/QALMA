@@ -122,6 +122,20 @@ def test_orthogonalize_empty_basis(method_name):
     assert not list(ORTHOGONALIZERS[method_name]([], scalar_product))
 
 
+def test_orthogonalize_svd_empty_basis_does_not_call_sqrtm(monkeypatch):
+    """Old versions of scipy fail in ``sqrtm`` with an empty matrix: the empty
+    basis must not reach it."""
+    import qalma.scalarprod.orthogonalize as module
+
+    def sqrtm_not_empty(matrix, *args, **kwargs):
+        assert np.size(matrix) > 0, "sqrtm of an empty matrix"
+        return np.linalg.cholesky(matrix)
+
+    monkeypatch.setattr(module, "_sqrtm", sqrtm_not_empty)
+    scalar_product = SCALAR_PRODUCTS["hilbert-schmidt"]
+    assert list(orthogonalize_basis_svd([], scalar_product)) == []
+
+
 SINGULAR_BASES = {
     "collinear": [SX_A, 2 * SX_A],
     "dependent": [SX_A, SY_A, SX_A + 2 * SY_A],
@@ -222,3 +236,61 @@ def test_build_hermitian_basis_only_null_operators():
     new_basis, coeffs = build_hermitian_basis([ZERO, 0 * ZERO])
     assert not new_basis
     assert coeffs.shape == (2, 0)
+
+
+def _reference_combinations(basis, sp, method):
+    """The operators of the Cholesky and symmetric methods, with every term
+    of the linear combinations (the original implementation)."""
+    from scipy.linalg import sqrtm
+
+    gram = gram_matrix(basis, sp)
+    n = len(basis)
+    if method == "cholesky":
+        l_inv = np.linalg.inv(np.linalg.cholesky(gram))
+        return [sum(basis[s] * l_inv[i, s] for s in range(i + 1)) for i in range(n)]
+    inv_sqrt = sqrtm(np.linalg.inv(gram))
+    return [sum(inv_sqrt[j][i] * basis[j] for j in range(n)) for i in range(n)]
+
+
+#: A basis whose Gram matrix has many zero entries.
+STRUCTURED_BASIS = [SX_A, SY_A, SZ_A, SX_B, SY_B, SX_A * SX_B, SY_A * SX_B]
+
+
+@pytest.mark.parametrize(
+    "basis", [BASIS, STRUCTURED_BASIS], ids=["dense", "structured"]
+)
+@pytest.mark.parametrize("sp_name", list(SCALAR_PRODUCTS))
+@pytest.mark.parametrize("method", ["cholesky", "svd"])
+def test_orthogonalization_matches_the_full_linear_combinations(method, sp_name, basis):
+    """Dropping the terms with null coefficients does not change the result."""
+    sp = SCALAR_PRODUCTS[sp_name]
+    function = ORTHOGONALIZERS[method]
+    result = function(list(basis), sp)
+    expected = _reference_combinations(list(basis), sp, method)
+    for new, old in zip(result, expected):
+        assert operator_distance(new, old) < 1e-10
+
+
+def test_orthogonalization_does_not_build_null_terms():
+    """The operators of the result have only the terms with nonzero weight.
+
+    The two-body operators between neighbours have a covariance Gram matrix
+    with many zeros that are not exact (rounding errors of the inverse), which
+    used to make every orthogonalized operator a sum of all the terms.
+    """
+    labels = ("Sx", "Sy", "Sz")
+    sites = sorted(SYSTEM.sites)[:3]
+    basis = [
+        SYSTEM.site_operator(a, site_1) * SYSTEM.site_operator(b, site_2)
+        for site_1, site_2 in zip(sites[:-1], sites[1:])
+        for a in labels
+        for b in labels
+    ]
+    sp = fetch_covar_scalar_product(
+        TEST_CASES_STATES["ProductGibbs from One body, hermitian"]
+    )
+    for function in (orthogonalize_basis_svd, orthogonalize_basis_cholesky):
+        result = function(list(basis), sp)
+        assert gram_error(result, sp) < 1e-8
+        for new in result:
+            assert len(getattr(new, "terms", (new,))) <= 4

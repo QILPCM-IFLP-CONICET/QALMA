@@ -20,8 +20,41 @@ States
   recomputed if ``k`` is replaced, and the callers receive copies. The memory
   is ``16 * 4**sites`` bytes (1 MB with 8 sites).
 
+Operators
++++++++++
+
+* ``simplify`` of sums of products groups the products that act on the same
+  small block (fewer than 6 sites) with Kronecker products of dense matrices,
+  instead of building a ``BlockOperator`` and a ``Qobj`` for each product.
+  The square of ``-sx_total - sx_total^2/(N-1)`` takes half of the time:
+  42 ms -> 21 ms for ``N=10``, 177 ms -> 83 ms for ``N=20``.
+
 Scalar products
 +++++++++++++++
+
+* The cache of the fast covariance kernel (``DenseTermCache``) is also bounded
+  in memory: it is cleared when the arrays that it holds take more than
+  ``qalma.scalarprod._cov_fast.MAX_CACHE_BYTES`` (256 MiB). The limit on the
+  number of entries did not bound the memory: the tensors of the dense terms
+  take up to 64 KiB, so 200 000 entries could take several GiB in a scalar
+  product used with many different operators. The time of the kernel does not
+  change (140 ms and 142 ms for the scalar product of the square of the
+  Hamiltonian with itself, 20 sites).
+
+* ``orthogonalize_basis_svd`` and ``orthogonalize_basis_cholesky`` do not
+  build the terms of the linear combinations whose coefficient is zero within
+  the rounding errors (below ``1e-14`` times the largest entry), and the
+  symmetric method computes ``sqrtm`` of the inverse Gram matrix once, and not
+  once for each coefficient. The inverse of the Gram matrix of a structured
+  basis has many of these coefficients, and they made each operator of the
+  result a sum of as many terms as operators in the basis, which made the
+  verification of the orthonormality (the largest cost) slow. With the 45
+  nearest-neighbour two-body operators of the first 6 sites of a 20 site chain: covariance, SVD
+  592 ms -> 37 ms and Cholesky 115 ms -> 28 ms. The default method
+  (Gram-Schmidt) is not changed, and the results are the same within rounding
+  errors. ``orthogonalize_basis_svd`` returns an empty list for an empty basis
+  without calling ``scipy.linalg.sqrtm``, which fails with empty matrices in
+  old versions of scipy.
 
 * The fast covariance kernel reads the dense local factors of the product
   state, instead of building the ``Qobj`` of every site first. The first
