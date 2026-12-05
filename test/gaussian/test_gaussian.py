@@ -278,3 +278,26 @@ def test_bogoliubov_reduced_diagonalizes_the_form(gap):
     np.testing.assert_allclose(
         system.contractions, system.contractions.conj().T, atol=1e-12
     )
+
+
+def test_bogoliubov_transformation_of_empty_form_without_triangular_solve(
+    monkeypatch,
+):
+    """The empty form (no modes) is handled without calling scipy's
+    triangular solver, which fails on empty systems in old versions."""
+    # pylint: disable=import-outside-toplevel
+    import scipy.linalg
+
+    from qalma.gaussian import bogoliubov_transformation
+
+    def failing_solve(a, *args, **kwargs):
+        if np.asarray(a).size == 0:
+            raise ValueError("illegal value in 7th argument of internal trtrs")
+        raise AssertionError("unexpected call")
+
+    monkeypatch.setattr(scipy.linalg, "solve_triangular", failing_solve)
+    lam, t_mat = bogoliubov_transformation(np.zeros((0, 0), dtype=complex))
+    assert lam.shape == (0,)
+    assert t_mat.shape == (0, 0)
+    lam, t_mat, n_zero, _ = bogoliubov_reduced(np.zeros((0, 0), dtype=complex))
+    assert (lam.shape, t_mat.shape, n_zero) == ((0,), (0, 0), 0)

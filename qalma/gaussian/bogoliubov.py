@@ -60,6 +60,9 @@ def bogoliubov_transformation(h_mat: np.ndarray) -> Tuple[np.ndarray, np.ndarray
         If ``h_mat`` is not positive definite (unstable quadratic form).
     """
     n_half = h_mat.shape[0] // 2
+    if n_half == 0:
+        # Old versions of scipy fail with empty triangular systems.
+        return np.zeros(0), np.zeros((0, 0), dtype=complex)
     try:
         chol = np.linalg.cholesky(h_mat)
     except np.linalg.LinAlgError as err:
