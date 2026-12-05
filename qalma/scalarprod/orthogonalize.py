@@ -24,6 +24,33 @@ from qalma.scalarprod.gram import gram_matrix
 
 __all__ = ["build_hermitian_basis", "orthogonalize_basis", "operator_components"]
 
+#: Coefficients below this value, relative to the largest one of the
+#: transformation matrix, are dropped from the linear combinations.
+_COMBINATION_RTOL = 1.0e-14
+
+
+def _linear_combinations(basis, matrix, rows_are_new: bool):
+    """Build the operators of the transformed basis.
+
+    ``new[i] = sum_s matrix[i, s] * basis[s]`` if ``rows_are_new`` is true,
+    otherwise ``new[i] = sum_s matrix[s, i] * basis[s]``. The terms with a
+    coefficient that is zero within the rounding errors of the matrix
+    (``_COMBINATION_RTOL`` times its largest entry) are not built: the inverse
+    of the Gram matrix of a structured basis is full of them, and they would
+    make every operator of the result (and every scalar product that involves
+    it, as in the verification of the orthonormality) a sum of as many terms
+    as operators in the basis.
+    """
+    coeffs = np.asarray(matrix)
+    if not rows_are_new:
+        coeffs = coeffs.T
+    cutoff = _COMBINATION_RTOL * np.abs(coeffs).max(initial=0.0)
+    result = []
+    for row in coeffs:
+        terms = [row[s] * basis[s] for s in np.flatnonzero(np.abs(row) > cutoff)]
+        result.append(sum(terms) if terms else 0 * basis[0])
+    return result
+
 
 def build_hermitian_basis(basis, sp=lambda x, y: ((x.dag() * y).tr())):
     r"""Build a basis of hermitian operators.
@@ -317,10 +344,7 @@ def orthogonalize_basis_cholesky(basis, sp: Callable, tol: float = 1.0e-5):
 
     # Construct the orthogonalized basis by linear combinations of
     # the original basis
-    orth_basis = [
-        sum(local_basis[s] * l_inv[i, s] for s in range(i + 1))
-        for i in range(len(local_basis))
-    ]
+    orth_basis = _linear_combinations(local_basis, l_inv, rows_are_new=True)
     # Verify the orthogonality by checking that the Gram matrix is
     # approximately the identity matrix
     assert (
@@ -374,13 +398,8 @@ def orthogonalize_basis_svd(basis, sp: Callable, tol: float = 1.0e-5):
 
     # Construct the orthogonalized basis by linear combinations of
     # the original basis
-    orth_basis = [
-        sum(
-            _sqrtm(inv_gram_matrix)[j][i] * local_basis[j]
-            for j in range(len(local_basis))
-        )
-        for i in range(len(local_basis))
-    ]
+    inv_sqrt_gram = _sqrtm(inv_gram_matrix)
+    orth_basis = _linear_combinations(local_basis, inv_sqrt_gram, rows_are_new=False)
 
     # Verify the orthogonality by checking that the Gram matrix is
     # approximately the identity matrix
