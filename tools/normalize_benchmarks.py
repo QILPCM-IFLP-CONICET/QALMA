@@ -54,7 +54,7 @@ def normalize(data: dict, stat: str = "median") -> List[dict]:
         entries.append(
             {
                 "name": bench["fullname"],
-                "unit": f"x reference ({stat})",
+                "unit": f"time / reference ({stat}, lower is better)",
                 "value": seconds / reference,
                 "extra": f"{stat}: {seconds:.6g} s; reference: {reference:.6g} s",
             }
