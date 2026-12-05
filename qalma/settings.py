@@ -25,6 +25,7 @@ LATTICE_LIB_FILE = f"{ROOT_DIR}/lib/lattices.xml"
 MODEL_LIB_FILE = f"{ROOT_DIR}/lib/models.xml"
 
 # set the level of verbosity in the warnings and error messages
+# (used by the helpers of the test suite)
 VERBOSITY_LEVEL = 2
 QALMA_INFER_ARITHMETICS = False
 QALMA_ALLOW_OVERWRITE_BINDINGS = False
