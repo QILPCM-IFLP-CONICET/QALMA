@@ -537,6 +537,13 @@ The times are for one call with ``CHAIN_SIZE=20``, unless said otherwise.
 Bug fixes
 +++++++++
 
+* The operator implementation of ``variational_quadratic_mfa`` (blocks of more
+  than 6 sites and unknown operator types) truncated the modes a second time,
+  using the weights normalized with the norm of each generator, which are not
+  degenerate inside a multiplet. With ``numfields=4`` or ``6`` it used 4 or 6
+  modes in a Heisenberg chain where the implementation with arrays uses 9. It
+  keeps now the modes selected by the weights of the quadratic form, so both
+  implementations use the same ones.
 * ``variational_quadratic_mfa`` extends ``numfields`` to include the modes of
   the quadratic form whose weight is degenerate with the last one kept (weights
   that differ by less than a relative ``1e-8``), as its documentation said. Before,
