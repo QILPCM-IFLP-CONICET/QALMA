@@ -204,10 +204,12 @@ class PauliStringOperator(ProductOperator):
 
     Examples
     --------
+    >>> from qalma import build_spin_chain
+    >>> from qalma.operators.pauli import PauliStringOperator
     >>> system = build_spin_chain(4)
     >>> p = PauliStringOperator({"1[0]": "X", "1[1]": "Z"}, 0.5, system)
     >>> q = PauliStringOperator.from_label("YZII", system)
-    >>> p * q          # (-0.5j) Z@1[0]
+    >>> product = p * q  # (-0.5j) Z@1[0]
     """
 
     code: int

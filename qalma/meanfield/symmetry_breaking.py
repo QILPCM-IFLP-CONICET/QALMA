@@ -138,25 +138,38 @@ def symmetry_breaking_mfa(
 
     Examples
     --------
-    Basic use (single random restart, no warm start):
+    Basic use (random restarts, no warm start). At low temperature the
+    optimum has a lower free energy than the fully mixed state:
 
-    >>> from qalma.meanfield import symmetry_breaking_mfa
+    >>> from qalma import build_system
+    >>> from qalma.meanfield import compute_free_energy, symmetry_breaking_mfa
+    >>> from qalma.operators.states import ProductDensityOperator
+    >>> system = build_system("chain lattice", "spin", L=4)
+    >>> ham = system.global_operator("Hamiltonian")
+    >>> beta = 4.0
     >>> sigma = symmetry_breaking_mfa(
     ...     beta * ham, system,
     ...     numfields=6, epsilon=1e-3, n_attempts=3, seed=42,
     ... )
-    >>> print(f"F = {compute_free_energy(sigma, beta * ham):.6f}")
+    >>> sigma_mixed = ProductDensityOperator({}, system=system)
+    >>> bool(
+    ...     compute_free_energy(sigma, beta * ham)
+    ...     < compute_free_energy(sigma_mixed, beta * ham)
+    ... )
+    True
 
-    Use in a parameter sweep (warm start + random restarts):
+    Use in a parameter sweep (warm start + random restarts). ``ham_0``,
+    ``zeeman`` and ``field_values`` are the Hamiltonian without field, the
+    operator that couples to the field, and the values of the field:
 
-    >>> sigma_prev = None
-    >>> for B in field_values:
-    ...     ham_B = ham_0 + zeeman * B
-    ...     sigma = symmetry_breaking_mfa(
-    ...         beta * ham_B, system,
-    ...         numfields=6, n_attempts=3, sigma_ref=sigma_prev,
-    ...     )
-    ...     sigma_prev = sigma
+    >>> sigma_prev = None  # doctest: +SKIP
+    >>> for B in field_values:  # doctest: +SKIP
+    ...     ham_B = ham_0 + zeeman * B  # doctest: +SKIP
+    ...     sigma = symmetry_breaking_mfa(  # doctest: +SKIP
+    ...         beta * ham_B, system,  # doctest: +SKIP
+    ...         numfields=6, n_attempts=3, sigma_ref=sigma_prev,  # doctest: +SKIP
+    ...     )  # doctest: +SKIP
+    ...     sigma_prev = sigma  # doctest: +SKIP
     """
 
     rng = np.random.default_rng(seed)

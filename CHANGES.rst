@@ -544,6 +544,10 @@ Bug fixes
   (``test/test_spin_algebra.py``). Results that are odd in ``Sy`` (for
   instance the expectation value of a chiral term ``Sx*(Sy*Sz - Sz*Sy)``)
   change sign with respect to previous versions.
+* ``compute_t_score`` raised an ``AssertionError`` when ``_f_exact`` was not
+  given: the default value was ``+log Z`` while the function (and its tests)
+  use the free energy ``-log Z``, as ``f_mf`` is the variational free energy.
+  The default is now ``-log Z`` and the docstring describes the convention.
 * ``ProductDensityOperator * ProductDensityOperator`` multiplied the factors
   of the first state in place (``*=`` on a shallow copy of the arrays), and
   element by element instead of as matrices. It was hidden because the
@@ -851,6 +855,12 @@ Changes
 Documentation
 +++++++++++++
 
+* The examples of the docstrings of ``variational_free_energy``,
+  ``symmetry_breaking_mfa``, ``compute_t_score``, ``compute_variance``,
+  ``PauliStringOperator`` and ``project_time_reversal`` are self-contained and
+  run. Before, they used undefined names, and the second example of
+  ``compute_t_score`` built a product state from a two-body operator.
+  ``test/test_doctests.py`` runs them.
 * New section "Threads of the linear algebra library" in
   ``docs/user/configuration.rst``: the threads of all the BLAS libraries add
   up, and the total should not exceed the physical cores.
