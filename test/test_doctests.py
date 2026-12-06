@@ -15,6 +15,7 @@ MODULES_WITH_EXAMPLES = [
     "qalma.meanfield.symmetry_breaking",
     "qalma.meanfield.variational",
     "qalma.operators.pauli",
+    "qalma.operators.quadratic.build",
     "qalma.operators.states.basic",
     "qalma.projections.symmetries",
     "qalma.utils.convexfit",

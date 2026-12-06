@@ -433,6 +433,7 @@ def build_quadratic_form_from_operator(
     sort_fn: Optional[Callable[[float], float]] = None,
     sort_imag_fn: Optional[Callable[[float], float]] = None,
     count: Optional[int] = None,
+    extend_degenerate: bool = False,
 ) -> QuadraticFormOperator:
     r"""Decompose ``operator`` into a :class:`QuadraticFormOperator`.
 
@@ -478,11 +479,16 @@ def build_quadratic_form_from_operator(
         to the ``numfields`` parameter of
         :func:`~qalma.meanfield.variational.variational_quadratic_mfa`.
         If ``None``, all terms above the numerical tolerance are kept.
+    extend_degenerate : bool, optional
+        If ``True``, ``count`` is extended to include the terms whose weight is
+        degenerate with the last one kept, so that a multiplet is not split.
+        The default is ``False``.
 
     Returns
     -------
     QuadraticFormOperator
-        The decomposed operator with at most ``count`` quadratic terms.
+        The decomposed operator with ``count`` quadratic terms, or the number
+        of terms that ``count`` is extended to if ``extend_degenerate`` is set.
 
     Notes
     -----
@@ -572,6 +578,7 @@ def build_quadratic_form_from_operator(
                 sigma_ref=sigma_ref,
                 sort_fn=sfn,
                 count=count,
+                extend_degenerate=extend_degenerate,
             )
             * w
             for op, w, sfn in (
@@ -604,7 +611,13 @@ def build_quadratic_form_from_operator(
 
     weights, qf_basis = basis_and_weights(
         decompose_matrix(
-            qf_array, local_basis, local_basis_offsets, system, sort_fn, count
+            qf_array,
+            local_basis,
+            local_basis_offsets,
+            system,
+            sort_fn,
+            count,
+            extend_degenerate,
         )
     )
 
@@ -670,6 +683,45 @@ def basis_and_weights(qf_basis_list: List[List[Operator]]):
     )
 
 
+#: Relative difference below which two eigenvalues of a quadratic form are
+#: considered degenerate (members of the same multiplet).
+DEGENERACY_RTOL = 1e-8
+
+
+def count_with_degenerate(values, count: Optional[int]) -> Optional[int]:
+    """Extend ``count`` to include the values degenerate with the last one kept.
+
+    Parameters
+    ----------
+    values : sequence of float
+        The values, in the order in which they are selected.
+    count : int or None
+        The number of values to keep. ``None`` keeps all of them.
+
+    Returns
+    -------
+    int or None
+        ``count``, increased while the next value differs from ``values[count - 1]``
+        by less than ``max(QALMA_TOLERANCE, DEGENERACY_RTOL * |values[count - 1]|)``.
+        If ``count`` is ``None``, ``0`` or not smaller than ``len(values)``, it
+        is returned unchanged.
+
+    Examples
+    --------
+    >>> count_with_degenerate([-3.0, -2.0, -2.0, -2.0, -1.0], 2)
+    4
+    >>> count_with_degenerate([-3.0, -2.0, -1.5], 2)
+    2
+    """
+    if count is None or count <= 0 or count >= len(values):
+        return count
+    reference = values[count - 1]
+    tol = max(QALMA_TOLERANCE, DEGENERACY_RTOL * abs(reference))
+    while count < len(values) and abs(values[count] - reference) <= tol:
+        count += 1
+    return count
+
+
 def decompose_matrix(
     qf_array: np.ndarray,
     local_basis,
@@ -677,6 +729,7 @@ def decompose_matrix(
     system: SystemDescriptor,
     sort_fn: Optional[Callable[[float], float]] = None,
     count: Optional[int] = None,
+    extend_degenerate: bool = False,
 ):
     r"""Diagonalise the coupling matrix and build one-body mode operators.
 
@@ -708,6 +761,10 @@ def decompose_matrix(
     count : int or None, optional
         Maximum number of modes to return.  ``None`` returns all modes whose
         eigenvalue exceeds :data:`~qalma.settings.QALMA_TOLERANCE`.
+    extend_degenerate : bool, optional
+        If ``True``, ``count`` is extended to include all the modes that are
+        degenerate with the last one (see :func:`count_with_degenerate`), so
+        that a multiplet is not split. The default is ``False``.
 
     Returns
     -------
@@ -727,6 +784,8 @@ def decompose_matrix(
         e_vals = np.array([e_val for e_val, e_vec in sorted_eval_evec])
         e_vecs = np.array([e_vec for e_val, e_vec in sorted_eval_evec])
 
+    if extend_degenerate:
+        count = count_with_degenerate(e_vals, count)
     if count is not None and len(e_vals) > count:
         e_vals = e_vals[:count]
         e_vecs = e_vecs[:count]
