@@ -66,7 +66,11 @@ def _(value: complex, qf_operator: QuadraticFormOperator):
     if offset is not None:
         offset = value * offset
     return QuadraticFormOperator(
-        qf_operator.basis, qf_operator.weights, qf_operator.system, linear_term, offset
+        qf_operator.basis,
+        tuple(w * value for w in qf_operator.weights),
+        qf_operator.system,
+        linear_term,
+        offset,
     )
 
 

@@ -537,6 +537,9 @@ The times are for one call with ``CHAIN_SIZE=20``, unless said otherwise.
 Bug fixes
 +++++++++
 
+* ``number * QuadraticFormOperator`` did not scale the quadratic part (only
+  the linear term and the offset), so ``2 * Q`` was wrong. The other products
+  (``Q * number``, with ``ScalarOperator``) were correct.
 * ``to_qutip(block)`` raises ``KeyError``, with the names that are not sites
   of the system, in all the operators and states. Before, ``ProductOperator``
   (and the sums of products) ignored them without any warning, so a mistyped
