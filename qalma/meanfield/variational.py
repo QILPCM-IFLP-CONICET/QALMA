@@ -94,17 +94,19 @@ def compute_t_score(
     k : Operator
         The target generator: the exact state is :math:`\rho = e^{-k}/Z`.
     _f_exact : Optional[float]
-        The value of :math:`\ln{\rm Tr}[e^{-k}]` (i.e. :math:`+\log Z_k`,
-        **positive** sign convention).  If not given, it is computed exactly.
+        The exact free energy :math:`-\ln{\rm Tr}[e^{-k}]` (i.e.
+        :math:`-\log Z_k`, in units of ``k``), the minimum of the variational
+        free energy :math:`F[\sigma]`. If not given, it is computed exactly.
 
     Returns
     -------
     tscore : float
         The T-score.  Always :math:`\ge 0`.
     f_mf : float
-        :math:`{\rm Tr}[\sigma(k-\kappa)]`, the mean of :math:`\hat{F}`
-        under :math:`\sigma` (without the :math:`\ln Z` shift).
-        Useful as a sanity check.
+        The variational free energy :math:`F[\sigma]={\rm Tr}[\sigma(k+\ln\sigma)]`,
+        that is the mean of :math:`\hat{F}` under :math:`\sigma` without the
+        :math:`\ln Z` shift. It is never smaller than ``_f_exact``, so it is
+        useful as a sanity check.
     var_f : float
         :math:`\operatorname{Var}_\sigma(\hat{F})`, the numerator of the
         T-score.
@@ -125,25 +127,32 @@ def compute_t_score(
     >>> tscore, mean_F, var_F = compute_t_score(sigma, sz_total)
     >>> tscore
     0.0
-    >>> sigma_ham = GibbsProductDensityOperator(ham)
-    >>> tscore, mean_F, var_F = compute_t_score(sigma_ham, ham)
-    >>> tscore
-    0.0
+
+    For a Hamiltonian with interactions the product states are only an
+    approximation, and the T-score is positive:
+
+    >>> from qalma.meanfield import variational_quadratic_mfa
+    >>> sigma_var = variational_quadratic_mfa(ham)
+    >>> tscore, mean_F, var_F = compute_t_score(sigma_var, ham)
+    >>> bool(tscore > 0)
+    True
     """
     kappa = -sigma.logm()
     f_hat = (k - kappa).simplify()
     mean_f, mean_fsq = cast(np.ndarray, sigma.expect([f_hat, f_hat**2]))
     size = len(f_hat.acts_over())
     var_f = mean_fsq - mean_f**2
-    # if not given, compute log Z_k = log Tr[e^{-k}]
+    # if not given, compute the exact free energy -log Z_k = -log Tr[e^{-k}]
     if _f_exact is None:
-        _, _f_exact = safe_exp_and_normalize(-k.to_qutip(tuple()))
+        _, log_z = safe_exp_and_normalize(-k.to_qutip(tuple()))
         k_acts_over = k.acts_over()
-        _f_exact += sum(
+        log_z += sum(
             np.log(dim)
             for site, dim in k.system.dimensions.items()
             if site not in k_acts_over
         )
+        # ``f_mf`` is a free energy, ``-log Z`` is its lower bound
+        _f_exact = -log_z
     f_mf = float(np.real(mean_f))
     delta = f_mf - _f_exact
     if abs(delta) < 1e-12:
@@ -203,10 +212,13 @@ def compute_variance(
 
     Examples
     --------
+    >>> from qalma import build_system
     >>> from qalma.operators.states import GibbsProductDensityOperator
+    >>> system = build_system("chain lattice", "spin", L=4)
+    >>> k = system.global_operator("Sz")
     >>> sigma = GibbsProductDensityOperator(k)
-    >>> compute_variance(sigma, k)
-    0.0
+    >>> bool(abs(compute_variance(sigma, k)) < 1e-12)
+    True
     """
     kappa = -sigma.logm()
     f_hat = (k - kappa).simplify()
