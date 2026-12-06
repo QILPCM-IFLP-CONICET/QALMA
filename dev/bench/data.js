@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796570633398,
+  "lastUpdate": 1796571156785,
   "repoUrl": "https://github.com/QILPCM-IFLP-CONICET/QALMA",
   "entries": {
     "QALMA benchmarks": [
@@ -4657,6 +4657,121 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.0004272776912378299",
             "extra": "mean: 17.701913999997505 msec\nrounds: 3"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "matera@fisica.unlp.edu.ar",
+            "name": "Juan Mauricio Matera",
+            "username": "mmatera"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aa557ec776f4ba321c0a7cdab802c5b1ba3c5c56",
+          "message": "Merge pull request #192 from QILPCM-IFLP-CONICET/fix_tolerance_in_LI_test\n\nuse relative tolerance in linear independence check",
+          "timestamp": "2026-12-06T12:32:03-03:00",
+          "tree_id": "b20bdbe1d4e3a3b24adae0c2a5ed8e09cc7390b3",
+          "url": "https://github.com/QILPCM-IFLP-CONICET/QALMA/commit/aa557ec776f4ba321c0a7cdab802c5b1ba3c5c56"
+        },
+        "date": 1796571155764,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_reference_benchmark",
+            "value": 1346.244892801086,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000013203822378278215",
+            "extra": "mean: 742.8069033705553 usec\nrounds: 445"
+          },
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_to_n_body_operator-gibbs_sz_as_product-1]",
+            "value": 883.7387400640152,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000022324501123529607",
+            "extra": "mean: 1.1315561428568393 msec\nrounds: 14"
+          },
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
+            "value": 3262.802775851985,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00002370985436918944",
+            "extra": "mean: 306.48496666761577 usec\nrounds: 30"
+          },
+          {
+            "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
+            "value": 299.6810644269923,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00005435630463556908",
+            "extra": "mean: 3.3368808333354614 msec\nrounds: 6"
+          },
+          {
+            "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
+            "value": 155.1640536607904,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00013768402833061762",
+            "extra": "mean: 6.444791666671297 msec\nrounds: 3"
+          },
+          {
+            "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
+            "value": 32.754127181064405,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0005559367514098529",
+            "extra": "mean: 30.530503666668096 msec\nrounds: 3"
+          },
+          {
+            "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
+            "value": 3.9671851634416098,
+            "unit": "iter/sec",
+            "range": "stddev: 0.026344558538312805",
+            "extra": "mean: 252.06789166666493 msec\nrounds: 3"
+          },
+          {
+            "name": "test/mps/test_mps_benchmarks.py::test_dmrg_benchmark[8]",
+            "value": 22.290852123327586,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0001866056732388295",
+            "extra": "mean: 44.86145233333142 msec\nrounds: 3"
+          },
+          {
+            "name": "test/mps/test_mps_benchmarks.py::test_dmrg_benchmark[12]",
+            "value": 4.865150956779681,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0007345449448081427",
+            "extra": "mean: 205.54346799999715 msec\nrounds: 3"
+          },
+          {
+            "name": "test/mps/test_mps_benchmarks.py::test_mps_expect_benchmark",
+            "value": 688.1419324853658,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000010902777679636835",
+            "extra": "mean: 1.4531885833323581 msec\nrounds: 12"
+          },
+          {
+            "name": "test/meanfield/test_rpa_benchmarks.py::test_rpa_free_energy_benchmark",
+            "value": 70.28197126874005,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0002004602683680169",
+            "extra": "mean: 14.228399999997995 msec\nrounds: 3"
+          },
+          {
+            "name": "test/meanfield/test_rpa_benchmarks.py::test_rpa_reduced_generator_benchmark[static]",
+            "value": 75.99025561756835,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00007069310492463666",
+            "extra": "mean: 13.159581999995376 msec\nrounds: 3"
+          },
+          {
+            "name": "test/meanfield/test_rpa_benchmarks.py::test_rpa_reduced_generator_benchmark[dynamic]",
+            "value": 65.91586735987457,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000792543540846694",
+            "extra": "mean: 15.17085399999966 msec\nrounds: 3"
           }
         ]
       }
