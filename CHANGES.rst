@@ -537,6 +537,13 @@ The times are for one call with ``CHAIN_SIZE=20``, unless said otherwise.
 Bug fixes
 +++++++++
 
+* ``GibbsDensityOperator * number`` and ``state + state`` built the new state
+  declaring that its generator was already normalized, even when the original
+  had not been normalized yet. If ``to_qutip`` had not been called on the
+  original before, the new state returned ``exp(-K)`` without dividing by
+  ``Z`` (trace 24 instead of 1 in the tests), so the result depended on the
+  order of the calls. The copies now keep the normalization state, and the
+  free energy, of the original (``GibbsDensityOperator._with_prefactor``).
 * ``number * QuadraticFormOperator`` did not scale the quadratic part (only
   the linear term and the offset), so ``2 * Q`` was wrong. The other products
   (``Q * number``, with ``ScalarOperator``) were correct.
