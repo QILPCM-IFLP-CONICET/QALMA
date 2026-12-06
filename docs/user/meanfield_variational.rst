@@ -100,9 +100,15 @@ quadratic form relative to the reference state (a quadratic form in the
 traceless Hermitian basis of each site, whose most negative eigenvalues define
 the generators), the self-consistent refinement and the free energy of the
 candidates. If ``numfields`` cuts a multiplet of degenerate eigenvalues (as in
-SU(2) symmetric models), the generators that are kept are arbitrary; this
-does not invalidate the result, because any product state gives a free energy
-above the exact one.
+SU(2) symmetric models, where the weights come in triplets, and in the pairs of
+momenta :math:`k` and :math:`-k`), the number of generators is extended to
+complete the multiplet, so that the choice does not depend on how the
+diagonalizer orders its members. Eigenvalues that differ by less than a
+relative ``1e-8`` are considered degenerate. In a Heisenberg chain,
+``numfields=1`` uses the three components of the spin and ``numfields=6``
+uses nine generators; each call is a little more expensive (a few tenths of a
+millisecond in the benchmarks), and the free energy is still an upper bound of
+the exact one.
 
 The self-consistent step :math:`K_i \to h_i` of the mean field is not always a
 descent step of the free energy. The direction :math:`h_i - K_i` is, so with

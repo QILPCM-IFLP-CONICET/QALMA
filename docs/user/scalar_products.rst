@@ -29,7 +29,10 @@ operators with a scalar product :math:`\langle A, B\rangle`. The subpackage
 A scalar product is a plain Python function ``sp(op1, op2)`` that returns a
 complex number. All the scalar products of QALMA are antilinear in the first
 argument and linear in the second one, and accept qalma operators. The
-Hilbert-Schmidt and the KMB products also accept ``qutip.Qobj``.
+Hilbert-Schmidt, the covariance and the KMB products also accept
+``qutip.Qobj``. With a ``Qobj``, the covariance product converts the state and
+the other operand to dense matrices over all the sites of the system, so the
+``Qobj`` must act on all of them (in the order of ``system.sites``).
 
 Scalar products
 ---------------

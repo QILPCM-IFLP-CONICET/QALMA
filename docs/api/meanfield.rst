@@ -99,6 +99,12 @@ system gives the entropies and negativities of the bosonic RPA state
 
 .. autofunction:: qalma.meanfield.rpa.environment.static_kernel
 
+.. autofunction:: qalma.meanfield.rpa.dynamic.dynamic_generator_correction
+
+.. autodata:: qalma.meanfield.rpa.dynamic.TAU_RTOL
+
+.. autodata:: qalma.meanfield.rpa.dynamic.MAX_N_TAU
+
 .. autofunction:: qalma.meanfield.rpa.functions.rpa_entanglement_entropy
 
 .. autofunction:: qalma.meanfield.rpa.functions.rpa_negativity

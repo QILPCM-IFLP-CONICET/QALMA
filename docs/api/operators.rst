@@ -69,6 +69,13 @@ qalma.operators.pauli\_sum
    :members:
    :show-inheritance:
 
+qalma.operators.pauli\_simplify
+-------------------------------
+
+.. automodule:: qalma.operators.pauli_simplify
+   :members:
+   :show-inheritance:
+
 qalma.operators.tensor\_product
 -------------------------------
 
@@ -121,4 +128,14 @@ qalma.operators.functions
 .. automodule:: qalma.operators.functions.spectral
    :members:
    :undoc-members:
+   :show-inheritance:
+
+qalma.operators.utils
+---------------------
+
+Helpers to register and look up the implementations of the arithmetic of
+operators, and to validate and assemble the blocks of sites of the operators.
+
+.. automodule:: qalma.operators.utils
+   :members:
    :show-inheritance:

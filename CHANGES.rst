@@ -896,6 +896,12 @@ Changes
 Documentation
 +++++++++++++
 
+* The API reference documents the public functions that were missing:
+  ``dynamic_generator_correction`` (and its tolerances) of the dynamic RPA,
+  ``has_pauli_terms`` and ``simplify_pauli_sum`` (``qalma.operators.pauli_simplify``)
+  and the helpers of ``qalma.operators.utils``. The user guide says that the
+  covariance scalar product accepts ``qutip.Qobj``, and describes how
+  ``numfields`` is extended to complete degenerate multiplets.
 * The examples of the docstrings of ``variational_free_energy``,
   ``symmetry_breaking_mfa``, ``compute_t_score``, ``compute_variance``,
   ``PauliStringOperator`` and ``project_time_reversal`` are self-contained and
