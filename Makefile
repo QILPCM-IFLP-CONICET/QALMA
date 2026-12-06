@@ -109,7 +109,7 @@ docs-clean:
 # that compare the results and set the references read these definitions
 # (tools/benchmark_sets.py), and test/test_benchmark_sets.py checks that every
 # test/<subject>/test_*_benchmarks.py is a set.
-BENCHMARK_SETS = expect commutators gram projections operators orthogonalize pauli covariance evolution correlations io gaussian models meanfield
+BENCHMARK_SETS = expect commutators gram projections operators orthogonalize pauli covariance evolution correlations io gaussian models meanfield mps rpa
 BENCHMARK_FILES_expect = test/states/test_expect_benchmarks.py
 BENCHMARK_FILES_commutators = test/basic_operators/test_operator_functions_benchmarks.py
 BENCHMARK_FILES_gram = test/scalar_product/test_gram_benchmarks.py
@@ -124,6 +124,8 @@ BENCHMARK_FILES_io = test/io/test_io_benchmarks.py
 BENCHMARK_FILES_gaussian = test/gaussian/test_gaussian_benchmarks.py
 BENCHMARK_FILES_models = test/models/test_model_benchmarks.py
 BENCHMARK_FILES_meanfield = test/meanfield/test_meanfield_benchmarks.py
+BENCHMARK_FILES_mps = test/mps/test_mps_benchmarks.py
+BENCHMARK_FILES_rpa = test/meanfield/test_rpa_benchmarks.py
 BENCHMARK_FILES_dense = test/dense/test_dense_benchmarks.py
 BENCHMARK_OPTIONS_expect = -x
 BENCHMARK_OPTIONS_projections = -s -x

@@ -28,6 +28,7 @@ import os
 import time
 from test.env_flags import env_flag
 
+import numpy as np
 import pytest
 
 
@@ -183,18 +184,46 @@ def run_benchmark(
     )
 
 
+#: Sizes of the parts of the reference task. Each part takes about a third of the
+#: time: integer arithmetic in pure Python, a product of complex matrices and
+#: the diagonalization of a Hermitian matrix.
+REFERENCE_INTEGERS = 10000
+REFERENCE_PRODUCT_DIM = 128
+REFERENCE_EIGH_DIM = 56
+
+
+def _random_matrix(dim: int, seed: int) -> np.ndarray:
+    """A reproducible complex matrix of size ``dim x dim``."""
+    rng = np.random.default_rng(seed)
+    return rng.standard_normal((dim, dim)) + 1j * rng.standard_normal((dim, dim))
+
+
+_REFERENCE_A = _random_matrix(REFERENCE_PRODUCT_DIM, 1)
+_REFERENCE_B = _random_matrix(REFERENCE_PRODUCT_DIM, 2)
+_REFERENCE_H = _random_matrix(REFERENCE_EIGH_DIM, 3)
+_REFERENCE_H = _REFERENCE_H + _REFERENCE_H.conj().T
+
+
 def _reference_task():
-    return sum([i**2 for i in range(30000)])
+    total = sum([i**2 for i in range(REFERENCE_INTEGERS)])
+    product = _REFERENCE_A @ _REFERENCE_B
+    eigenvalues, _ = np.linalg.eigh(_REFERENCE_H)
+    return total, product, eigenvalues
 
 
 @pytest.mark.benchmark(group="reference", min_rounds=10, max_time=0.5)
 def test_reference_benchmark(benchmark):
-    """Baseline: sum the squares of the first 30000 integers in Python.
+    """Baseline: integer arithmetic, a matrix product and a diagonalization.
 
-    The task takes a few milliseconds (about 4 ms on a recent laptop), so it
-    is only a rough indicator of the speed of the machine. Import this
-    function in the benchmark modules (``from test.benchmark_utils import
+    The task takes about a millisecond, with similar shares of pure Python and
+    of BLAS/LAPACK, so it is only a rough indicator of the speed of the
+    machine. The linear algebra depends on the number of threads of BLAS:
+    compare only runs with the same configuration. Import this function in the
+    benchmark modules (``from test.benchmark_utils import
     test_reference_benchmark``) so that every saved file has the measure.
     """
-    result = benchmark(_reference_task)
-    assert result == sum(i**2 for i in range(30000))
+    total, product, eigenvalues = benchmark(_reference_task)
+    n = REFERENCE_INTEGERS
+    assert total == (n - 1) * n * (2 * n - 1) // 6
+    assert product.shape == (REFERENCE_PRODUCT_DIM, REFERENCE_PRODUCT_DIM)
+    np.testing.assert_allclose(eigenvalues.sum(), np.trace(_REFERENCE_H).real)
