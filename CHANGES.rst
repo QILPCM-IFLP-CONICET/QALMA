@@ -537,6 +537,13 @@ The times are for one call with ``CHAIN_SIZE=20``, unless said otherwise.
 Bug fixes
 +++++++++
 
+* The ``Sy`` site operator of ``qalma/lib/models.xml`` had the wrong sign
+  (``Sy = +i/2 (S+ - S-)``), so the spin operators satisfied
+  ``[Sx, Sy] = -i Sz`` instead of ``[Sx, Sy] = i Sz``. It is now
+  ``Sy = (S+ - S-)/(2i)``, which gives the su(2) algebra and ``S+- = Sx +- i Sy``
+  (``test/test_spin_algebra.py``). Results that are odd in ``Sy`` (for
+  instance the expectation value of a chiral term ``Sx*(Sy*Sz - Sz*Sy)``)
+  change sign with respect to previous versions.
 * ``compute_t_score`` raised an ``AssertionError`` when ``_f_exact`` was not
   given: the default value was ``+log Z`` while the function (and its tests)
   use the free energy ``-log Z``, as ``f_mf`` is the variational free energy.

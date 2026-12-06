@@ -271,7 +271,7 @@
 </SITEOPERATOR>
 
 <SITEOPERATOR name="Sy" site="x">
-  1j/2*(Splus(x)-Sminus(x))
+  -1j/2*(Splus(x)-Sminus(x))
 </SITEOPERATOR>
 
 
