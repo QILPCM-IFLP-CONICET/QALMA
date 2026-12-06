@@ -537,6 +537,10 @@ The times are for one call with ``CHAIN_SIZE=20``, unless said otherwise.
 Bug fixes
 +++++++++
 
+* ``MixtureDensityOperator.to_qutip`` and ``expect`` divide by the sum of the
+  weights of the terms, so the state is always normalized. Before, they
+  returned ``sum_k w_k rho_k``: ``rho + rho`` had trace 2 (``tr()`` and
+  ``to_qutip_operator`` already gave 1), unlike the states of a single term.
 * ``GibbsDensityOperator * number`` and ``state + state`` built the new state
   declaring that its generator was already normalized, even when the original
   had not been normalized yet. If ``to_qutip`` had not been called on the
