@@ -18,6 +18,7 @@ from qalma.operators.quadratic import (
     QuadraticFormOperator,
     build_quadratic_form_from_operator,
 )
+from qalma.operators.quadratic.build import DEGENERACY_RTOL
 from qalma.operators.states import ProductDensityOperator
 from qalma.operators.states.gibbs import GibbsProductDensityOperator
 from qalma.projections import n_body_projection
@@ -423,8 +424,9 @@ def reduced_quadratic_form_operator(
     -------
     QuadraticFormOperator
         A new :class:`~qalma.operators.quadratic.QuadraticFormOperator`
-        keeping only the ``num_terms`` largest positive weights, rescaled
-        so all weights equal 1.
+        keeping only the ``num_terms`` largest positive weights (and the
+        weights degenerate with the smallest one kept), rescaled so all
+        weights equal 1.
 
     """
     assert num_terms > 0, f"num_terms must be an integer number >0. Got {num_terms}."
@@ -436,11 +438,13 @@ def reduced_quadratic_form_operator(
     # weight is the weight of the `num_terms`-th weight.
     # If that term is not positive, the minimal weight is 0.
     min_weight = max(0, sorted(weights)[-num_terms])
+    # Weights that are degenerate with it (up to round-off) are also kept.
+    threshold = min_weight * (1 - DEGENERACY_RTOL) if min_weight > 0 else 0
     generators = tuple(
         (
             basis_op * (weight**0.5)
             for weight, basis_op in zip(weights, basis)
-            if weight >= min_weight
+            if weight >= threshold
         )
     )
     return QuadraticFormOperator(
@@ -848,10 +852,13 @@ def variational_quadratic_mfa(
     numfields : int, optional
         The minimal number of *fields* $\phi_a$ to be included in the
         optimization. If there are several generators of the quadratic form
-        with the same weight, ``numfields`` is extended to include all of them.
-        If ``numfields`` is ``0``, the function just does a self consistent
-        search.
-        The default is 1.
+        with the same weight as the last one kept (a degenerate multiplet, as
+        in models with SU(2) symmetry), ``numfields`` is extended to include
+        all of them, so that the result does not depend on how the
+        diagonalizer orders the members of the multiplet. Weights that differ
+        by less than a relative ``1e-8`` are considered equal. If ``numfields``
+        is ``0``, the function just does a self consistent search.
+        The default is ``DEFAULT_MAX_NUMBER_OF_FIELDS`` (6).
     sigma_ref : DensityOperatorProtocol, optional
         The initial reference state to project `ham` to a quadratic form.
         The default is None, which is the maximally mixed state. The result
@@ -878,7 +885,8 @@ def variational_quadratic_mfa(
         The product state that minimises the variational free energy
         :math:`F[\sigma] = \mathrm{Tr}[\sigma(H + \log\sigma)]`
         within the family of quadratic mean-field states with
-        at most ``numfields`` auxiliary fields.
+        ``numfields`` auxiliary fields, plus the ones that complete a
+        degenerate multiplet.
 
     """
     sigma_candidate: ProductDensityOperator
@@ -936,6 +944,7 @@ def variational_quadratic_mfa(
                 sigma_ref=sigma_ref,
                 sort_fn=lambda x: x,
                 count=numfields,
+                extend_degenerate=True,
             )
             sigma_candidate = mf_quadratic_form_exponential(
                 qf_op, numfields, method, callback_optimizer, ham

@@ -95,6 +95,7 @@ from qalma.operators import (
 )
 from qalma.operators.pauli import PauliStringOperator
 from qalma.operators.quadratic import QuadraticFormOperator
+from qalma.operators.quadratic.build import count_with_degenerate
 from qalma.settings import QALMA_TOLERANCE
 
 __all__ = ["ProductStateKernel", "SearchState", "UnsupportedOperatorError"]
@@ -1229,8 +1230,9 @@ class ProductStateKernel:
         r"""Return the generators of the variational family around ``rhos``.
 
         Diagonalize the quadratic form of :meth:`quadratic_form` and keep the
-        ``count`` most negative eigenvalues :math:`w_a` (the quadratic form
-        of :math:`-H` is positive for them). The generators are
+        ``count`` most negative eigenvalues :math:`w_a` (and the ones that are
+        degenerate with the last one), for which the quadratic form of
+        :math:`-H` is positive. The generators are
         :math:`G_a = \sqrt{-w_a}\, Q_a`, with :math:`Q_a` the eigenvectors,
         and the fixed term :math:`k_0` is the linear part.
 
@@ -1239,7 +1241,10 @@ class ProductStateKernel:
         rhos : sequence of numpy.ndarray
             The local density matrices of the reference state.
         count : int
-            The maximum number of generators.
+            The number of generators. It is extended to include the modes
+            with a weight degenerate with the last one (a multiplet is not
+            split), see
+            :func:`~qalma.operators.quadratic.build.count_with_degenerate`.
 
         Returns
         -------
@@ -1252,8 +1257,11 @@ class ProductStateKernel:
         bases = {d: _hs_basis(d) for d in set(self._dims)}
         weights, vectors = np.linalg.eigh(matrix)
         chosen = [a for a in range(len(weights)) if weights[a] < -0.5 * QALMA_TOLERANCE]
+        # ``eigh`` sorts the weights in ascending order: the most negative first.
+        # The modes that are degenerate with the last one kept are also kept.
+        num_modes = count_with_degenerate([weights[a] for a in chosen], count)
         generators: List[Dict[int, np.ndarray]] = []
-        for a in chosen[:count]:
+        for a in chosen[:num_modes]:
             gen: Dict[int, np.ndarray] = {}
             for site, dim in enumerate(self._dims):
                 coef = vectors[offsets[site] : offsets[site + 1], a] * np.sqrt(

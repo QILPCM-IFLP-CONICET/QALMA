@@ -537,6 +537,21 @@ The times are for one call with ``CHAIN_SIZE=20``, unless said otherwise.
 Bug fixes
 +++++++++
 
+* ``variational_quadratic_mfa`` extends ``numfields`` to include the modes of
+  the quadratic form whose weight is degenerate with the last one kept (weights
+  that differ by less than a relative ``1e-8``), as its documentation said. Before,
+  both implementations truncated to ``numfields`` modes, so that in models with
+  SU(2) symmetry a multiplet was split in an arbitrary way that depended on the
+  diagonalizer, and the result was not reproducible between platforms. With
+  ``numfields=1`` the optimization now has the three fields of the lowest spin
+  triplet, and ``numfields=6`` may give 9 fields in a chain. The extra fields
+  increase the time of the call by 15-45% in the benchmark generators (about
+  1 ms in a call of 3-9 ms). ``build_quadratic_form_from_operator`` and
+  ``decompose_matrix`` accept ``extend_degenerate=True`` to do the same
+  (the default keeps the truncation to ``count``), and
+  ``reduced_quadratic_form_operator`` compares the weights with a tolerance
+  instead of exactly. The default value of ``numfields`` is documented
+  correctly (6).
 * The labels ``"SX"``, ``"SY"`` and ``"SZ"`` (and the lowercase ones) of
   ``PauliStringOperator`` were aliases of ``"X"``, ``"Y"`` and ``"Z"``, so they
   gave the Pauli matrices instead of the spin operators ``Sx``, ``Sy`` and
