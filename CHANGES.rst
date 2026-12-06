@@ -699,6 +699,16 @@ Bug fixes
 Changes
 +++++++
 
+* ``find_linearly_independent_rows`` (used to remove the linearly dependent
+  elements of a basis from its Gram matrix) uses by default a tolerance
+  relative to the scale of the matrix, ``QALMA_TOLERANCE`` times the largest
+  norm of a column, instead of the absolute ``QALMA_TOLERANCE``. A Gram matrix
+  with entries of order 10 has round-off errors of order ``1e-14``, so the
+  result depended on the BLAS in use (it failed on macOS), and now it does not
+  change when the matrix is multiplied by a number. The function accepts an
+  empty matrix (no independent rows) and null or negative diagonal elements;
+  an explicit ``tol`` is an absolute threshold. The return type annotation of
+  ``qalma.scalarprod.gram`` functions is ``Tuple[int, ...]``.
 * The covariance scalar product (``fetch_covar_scalar_product``) accepts
   ``qutip.Qobj`` operands, as the Kubo-Mori-Bogoliubov and the
   Hilbert-Schmidt ones do. If any operand is a ``Qobj`` acting on all the

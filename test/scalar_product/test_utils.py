@@ -112,10 +112,7 @@ def test_linearly_independent_rows_rank_deficient(seed):
     coefficients = np.vstack([np.eye(3), rng.normal(size=(3, 3))])
     rng.shuffle(coefficients)
     gram = _gram(coefficients @ basis)
-    # The default tolerance (QALMA_TOLERANCE, 1e-14) is absolute: the round-off
-    # of a Gram matrix with entries ~ 10 is of the same order, and it depends
-    # on the BLAS in use. The rank-deficient cases fix the tolerance.
-    indices = find_linearly_independent_rows(gram, tol=TOL)
+    indices = find_linearly_independent_rows(gram)
     assert len(indices) == 3
     assert list(indices) == sorted(indices)
     assert len(set(indices)) == 3
@@ -128,7 +125,7 @@ def test_linearly_independent_rows_duplicated_vector():
     rng = np.random.default_rng(7)
     v = rng.normal(size=6)
     vectors = np.array([v, 2 * v, rng.normal(size=6), rng.normal(size=6)])
-    indices = find_linearly_independent_rows(_gram(vectors), tol=TOL)
+    indices = find_linearly_independent_rows(_gram(vectors))
     assert len(indices) == 3
     # rows 0 and 1 are proportional: only one of them can be selected
     assert len({0, 1} & set(indices)) == 1
@@ -142,3 +139,40 @@ def test_linearly_independent_rows_small_scale_keeps_rank():
     """The tolerance is capped by a fraction of the diagonal, so a matrix with
     a small overall scale is not considered rank deficient."""
     assert find_linearly_independent_rows(1e-3 * np.eye(3)) == (0, 1, 2)
+
+
+@pytest.mark.parametrize("scale", [1e-12, 1e-6, 1.0, 1e6, 1e12])
+@pytest.mark.parametrize("seed", range(5))
+def test_linearly_independent_rows_scale_invariant(seed, scale):
+    """The default tolerance is relative: multiplying the matrix by a number
+    does not change the selected rows."""
+    rng = np.random.default_rng(seed)
+    basis = rng.normal(size=(3, 8))
+    coefficients = np.vstack([np.eye(3), rng.normal(size=(3, 3))])
+    gram = _gram(coefficients @ basis)
+    expected = find_linearly_independent_rows(gram)
+    assert len(expected) == 3
+    assert find_linearly_independent_rows(scale * gram) == expected
+
+
+def test_linearly_independent_rows_empty():
+    assert find_linearly_independent_rows(np.zeros((0, 0))) == ()
+
+
+def test_linearly_independent_rows_null_diagonal_elements():
+    """Null (or negative) diagonal elements do not break the tolerance."""
+    assert find_linearly_independent_rows(np.diag([1.0, 0.0, 2.0])) == (0, 2)
+    assert find_linearly_independent_rows(np.diag([1.0, -1.0, 2.0])) == (0, 1, 2)
+
+
+def test_linearly_independent_rows_explicit_absolute_tolerance():
+    """An explicit ``tol`` is an absolute threshold on the singular values."""
+    gram = np.diag([1.0, 1e-3, 1e-6])
+    assert find_linearly_independent_rows(gram) == (0, 1, 2)
+    assert find_linearly_independent_rows(gram, tol=1e-4) == (0, 1)
+    assert find_linearly_independent_rows(gram, tol=1e-2) == (0,)
+
+
+def test_linearly_independent_rows_returns_python_ints():
+    indices = find_linearly_independent_rows(np.eye(3))
+    assert all(type(i) is int for i in indices)
