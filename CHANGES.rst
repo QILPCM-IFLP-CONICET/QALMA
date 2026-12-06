@@ -537,6 +537,11 @@ The times are for one call with ``CHAIN_SIZE=20``, unless said otherwise.
 Bug fixes
 +++++++++
 
+* ``ProductDensityOperator * ProductDensityOperator`` multiplied the factors
+  of the first state in place (``*=`` on a shallow copy of the arrays), and
+  element by element instead of as matrices. It was hidden because the
+  ``__mul__`` of the class delegated the product to ``ProductOperator``; it is
+  now computed with ``@`` without modifying the operands.
 * ``MixtureDensityOperator.to_qutip`` and ``expect`` divide by the sum of the
   weights of the terms, so the state is always normalized. Before, they
   returned ``sum_k w_k rho_k``: ``rho + rho`` had trace 2 (``tr()`` and
@@ -683,6 +688,12 @@ Bug fixes
 Changes
 +++++++
 
+* The multiplication of a ``ProductDensityOperator`` by numbers is implemented
+  only through the registered handlers: the ``__mul__`` and ``__rmul__``
+  methods of the class, that shadowed them, were removed. As a consequence,
+  ``2 * rho``, ``rho * np.int64(3)`` and ``(2 + 0j) * rho`` return a
+  ``ProductDensityOperator`` with that weight (as the float ones), instead of a
+  ``ProductOperator``, and ``2 * rho_1 + 3 * rho_2`` is a ``MixtureDensityOperator``.
 * The arithmetic of ``QuadraticFormOperator`` is implemented only through the
   operator dispatch tables (``qalma/operators/register_ops/quadratic.py``).
   The ``__add__`` and ``__mul__`` methods of the class, which duplicated

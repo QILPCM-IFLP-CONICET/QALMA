@@ -111,42 +111,10 @@ class ProductDensityOperator(DensityOperatorMixin, ProductOperator):
         super().__init__(local_states, prefactor=weight, system=system)
         self.local_fs = {site: -np.log(z) for site, z in local_zs.items()}
 
-    def __mul__(self, a):
-        """Multiply by a number of operator by the right."""
-        if isinstance(a, (float, np.float64)):
-            if a >= 0:
-                return ProductDensityOperator(
-                    self.site_factors, self.prefactor * a, self.system, False
-                )
-            logger.warning(
-                (
-                    "Multiplication of a non positive number by a "
-                    "density operator returns a regular operator."
-                )
-            )
-            return ProductOperator(self.site_factors, 1, self.system) * a
-        return ProductOperator(self.site_factors, 1, self.system) * a
-
     def __neg__(self):
         """Multiply by -1."""
         logger.warning("Negate a DensityOperator leads to a regular operator.")
         return ProductOperator(self.site_factors, -1, self.system)
-
-    def __rmul__(self, a):
-        """Multiply by a number of operator by the left."""
-        if isinstance(a, (float, np.float64)):
-            if a >= 0:
-                return ProductDensityOperator(
-                    self.site_factors, self.prefactor * a, self.system, False
-                )
-            logger.warning(
-                (
-                    "Multiplication of a non positive number by "
-                    "a density operator returns a regular operator."
-                )
-            )
-            return ProductOperator(self.site_factors, 1, self.system) * a
-        return a * ProductOperator(self.site_factors, 1, self.system)
 
     def expect(
         self: Any,

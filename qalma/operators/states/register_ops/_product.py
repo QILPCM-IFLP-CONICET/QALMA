@@ -180,10 +180,10 @@ def _(x_op: ProductDensityOperator, y_op: ProductDensityOperator):
     system = x_op.system * y_op.system if x_op.system else y_op.system
     site_factors = x_op.site_factors.copy()
     for site, factor in y_op.site_factors.items():
-        if site in site_factors:
-            site_factors[site] *= factor
-        else:
-            site_factors[site] = factor
+        # ``site_factors`` is a shallow copy: do not modify the arrays in place.
+        site_factors[site] = (
+            site_factors[site] @ factor if site in site_factors else factor
+        )
     return ProductOperator(site_factors, 1, system)
 
 
