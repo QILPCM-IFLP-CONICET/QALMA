@@ -537,6 +537,13 @@ The times are for one call with ``CHAIN_SIZE=20``, unless said otherwise.
 Bug fixes
 +++++++++
 
+* The ``Sy`` site operator of ``qalma/lib/models.xml`` had the wrong sign
+  (``Sy = +i/2 (S+ - S-)``), so the spin operators satisfied
+  ``[Sx, Sy] = -i Sz`` instead of ``[Sx, Sy] = i Sz``. It is now
+  ``Sy = (S+ - S-)/(2i)``, which gives the su(2) algebra and ``S+- = Sx +- i Sy``
+  (``test/test_spin_algebra.py``). Results that are odd in ``Sy`` (for
+  instance the expectation value of a chiral term ``Sx*(Sy*Sz - Sz*Sy)``)
+  change sign with respect to previous versions.
 * ``ProductDensityOperator * ProductDensityOperator`` multiplied the factors
   of the first state in place (``*=`` on a shallow copy of the arrays), and
   element by element instead of as matrices. It was hidden because the

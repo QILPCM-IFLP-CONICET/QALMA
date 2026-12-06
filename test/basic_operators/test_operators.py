@@ -257,27 +257,21 @@ def test_local_operator():
     assert (SX_A * SX_A).tr() == 0.5 * 2 ** (CHAIN_SIZE - 1)
     assert (SZ_A * SZ_A).tr() == 0.5 * 2 ** (CHAIN_SIZE - 1)
 
-    print("product * local", type(SX_A * SY_A))
-    print("local * product", type(SY_A * SX_A))
-    print("commutator:", type(SX_A * SY_A - SY_A * SX_A))
-    print(
-        ((SX_A * SY_A - SY_A * SX_A) * SZ_A).tr(),
-        -1j * 0.5 * 2 ** (CHAIN_SIZE - 1),
-    )
+    # [Sx, Sy] = i Sz  ->  Tr([Sx, Sy] Sz) = i Tr(Sz^2)
     assert ((SX_A * SY_A - SY_A * SX_A) * SZ_A).tr() == (
-        -1j * 0.5 * 2 ** (CHAIN_SIZE - 1)
+        1j * 0.5 * 2 ** (CHAIN_SIZE - 1)
     )
     assert (SZ_A * (SX_A * SY_A - SY_A * SX_A)).tr() == (
-        -1j * 0.5 * 2 ** (CHAIN_SIZE - 1)
+        1j * 0.5 * 2 ** (CHAIN_SIZE - 1)
     )
 
     assert (SZ_A * SY_B * SZ_A * SY_B).tr() == 0.25 * 2 ** (CHAIN_SIZE - 2)
     assert (
         (SX_A * SY_A * SY_B - SY_A * SX_A * SY_B) * (SZ_A * SY_B)
-    ).tr() == -1j * 0.25 * 2 ** (CHAIN_SIZE - 2)
+    ).tr() == 1j * 0.25 * 2 ** (CHAIN_SIZE - 2)
     assert (
         (SZ_A * SY_B) * (SX_A * SY_A * SY_B - SY_A * SX_A * SY_B)
-    ).tr() == -1j * 0.25 * 2 ** (CHAIN_SIZE - 2)
+    ).tr() == 1j * 0.25 * 2 ** (CHAIN_SIZE - 2)
 
     assert SX_A.tr() == 0.0
     assert (SX_A2).tr() == 0.5 * 2 ** (CHAIN_SIZE - 1)
