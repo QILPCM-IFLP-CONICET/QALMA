@@ -699,6 +699,14 @@ Bug fixes
 Changes
 +++++++
 
+* The covariance scalar product (``fetch_covar_scalar_product``) accepts
+  ``qutip.Qobj`` operands, as the Kubo-Mori-Bogoliubov and the
+  Hilbert-Schmidt ones do. If any operand is a ``Qobj`` acting on all the
+  sites of the system, the other operand and the reference state are converted
+  to ``Qobj`` and the product ``1/2 Tr(sigma {A^dag, B})`` is computed with
+  dense matrices. Before, it failed with ``AttributeError: 'Qobj' object has no
+  attribute 'simplify'``. A ``Qobj`` with other dimensions raises
+  ``ValueError``.
 * The multiplication of a ``ProductDensityOperator`` by numbers is implemented
   only through the registered handlers: the ``__mul__`` and ``__rmul__``
   methods of the class, that shadowed them, were removed. As a consequence,
