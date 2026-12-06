@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796571159157,
+  "lastUpdate": 1796571208809,
   "repoUrl": "https://github.com/QILPCM-IFLP-CONICET/QALMA",
   "entries": {
     "QALMA benchmarks (normalized)": [
@@ -3722,6 +3722,102 @@ window.BENCHMARK_DATA = {
             "value": 20.42621032407619,
             "unit": "time / mixed reference (median, lower is better)",
             "extra": "median: 0.0151506 s; reference: 0.000741723 s"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "matera@fisica.unlp.edu.ar",
+            "name": "Juan Mauricio Matera",
+            "username": "mmatera"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3559ff712d7d590af1c6945656eab83ba9c8823f",
+          "message": "Merge pull request #191 from QILPCM-IFLP-CONICET/paulu_convensions\n\nImproving codification enconding in Pauli strings",
+          "timestamp": "2026-12-06T12:32:22-03:00",
+          "tree_id": "a5ec963adafeaa3f1434b4b33dcef8647d06638b",
+          "url": "https://github.com/QILPCM-IFLP-CONICET/QALMA/commit/3559ff712d7d590af1c6945656eab83ba9c8823f"
+        },
+        "date": 1796571208460,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[Hamiltonian-project_to_n_body_operator-gibbs_sz_as_product-1]",
+            "value": 1.8054221546651055,
+            "unit": "time / mixed reference (median, lower is better)",
+            "extra": "median: 0.00246842 s; reference: 0.00136722 s"
+          },
+          {
+            "name": "test/states/test_projections_benchmarks.py::test_nbody_projection_benchmark[sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2]",
+            "value": 0.5441910030837285,
+            "unit": "time / mixed reference (median, lower is better)",
+            "extra": "median: 0.000744031 s; reference: 0.00136722 s"
+          },
+          {
+            "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[0]",
+            "value": 5.500060706927166,
+            "unit": "time / mixed reference (median, lower is better)",
+            "extra": "median: 0.00751982 s; reference: 0.00136722 s"
+          },
+          {
+            "name": "test/meanfield/test_meanfield_benchmarks.py::test_chiral_variational_quadratic_mfa_benchmark[2]",
+            "value": 10.660122993699039,
+            "unit": "time / mixed reference (median, lower is better)",
+            "extra": "median: 0.0145748 s; reference: 0.00136722 s"
+          },
+          {
+            "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[polarized-single-basis-first-order-2]",
+            "value": 52.36366389097683,
+            "unit": "time / mixed reference (median, lower is better)",
+            "extra": "median: 0.0715929 s; reference: 0.00136722 s"
+          },
+          {
+            "name": "test/evolution/test_evolution_benchmarks.py::test_adaptive_maxent_evolution_benchmark[local-adaptive-memory-2]",
+            "value": 377.67787136391195,
+            "unit": "time / mixed reference (median, lower is better)",
+            "extra": "median: 0.51637 s; reference: 0.00136722 s"
+          },
+          {
+            "name": "test/mps/test_mps_benchmarks.py::test_dmrg_benchmark[8]",
+            "value": 65.90756525601324,
+            "unit": "time / mixed reference (median, lower is better)",
+            "extra": "median: 0.0901104 s; reference: 0.00136722 s"
+          },
+          {
+            "name": "test/mps/test_mps_benchmarks.py::test_dmrg_benchmark[12]",
+            "value": 316.08623239354637,
+            "unit": "time / mixed reference (median, lower is better)",
+            "extra": "median: 0.432161 s; reference: 0.00136722 s"
+          },
+          {
+            "name": "test/mps/test_mps_benchmarks.py::test_mps_expect_benchmark",
+            "value": 2.998338238637235,
+            "unit": "time / mixed reference (median, lower is better)",
+            "extra": "median: 0.0040994 s; reference: 0.00136722 s"
+          },
+          {
+            "name": "test/meanfield/test_rpa_benchmarks.py::test_rpa_free_energy_benchmark",
+            "value": 24.025888223033117,
+            "unit": "time / mixed reference (median, lower is better)",
+            "extra": "median: 0.0328488 s; reference: 0.00136722 s"
+          },
+          {
+            "name": "test/meanfield/test_rpa_benchmarks.py::test_rpa_reduced_generator_benchmark[static]",
+            "value": 21.59714209219924,
+            "unit": "time / mixed reference (median, lower is better)",
+            "extra": "median: 0.0295281 s; reference: 0.00136722 s"
+          },
+          {
+            "name": "test/meanfield/test_rpa_benchmarks.py::test_rpa_reduced_generator_benchmark[dynamic]",
+            "value": 24.813231774638464,
+            "unit": "time / mixed reference (median, lower is better)",
+            "extra": "median: 0.0339252 s; reference: 0.00136722 s"
           }
         ]
       }
