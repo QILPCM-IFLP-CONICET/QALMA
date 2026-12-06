@@ -251,7 +251,7 @@ declared, the estimate misses the corresponding term. Projections that cannot
 be classified issue a warning.
 
 A broken continuous symmetry, declared with
-:func:`~qalma.projections.project_conserved_quantity` for a conserved
+:func:`~qalma.projections.symmetries.project_conserved_quantity` for a conserved
 quantity :math:`P=\sum_iq_i`, produces a zero mode of the RPA. The zero mode
 is removed from the dynamic and static terms, and replaced by the number of
 distinguishable mean-field states along the orbit :math:`e^{i\theta P}`,

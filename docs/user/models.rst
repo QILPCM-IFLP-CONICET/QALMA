@@ -27,11 +27,11 @@ model are then obtained with
     ham = system.global_operator("Hamiltonian")
 
 The names of the available geometries and models are returned by
-:func:`~qalma.list_geometries_in_alps_xml` and
-:func:`~qalma.list_models_in_alps_xml`, and the names of the global operators
+:func:`~qalma.geometry.list_geometries_in_alps_xml` and
+:func:`~qalma.alpsmodels.list_models_in_alps_xml`, and the names of the global operators
 of a system are ``tuple(system.operators["global_operators"])``. The
-descriptors that :func:`~qalma.build_system` combines can also be built apart
-with :func:`~qalma.model_from_alps_xml` and :func:`~qalma.graph_from_alps_xml`,
+descriptors that :func:`~qalma.model.build_system` combines can also be built apart
+with :func:`~qalma.alpsmodels.model_from_alps_xml` and :func:`~qalma.geometry.graph_from_alps_xml`,
 for instance to inspect them.
 
 The returned object is a :class:`~qalma.operators.arithmetic.SumOperator`
@@ -64,10 +64,10 @@ or fermionic models). These labels are stored in
 ``system.sites[site]["qn"]``.
 
 QALMA does not impose global symmetry sectors automatically, but the
-functions :func:`~qalma.projections.project_conserved_quantity`,
-:func:`~qalma.projections.project_parity_like` and
-:func:`~qalma.projections.project_time_reversal` of
-:mod:`qalma.projections` project operators and states onto symmetric
+functions :func:`~qalma.projections.symmetries.project_conserved_quantity`,
+:func:`~qalma.projections.symmetries.project_parity_like` and
+:func:`~qalma.projections.symmetries.project_time_reversal` of
+``qalma.projections`` project operators and states onto symmetric
 subspaces; see their documentation, and the section on projections of the
 :doc:`rpa` page for an example.
 

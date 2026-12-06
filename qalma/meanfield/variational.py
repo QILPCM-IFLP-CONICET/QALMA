@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "compute_free_energy",
     "compute_t_score",
+    "compute_variance",
     "variational_quadratic_mfa",
     "self_consistent_mf",
 ]

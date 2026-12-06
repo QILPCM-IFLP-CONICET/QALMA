@@ -70,7 +70,7 @@ ProjectingOperatorFunction = Callable[
 ]
 
 
-__all__ = ["n_body_projection"]
+__all__ = ["n_body_projection", "one_body_from_qutip_operator"]
 
 
 def np_prod(a, initial=None):

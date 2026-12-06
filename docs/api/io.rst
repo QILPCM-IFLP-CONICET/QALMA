@@ -6,6 +6,32 @@ qalma.io
    :show-inheritance:
    :no-index:
 
+Functions, exceptions and constants of the package
+---------------------------------------------------
+
+.. autofunction:: qalma.io.save_operators
+
+.. autofunction:: qalma.io.load_operators
+
+.. autofunction:: qalma.io.atomic_file
+
+.. autofunction:: qalma.io.read_format_version
+
+.. autofunction:: qalma.io.write_format_attrs
+
+.. autoexception:: qalma.io.HDF5FormatError
+
+.. autoexception:: qalma.io.PickleNotAllowedError
+
+.. autodata:: qalma.io.FORMAT_VERSION
+   :annotation:
+
+.. autodata:: qalma.io.FORMAT_OPERATORS
+   :annotation:
+
+.. autodata:: qalma.io.FORMAT_SIMULATION
+   :annotation:
+
 qalma.io.system
 ---------------
 

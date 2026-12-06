@@ -40,6 +40,27 @@ API
   ``qalma.settings`` can be changed at run time. A test
   (``test/test_public_api.py``) checks ``__all__`` and every
   ``from qalma... import ...`` of the documentation.
+* Documentation (API reference): the classes ``ProductOperator``,
+  ``ScalarOperator``, ``SumOperator``, ``OneBodyOperator`` and
+  ``QuadraticFormOperator`` and the function ``n_body_projection`` were
+  rendered but had no entry in the index (the documentation of their modules
+  was marked ``:no-index:``), so no cross-reference to them could be resolved.
+  They are indexed now, and the duplicated entries that this produced for the
+  attributes of the dataclasses are avoided with ``napoleon_use_ivar``. The
+  modules ``operators.pauli``, ``operators.pauli_sum``,
+  ``operators.tensor_product`` and ``meanfield.symmetry_breaking`` and the
+  functions, exceptions and constants of ``qalma.io`` (``save_operators``,
+  ``load_operators``, ``HDF5FormatError``, ``PickleNotAllowedError``, ...) are
+  now in the reference. ``compute_variance``, ``trim_terms_by_tolerance`` and
+  ``one_body_from_qutip_operator``, exported by their packages, are in the
+  ``__all__`` of the modules that define them. ``meanfield.symmetry_breaking``
+  has an ``__all__`` too: without it the reference documented the ``Operator``
+  that the module imports, and Sphinx warned about an ambiguous reference to
+  ``Operator``.
+* Documentation (guides): 29 cross-references that did not resolve (they used
+  the name that a package re-exports instead of the module that defines the
+  object) were fixed; the examples used site names (``site0``, ``site1``) and attributes
+  (``system.bonds``) that do not exist, and ``build_system(100)``.
 
 States
 ++++++

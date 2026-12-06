@@ -23,13 +23,13 @@ The primary entry point is :func:`~qalma.model.build_system`::
     system = build_system("open chain lattice", "spin", L=4)
 
 :func:`~qalma.model.build_system` takes the names of a geometry and of a model
-of the ALPS libraries (see :func:`~qalma.list_geometries_in_alps_xml` and
-:func:`~qalma.list_models_in_alps_xml`), and the parameters of both as keyword
+of the ALPS libraries (see :func:`~qalma.geometry.list_geometries_in_alps_xml` and
+:func:`~qalma.alpsmodels.list_models_in_alps_xml`), and the parameters of both as keyword
 arguments. It combines the local basis descriptors from the model with the
 connectivity information from the graph and returns a
 :class:`~qalma.model.SystemDescriptor`. The two descriptors can be built
-separately with :func:`~qalma.model_from_alps_xml` and
-:func:`~qalma.graph_from_alps_xml`.
+separately with :func:`~qalma.alpsmodels.model_from_alps_xml` and
+:func:`~qalma.geometry.graph_from_alps_xml`.
 
 The SystemDescriptor
 --------------------
@@ -40,13 +40,14 @@ The SystemDescriptor
   (dimension, identity operator, available local operators).
 * ``system.dimensions`` — mapping from site name to local Hilbert space
   dimension :math:`d_i`.
-* ``system.bonds`` — list of ``(site_a, site_b, bond_type)`` tuples
-  describing the lattice connectivity.
+* ``system.spec["graph"]`` — the :class:`~qalma.geometry.GraphDescriptor`
+  with the connectivity: ``nodes`` and ``edges`` (a mapping from the name of
+  each type of bond to the list of ``(site_a, site_b)`` pairs).
 
 You can inspect the system directly::
 
-    print(system.sites)      # {'site0': {...}, 'site1': {...}, ...}
-    print(system.dimensions) # {'site0': 2, 'site1': 2, ...}
+    print(system.sites)      # {'1[0]': {...}, '1[1]': {...}, ...}
+    print(system.dimensions) # {'1[0]': 2, '1[1]': 2, ...}
 
 Global operators are evaluated lazily
 +++++++++++++++++++++++++++++++++++++
@@ -75,7 +76,7 @@ Subsystems
 QALMA supports partial traces and reductions over subsystems. A subsystem
 is created with::
 
-    sub = system.subsystem(frozenset({"site0", "site1"}))
+    sub = system.subsystem(frozenset({"1[0]", "1[1]"}))
 
 which returns a new :class:`~qalma.model.SystemDescriptor` containing only
 the specified sites, preserving all local data.
@@ -114,8 +115,8 @@ transformation :cite:p:`JordanWigner1928,Lieb.1961`, in the order of ``system.si
 within a site. Site operators are still requested by the name of the node
 (``system.site_operator("c_up", "1[0]")``). Without a rest subsite they
 are, like the global operators, sums of Pauli strings
-(:class:`~qalma.operators.PauliSumOperator`); with one, they are sums of
-:class:`~qalma.operators.TensorProductOperator` (a Pauli string times local
+(:class:`~qalma.operators.pauli_sum.PauliSumOperator`); with one, they are sums of
+:class:`~qalma.operators.tensor_product.TensorProductOperator` (a Pauli string times local
 factors on the rest subsites). A site that is not split keeps the name of
 the node.
 

@@ -388,7 +388,7 @@ Larger quantum systems can be defined and manipulated in the same way, provided 
 
 .. code-block:: python
 
-    large_system = build_system(100)  # Adjust parameters for larger systems as needed
+    large_system = build_system("open chain lattice", "spin", L=100)  # 100 sites
     sz = large_system.global_operator("Sz")
     H = large_system.global_operator("Hamiltonian") + sz
 

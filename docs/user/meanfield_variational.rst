@@ -25,7 +25,7 @@ Neumann entropy.  By the Gibbs inequality,
 :cite:t:`Bogoliubov1958` (see also :cite:t:`Kuzemsky2015`).
 
 QALMA implements the **quadratic variational mean-field** method
-(:func:`~qalma.meanfield.variational_quadratic_mfa`), which parametrises
+(:func:`~qalma.meanfield.variational.variational_quadratic_mfa`), which parametrises
 :math:`H` by a quadratic (two-body) generator and optimises over a family
 of auxiliary fields to improve the approximation beyond the plain
 self-consistent (SC) solution. The method is the spectral field truncation
@@ -170,7 +170,7 @@ two-dimensional picture of approximation quality:
      - Approximation is close to the exact Gibbs state.
 
 When the exact free energy :math:`F_{\rm exact} = -\log Z` is available
-(small systems), pass it to :func:`~qalma.meanfield.compute_t_score`:
+(small systems), pass it to :func:`~qalma.meanfield.variational.compute_t_score`:
 
 .. code-block:: python
 
@@ -200,7 +200,7 @@ where :math:`\sigma_m` is the variational state with :math:`m` fields and
 :math:`\sigma_{\rm SC}` is the SC baseline (:math:`m=0`).  This ratio is
 :math:`1` at :math:`m=0` and decreases toward :math:`0` as the
 approximation improves.  It does not require :math:`F_{\rm exact}` and
-is computed using :func:`~qalma.meanfield.compute_variance`:
+is computed using :func:`~qalma.meanfield.variational.compute_variance`:
 
 .. code-block:: python
 

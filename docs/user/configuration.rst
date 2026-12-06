@@ -17,7 +17,7 @@ imported**, so they have to be set before ``import qalma``:
    * - ``QALMA_TOLERANCE``
      - ``1.0e-14``
      - Numerical tolerance used to decide when coefficients and operators
-       are zero or equal (:data:`qalma.settings.QALMA_TOLERANCE`).
+       are zero or equal (``qalma.settings.QALMA_TOLERANCE``).
 
 For example:
 
@@ -28,13 +28,13 @@ For example:
 Other values of :mod:`qalma.settings`
 -------------------------------------
 
-* :data:`qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE` (8) is read every
+* ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` (8) is read every
   time it is needed, so it can be changed at any moment with
   ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE = n``
   (see :doc:`states`).
-* The modules copy :data:`qalma.settings.QALMA_TOLERANCE`,
-  :data:`qalma.settings.DEFAULT_MAX_NUMBER_OF_FIELDS` (6, the default
-  ``numfields`` of :func:`qalma.meanfield.variational_quadratic_mfa`),
+* The modules copy ``qalma.settings.QALMA_TOLERANCE``,
+  ``qalma.settings.DEFAULT_MAX_NUMBER_OF_FIELDS`` (6, the default
+  ``numfields`` of :func:`qalma.meanfield.variational.variational_quadratic_mfa`),
   ``QALMA_INFER_ARITHMETICS`` and ``QALMA_ALLOW_OVERWRITE_BINDINGS`` when they
   are imported: assigning them afterwards has no effect. Only
   ``QALMA_TOLERANCE`` can be set from the environment. The last two are
