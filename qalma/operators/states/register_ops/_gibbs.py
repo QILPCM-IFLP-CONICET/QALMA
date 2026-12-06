@@ -124,14 +124,7 @@ def gdo_add_complex_(x_op: GibbsDensityOperator, y_op: float):
 def _(x_op: GibbsDensityOperator, y_op: DensityOperatorMixin):
     """Add a gibbs density operator with another density operator."""
     if x_op is y_op:
-        return GibbsDensityOperator(
-            x_op.k,
-            x_op.system,
-            prefactor=2 * x_op.prefactor,
-            normalized=True,
-            meanfield=x_op._meanfield,
-            symmetry_projections=x_op.symmetry_projections,
-        )
+        return x_op._with_prefactor(2 * x_op.prefactor)  # pylint: disable=W0212
 
     return MixtureDensityOperator((x_op, y_op), x_op.system * y_op.system)
 
@@ -187,12 +180,7 @@ def mul_gibbs_times_float(x_op: GibbsDensityOperator, y_op: float):
     if y_op == 1:
         return x_op
     if 0 < y_op:
-        return GibbsDensityOperator(
-            x_op.k,
-            x_op.system,
-            prefactor=x_op.prefactor * y_op,
-            normalized=True,
-        )
+        return x_op._with_prefactor(x_op.prefactor * y_op)  # pylint: disable=W0212
     # Generic
     return _wrapper(x_op, y_op)
 
@@ -209,12 +197,7 @@ def _(y_op: float, x_op: GibbsDensityOperator):
     if y_op == 1:
         return x_op
     if 0 < y_op:
-        return GibbsDensityOperator(
-            x_op.k,
-            x_op.system,
-            prefactor=x_op.prefactor * y_op,
-            normalized=x_op.normalized,
-        )
+        return x_op._with_prefactor(x_op.prefactor * y_op)  # pylint: disable=W0212
     # Generic
     return _wrapper(x_op, y_op)
 

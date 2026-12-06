@@ -107,6 +107,38 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
         self.system = system if system is not None else k.system
         self._meanfield = meanfield
 
+    def _with_prefactor(self, prefactor: complex) -> "GibbsDensityOperator":
+        """Return a copy of this state with another ``prefactor``.
+
+        The copy keeps the normalization state of ``self``: if the generator
+        was already shifted by ``log Z``, the free energy and the dense
+        matrix are inherited. Otherwise, the copy normalizes itself the first
+        time that it is needed.
+
+        Parameters
+        ----------
+        prefactor : complex
+            The (positive) prefactor of the new state.
+
+        Returns
+        -------
+        GibbsDensityOperator
+            The new state, that shares the generator with ``self``.
+
+        """
+        result = GibbsDensityOperator(
+            self.k,
+            self.system,
+            prefactor=prefactor,
+            normalized=self.normalized,
+            meanfield=self._meanfield,
+            symmetry_projections=self.symmetry_projections,
+        )
+        result.f_global = self.f_global
+        result._free_energy = self._free_energy  # pylint: disable=protected-access
+        result._dense_cache = self._dense_cache  # pylint: disable=protected-access
+        return result
+
     def __neg__(self):
         """Return the negation of the operator's QuTiP representation."""
         return -(self.to_qutip_operator())
