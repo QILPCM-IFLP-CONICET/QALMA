@@ -22,7 +22,7 @@ window.BENCHMARK_DATA = {
           "tree_id": "537c9c3d636af16e5cadea8c63f2e5bed89ee9e7",
           "url": "https://github.com/QILPCM-IFLP-CONICET/QALMA/commit/3576c9da910e373fa696beab3dea9ed4368ec159"
         },
-        "date": 1796517531244,
+        "date": 1795521190000,
         "tool": "customSmallerIsBetter",
         "benches": [
           {
