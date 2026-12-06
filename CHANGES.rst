@@ -672,6 +672,13 @@ Bug fixes
 Changes
 +++++++
 
+* The arithmetic of ``QuadraticFormOperator`` is implemented only through the
+  operator dispatch tables (``qalma/operators/register_ops/quadratic.py``).
+  The ``__add__`` and ``__mul__`` methods of the class, which duplicated
+  (and shadowed) the registered handlers, were removed, and ``Q + Q`` and
+  ``Q * Q`` have their own handlers. ``Q * number`` now returns a
+  ``QuadraticFormOperator`` also for integer factors, instead of a
+  ``SumOperator``.
 * The global operators of a ``SystemDescriptor`` are evaluated when they are
   requested, not when the system is built, copied or loaded from a file.
   ``global_operator(name)`` evaluates only ``name`` (and the conserved

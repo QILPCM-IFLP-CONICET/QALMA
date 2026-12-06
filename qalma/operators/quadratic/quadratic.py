@@ -20,7 +20,6 @@ rather than directly.  Direct construction is useful when the basis
 e.g. when combining two quadratic forms or when unit-testing.
 """
 
-from numbers import Number
 from typing import Callable, Iterable, List, Optional, Set, Tuple, Union, cast
 
 import numpy as np
@@ -223,82 +222,6 @@ class QuadraticFormOperator(Operator):
                 if not term.is_zero:
                     return True
         return len(self.weights) > 0 and any(self.weights) and any(self.basis)
-
-    def __add__(self, other):
-        """Add with another operator."""
-        # TODO: remove me and fix the sums
-        if not bool(other):
-            return self
-        if isinstance(other, Number):
-            other = ScalarOperator(other, system=self.system)
-
-        assert isinstance(other, Operator), "other must be an operator."
-        system = self.system or other.system
-        if isinstance(other, QuadraticFormOperator):
-            basis = self.basis + other.basis
-            weights = self.weights + other.weights
-            offset = self.offset
-            linear_term = self.linear_term
-            if offset is None:
-                offset = other.offset
-            else:
-                if other.offset is not None:
-                    offset = offset + other.offset
-
-            if linear_term is None:
-                linear_term = other.linear_term
-            else:
-                if other.linear_term is not None:
-                    linear_term = linear_term + other.linear_term
-            return QuadraticFormOperator(basis, weights, system, linear_term, offset)
-        if isinstance(
-            other,
-            (
-                ScalarOperator,
-                LocalOperator,
-                OneBodyOperator,
-            ),
-        ):
-            linear_term = self.linear_term
-            linear_term = (
-                other if linear_term is None else (linear_term + other).simplify()
-            )
-            basis = self.basis
-            weights = self.weights
-            return QuadraticFormOperator(
-                basis, weights, system, linear_term, offset=self.offset
-            )
-        return SumOperator(
-            (
-                self,
-                other,
-            ),
-            system,
-        )
-
-    def __mul__(self, other):
-        """Multiply with another operator by the right."""
-        system = self.system
-        if isinstance(other, ScalarOperator):
-            other = other.prefactor
-            system = system or other.system
-        if isinstance(other, (float, complex)):
-            offset = self.offset
-            if offset is not None:
-                offset = offset * other
-            linear_term = self.linear_term
-            if linear_term is not None:
-                linear_term = (linear_term * other).simplify()
-
-            return QuadraticFormOperator(
-                self.basis,
-                tuple(w * other for w in self.weights),
-                system,
-                linear_term=linear_term,
-                offset=offset,
-            )
-        standard_repr = self.as_sum_of_products(False).simplify()
-        return standard_repr * other
 
     def __neg__(self):
         """Represent the additive opposite."""

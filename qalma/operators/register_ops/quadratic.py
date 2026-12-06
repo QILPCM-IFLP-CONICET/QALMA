@@ -18,6 +18,41 @@ from qalma.operators.quadratic import QuadraticFormOperator
 from ._common import NUMERIC_TYPES
 
 
+def _scaled(qf_operator: QuadraticFormOperator, value, system=None):
+    """Return ``value * qf_operator`` (``value`` is a number)."""
+    linear_term = qf_operator.linear_term
+    offset = qf_operator.offset
+    if linear_term is not None:
+        linear_term = (value * linear_term).simplify()
+    if offset is not None:
+        offset = value * offset
+    return QuadraticFormOperator(
+        qf_operator.basis,
+        tuple(w * value for w in qf_operator.weights),
+        system or qf_operator.system,
+        linear_term,
+        offset,
+    )
+
+
+@Operator.register_add_handler([(QuadraticFormOperator, QuadraticFormOperator)])
+def _(qf_1: QuadraticFormOperator, qf_2: QuadraticFormOperator):
+    if not qf_2:
+        return qf_1
+    if not qf_1:
+        return qf_2
+    system = qf_1.system or qf_2.system
+    linear_terms = [t for t in (qf_1.linear_term, qf_2.linear_term) if t is not None]
+    offsets = [t for t in (qf_1.offset, qf_2.offset) if t is not None]
+    return QuadraticFormOperator(
+        qf_1.basis + qf_2.basis,
+        qf_1.weights + qf_2.weights,
+        system,
+        sum(linear_terms[1:], linear_terms[0]) if linear_terms else None,
+        sum(offsets[1:], offsets[0]) if offsets else None,
+    )
+
+
 @Operator.register_add_handler(
     [(QuadraticFormOperator, t) for t in NUMERIC_TYPES]
     + [
@@ -26,13 +61,14 @@ from ._common import NUMERIC_TYPES
     ]
 )
 def _(qf_operator: QuadraticFormOperator, op_other: Operator):
+    if not op_other:
+        return qf_operator
     linear_term = qf_operator.linear_term
-    if linear_term is None:
-        if isinstance(op_other, NUMERIC_TYPES):
-            op_other = ScalarOperator(op_other, qf_operator.system)
-        linear_term = op_other
-    else:
-        linear_term = linear_term + op_other
+    if isinstance(op_other, NUMERIC_TYPES):
+        op_other = ScalarOperator(op_other, qf_operator.system)
+    linear_term = (
+        op_other if linear_term is None else (linear_term + op_other).simplify()
+    )
     return QuadraticFormOperator(
         qf_operator.basis,
         qf_operator.weights,
@@ -46,6 +82,8 @@ def _(qf_operator: QuadraticFormOperator, op_other: Operator):
     [(QuadraticFormOperator, op_type) for op_type in (ProductOperator, BlockOperator)]
 )
 def _(qf_operator: QuadraticFormOperator, op_other: Operator):
+    if not op_other:
+        return qf_operator
     offset = qf_operator.offset
     offset = op_other if offset is None else offset + op_other
     return QuadraticFormOperator(
@@ -57,76 +95,30 @@ def _(qf_operator: QuadraticFormOperator, op_other: Operator):
     )
 
 
-@Operator.register_mul_handler([(t, QuadraticFormOperator) for t in NUMERIC_TYPES])
-def _(value: complex, qf_operator: QuadraticFormOperator):
-    linear_term = qf_operator.linear_term
-    offset = qf_operator.offset
-    if linear_term is not None:
-        linear_term = value * linear_term
-    if offset is not None:
-        offset = value * offset
-    return QuadraticFormOperator(
-        qf_operator.basis,
-        tuple(w * value for w in qf_operator.weights),
-        qf_operator.system,
-        linear_term,
-        offset,
+@Operator.register_mul_handler(
+    [(t, QuadraticFormOperator) for t in NUMERIC_TYPES]
+    + [(QuadraticFormOperator, t) for t in NUMERIC_TYPES]
+)
+def _(first, second):
+    if isinstance(first, QuadraticFormOperator):
+        return _scaled(first, second)
+    return _scaled(second, first)
+
+
+@Operator.register_mul_handler(
+    [(QuadraticFormOperator, ScalarOperator), (ScalarOperator, QuadraticFormOperator)]
+)
+def _(first, second):
+    qf_operator, sc_operator = (
+        (first, second) if isinstance(first, QuadraticFormOperator) else (second, first)
     )
-
-
-@Operator.register_mul_handler([(QuadraticFormOperator, t) for t in NUMERIC_TYPES])
-def _(qf_operator: QuadraticFormOperator, value: complex):
-    linear_term = qf_operator.linear_term
-    offset = qf_operator.offset
-    if linear_term is not None:
-        linear_term = value * linear_term
-    if offset is not None:
-        offset = value * offset
-    return QuadraticFormOperator(
-        qf_operator.basis,
-        [w * value for w in qf_operator.weights],
-        qf_operator.system,
-        linear_term,
-        offset,
-    )
-
-
-@Operator.register_mul_handler((QuadraticFormOperator, ScalarOperator))
-def _(qf_operator: QuadraticFormOperator, sc_operator: ScalarOperator):
     system = qf_operator.system.union(sc_operator.system)
-    value = sc_operator.prefactor
-    linear_term = qf_operator.linear_term
-    offset = qf_operator.offset
-    if linear_term is not None:
-        linear_term = value * linear_term
-    if offset is not None:
-        offset = value * offset
-    return QuadraticFormOperator(
-        qf_operator.basis,
-        [w * value for w in qf_operator.weights],
-        system,
-        linear_term,
-        offset,
-    )
+    return _scaled(qf_operator, sc_operator.prefactor, system)
 
 
-@Operator.register_mul_handler((ScalarOperator, QuadraticFormOperator))
-def _(sc_operator: ScalarOperator, qf_operator: QuadraticFormOperator):
-    system = qf_operator.system.union(sc_operator.system)
-    value = sc_operator.prefactor
-    linear_term = qf_operator.linear_term
-    offset = qf_operator.offset
-    if linear_term is not None:
-        linear_term = value * linear_term
-    if offset is not None:
-        offset = value * offset
-    return QuadraticFormOperator(
-        qf_operator.basis,
-        tuple(w * value for w in qf_operator.weights),
-        system,
-        linear_term,
-        offset,
-    )
+@Operator.register_mul_handler([(QuadraticFormOperator, QuadraticFormOperator)])
+def _(op_1: QuadraticFormOperator, op_2: QuadraticFormOperator):
+    return op_1.as_sum_of_products() * op_2.as_sum_of_products()
 
 
 @Operator.register_mul_handler(
