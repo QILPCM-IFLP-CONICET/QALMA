@@ -10,6 +10,7 @@ from typing import Callable, Dict, Generator, List, Optional, Tuple, cast
 import numpy as np
 from numpy import real
 from numpy.typing import NDArray
+from qutip import Qobj
 
 from qalma.operators import Operator, iterable_to_operator
 from qalma.operators.functions import anticommutator
@@ -66,11 +67,17 @@ class ErrorCummulator:
 
 
 class CovariantScalarProductFunction:
-    """
+    r"""
     Covariant Scalar Product function.
 
     A callable object that computes the Covariance scalar product of two
     operators, relative to a given reference state sigma.
+
+    If any of the operands is a ``qutip.Qobj``, the other operand and the
+    reference state are converted to ``Qobj`` over all the sites of the
+    system (in the order of ``system.sites``), and the scalar product is
+    evaluated with the dense matrices as
+    :math:`\frac{1}{2}\mathrm{Tr}(\sigma\{op_1^\dagger, op_2\})`.
     """
 
     def __init__(self, state):
@@ -84,6 +91,9 @@ class CovariantScalarProductFunction:
     def __call__(self, op1, op2):
         """Evaluate the scalar product."""
         sigma = self.sigma
+
+        if isinstance(op1, Qobj) or isinstance(op2, Qobj):
+            return self._dense_sp(op1, op2)
 
         if hasattr(sigma, "terms"):
             return compute_cov_mix_sp(
@@ -124,6 +134,28 @@ class CovariantScalarProductFunction:
         if op1_dag is op2:
             return sigma.expect((op1_dag * op2).simplify())
         return 0.5 * sigma.expect(anticommutator(op1_dag, op2).simplify())
+
+    def _dense_sp(self, op1, op2):
+        """Evaluate the scalar product with dense matrices.
+
+        Used when any of the operands is a ``qutip.Qobj``. The reference state
+        and the operand that is not a ``Qobj`` are converted to ``Qobj`` acting
+        on all the sites of the system.
+        """
+        rho = self.sigma.to_qutip()
+        same = op1 is op2
+        q_1 = op1 if isinstance(op1, Qobj) else op1.to_qutip()
+        q_2 = q_1 if same else (op2 if isinstance(op2, Qobj) else op2.to_qutip())
+        for q_op in (q_1, q_2):
+            if q_op.dims != rho.dims:
+                raise ValueError(
+                    f"The dimensions {q_op.dims} of the operator do not match "
+                    f"those of the state {rho.dims}: a Qobj must act on all the "
+                    "sites of the system, in the order of system.sites."
+                )
+        q_1_dag = q_1.dag()
+        value = 0.5 * (rho * (q_1_dag * q_2 + q_2 * q_1_dag)).tr()
+        return float(np.real(value)) if same else complex(value)
 
     def compute_cross_gram_matrix(
         self, basis_1: Tuple[Operator, ...], basis_2: Tuple[Operator, ...]
