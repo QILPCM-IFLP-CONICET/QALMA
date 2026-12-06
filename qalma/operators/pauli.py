@@ -79,12 +79,19 @@ _LABEL_TO_CODE = {
     "y": 2,
     "Z": 3,
     "z": 3,
-    "SX": 1,
-    "SY": 2,
-    "SZ": 3,
-    "sx": 1,
-    "sy": 2,
-    "sz": 3,
+}
+# Labels of the spin-1/2 operators ``Sx, Sy, Sz`` of the models of the library:
+# ``label -> (pauli code, factor)``. The basis of the sites is ``(down, up)``
+# (``Sz = diag(-1/2, 1/2)``, ``S+ = [[0, 0], [1, 0]]``), which is the one of the
+# Pauli matrices below conjugated with ``X``, so that
+# ``Sx = X/2``, ``Sy = -Y/2`` and ``Sz = -Z/2``.
+_SPIN_LABEL_TO_CODE_FACTOR = {
+    "SX": (1, 0.5),
+    "SY": (2, -0.5),
+    "SZ": (3, -0.5),
+    "sx": (1, 0.5),
+    "sy": (2, -0.5),
+    "sz": (3, -0.5),
 }
 PAULI_MATRICES = (
     np.array([[1, 0], [0, 1]], dtype=complex),
@@ -196,7 +203,11 @@ class PauliStringOperator(ProductOperator):
     paulis : dict[str, int | str] or int
         Either a mapping ``site -> Pauli`` (``0..3`` or one of ``"I"``,
         ``"X"``, ``"Y"``, ``"Z"``), or the bit string already encoded in
-        the site order of ``system``.
+        the site order of ``system``. The labels ``"SX"``, ``"SY"``, ``"SZ"``
+        stand for the spin operators ``Sx``, ``Sy``, ``Sz`` of the models of
+        the library, which are not the Pauli matrices: ``Sx = X/2``,
+        ``Sy = -Y/2`` and ``Sz = -Z/2``, because the basis of the sites is
+        ``(down, up)``. The factor is multiplied into ``prefactor``.
     prefactor : complex, optional
         Global scalar prefactor. Default ``1``.
     system : SystemDescriptor
@@ -232,6 +243,9 @@ class PauliStringOperator(ProductOperator):
             code = 0
             position = index.position
             for site, pauli in paulis.items():
+                if isinstance(pauli, str) and pauli in _SPIN_LABEL_TO_CODE_FACTOR:
+                    pauli, factor = _SPIN_LABEL_TO_CODE_FACTOR[pauli]
+                    prefactor = prefactor * factor
                 local = (
                     _LABEL_TO_CODE.get(pauli, -1) if isinstance(pauli, str) else pauli
                 )
