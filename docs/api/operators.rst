@@ -36,7 +36,6 @@ qalma.operators.arithmetic
    :members:
    :undoc-members:
    :show-inheritance:
-   :no-index:
 
 qalma.operators.product
 -----------------------
@@ -45,7 +44,6 @@ qalma.operators.product
    :members:
    :undoc-members:
    :show-inheritance:
-   :no-index:
       
 
 qalma.operators.quadratic
@@ -55,8 +53,28 @@ qalma.operators.quadratic
    :members:
    :undoc-members:
    :show-inheritance:
-   :no-index:
 
+
+qalma.operators.pauli
+---------------------
+
+.. automodule:: qalma.operators.pauli
+   :members:
+   :show-inheritance:
+
+qalma.operators.pauli\_sum
+--------------------------
+
+.. automodule:: qalma.operators.pauli_sum
+   :members:
+   :show-inheritance:
+
+qalma.operators.tensor\_product
+-------------------------------
+
+.. automodule:: qalma.operators.tensor_product
+   :members:
+   :show-inheritance:
 
 qalma.operators.block
 ---------------------

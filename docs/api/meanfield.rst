@@ -30,6 +30,13 @@ qalma.meanfield.variational
    :undoc-members:
    :show-inheritance:
 
+qalma.meanfield.symmetry\_breaking
+----------------------------------
+
+.. automodule:: qalma.meanfield.symmetry_breaking
+   :members:
+   :show-inheritance:
+
 qalma.meanfield.product\_kernel
 -------------------------------
 
@@ -83,6 +90,8 @@ system gives the entropies and negativities of the bosonic RPA state
 .. autoclass:: qalma.meanfield.rpa.rpa_structure.RPAStructure
    :members:
    :exclude-members: generator, sigma_mf, static_gap, m_full, local_basis, positions, zero_rtol
+
+.. autofunction:: qalma.meanfield.rpa.rpa_structure.build_rpa_boson_system
 
 .. autofunction:: qalma.meanfield.rpa.environment.rpa_zero_modes
 

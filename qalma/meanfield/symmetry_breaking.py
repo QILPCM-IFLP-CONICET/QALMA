@@ -37,6 +37,8 @@ from .variational import compute_free_energy, variational_quadratic_mfa
 
 logger = logging.getLogger(__name__)
 
+__all__ = ["symmetry_breaking_mfa"]
+
 
 def _random_hermitian(d: int, rng: np.random.Generator) -> np.ndarray:
     """Return a random Hermitian matrix of size d with unit spectral norm."""

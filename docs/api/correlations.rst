@@ -7,6 +7,14 @@ qalma.correlations
 .. automodule:: qalma.correlations
    :no-members:
 
+.. autodata:: qalma.correlations.DEFAULT_MAX_DENSE_DIMENSION
+   :annotation:
+
+.. py:data:: qalma.correlations.PAIR_MEASURES
+
+   Estimators accepted by name in :func:`~qalma.correlations.pairwise`:
+   a mapping from the name of each measure to the function that computes it.
+
 qalma.correlations.bipartite
 ----------------------------
 

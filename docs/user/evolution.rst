@@ -45,7 +45,7 @@ observables and pair correlations is entirely due to the method.
 Adaptive Max-Ent evolution
 --------------------------
 
-The main entry point is :func:`~qalma.evolution.adaptive_maxent_evolution`::
+The main entry point is :func:`~qalma.evolution.maxent_evol.adaptive_maxent_evolution`::
 
     import numpy as np
     from qalma.evolution import adaptive_maxent_evolution
@@ -81,14 +81,14 @@ Mori-Zwanzig projection formalism
     \dot m = -G^{+}E\,\phi - m/\tau ,
 
 where :math:`E` is the leakage Gram matrix
-(:func:`~qalma.evolution.leakage_gram`). For :math:`\tau\to\infty` this is
+(:func:`~qalma.evolution.leakage_control.leakage_gram`). For :math:`\tau\to\infty` this is
 the projection of :math:`\ddot K = L^2K` onto the basis, and for
 :math:`\tau\to 0` the first-order evolution.
 
 ``memory_time="auto"`` (default)
     Estimate :math:`\tau=\sqrt{\pi/2}\,\|R\|/\|QLR\|` at each rebuild, with
     :math:`R=(1-\pi)L\tilde K` the leaked part of the dynamics
-    (:func:`~qalma.evolution.estimate_memory_time`).
+    (:func:`~qalma.evolution.leakage_control.estimate_memory_time`).
 a number
     Fix the memory time.
 ``None``
@@ -107,12 +107,12 @@ rate_min)``, where ``floor`` is its value right after the last rebuild (the
 leakage out of the n-body sector, which no rebuild can remove). The basis
 and the mean-field reference are rebuilt when the local drift of the
 reference, :math:`\max_i S(\sigma'_i\|\sigma_{0,i})`, exceeds ``drift_tol``
-(:func:`~qalma.evolution.local_mean_field_drift`). Both criteria are
+(:func:`~qalma.evolution.leakage_control.local_mean_field_drift`). Both criteria are
 intensive, so they need not be rescaled with the system size.
 ``adaptive=False`` uses a single basis built from :math:`K(0)`.
 
 A ``RuntimeWarning`` is issued when almost all of :math:`[H,\tilde K]` lies
-outside the n-body sector (:func:`~qalma.evolution.sector_leakage_fraction`):
+outside the n-body sector (:func:`~qalma.evolution.leakage_control.sector_leakage_fraction`):
 the basis cannot represent the dynamics, and the memory then produces
 spurious entropy. Increase ``n_body`` in that case.
 
@@ -130,12 +130,12 @@ second-order estimate of :math:`S(\rho\|\Pi_n\rho)`), ``"leakage rate"`` and
 Other solvers
 -------------
 
-:func:`~qalma.evolution.series_evolution` ``(ham, k0, t_span, order)``
+:func:`~qalma.evolution.series_solver.series_evolution` ``(ham, k0, t_span, order)``
     Power series of :math:`K(t)` truncated at ``order``.
-:func:`~qalma.evolution.heisenberg_solve` ``(ham, rho0, t_span, e_ops=..., order=2)``
+:func:`~qalma.evolution.heisenberg_solver.heisenberg_solve` ``(ham, rho0, t_span, e_ops=..., order=2)``
     Heisenberg evolution of the observables in ``e_ops`` in hierarchical
     bases; it returns only expectation values.
-:func:`~qalma.evolution.qutip_me_solve` ``(ham, rho0, t_span, c_ops=None)``
+:func:`~qalma.evolution.qutip_solver.qutip_me_solve` ``(ham, rho0, t_span, c_ops=None)``
     Exact evolution of the density operator with ``qutip.mesolve``, also
     with collapse operators.
 
@@ -199,14 +199,14 @@ Some things cannot be stored that way:
 * The ``symmetry_projections`` of a
   :class:`~qalma.operators.states.gibbs.GibbsDensityOperator` are functions. The
   state is stored without them, with a
-  :class:`qalma.io.IncompleteStateWarning`.
+  :class:`qalma.io.operators.IncompleteStateWarning`.
 * Arbitrary Python objects in ``parameters``, ``stats`` or ``expect_ops``
   raise a ``TypeError``. Numbers, strings, arrays, operators, and lists,
   tuples and dicts of them are supported. ``save_hdf5(..., allow_pickle=True)``
   stores any other object as a pickle; the file then needs
   ``load_hdf5(..., allow_pickle=True)``.
 
-:func:`~qalma.evolution.adaptive_maxent_evolution` can write the partial
+:func:`~qalma.evolution.maxent_evol.adaptive_maxent_evolution` can write the partial
 result after each step, with ``checkpoint_file="run.h5"``.
 
 Files written by older versions of QALMA

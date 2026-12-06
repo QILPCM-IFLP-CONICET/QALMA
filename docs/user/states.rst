@@ -82,7 +82,7 @@ Partial traces and reductions
 
 The :meth:`~qalma.operators.states.basic.DensityOperatorProtocol.partial_trace` method returns the reduced state on a subsystem::
 
-    rho_sub = rho.partial_trace(frozenset({"site0", "site1"}))
+    rho_sub = rho.partial_trace(frozenset({"1[0]", "1[1]"}))
 
 For :class:`~qalma.operators.states.gibbs.GibbsDensityOperator`, the partial
 trace of a large system uses the self-consistent mean-field Gibbs

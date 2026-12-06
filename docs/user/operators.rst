@@ -74,7 +74,7 @@ Common operations
 The ``acts_over()`` method returns the frozenset of sites on which the
 operator acts non-trivially::
 
-    op.acts_over()   # frozenset({'site0', 'site2'})
+    op.acts_over()   # frozenset({'1[0]', '1[2]'})
 
 Converting to QuTiP
 -------------------
@@ -83,7 +83,7 @@ Any operator can be converted to a ``qutip.Qobj`` via
 :meth:`~qalma.operators.basic.Operator.to_qutip`::
 
     qobj = op.to_qutip()                    # full system, lexicographic order
-    qobj = op.to_qutip(("site0", "site1"))  # restricted to a block
+    qobj = op.to_qutip(("1[0]", "1[1]"))  # restricted to a block
 
 The optional ``block`` argument controls the tensor-product ordering of the
 output. Sites not in the operator's support contribute identity factors.

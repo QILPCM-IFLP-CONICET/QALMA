@@ -81,6 +81,7 @@ autodoc_default_options = {
 napoleon_google_docstring = False
 napoleon_numpy_docstring = True
 napoleon_use_param = True
+napoleon_use_ivar = True  # "Attributes" sections as :ivar:, so they do not duplicate the attributes that autodoc documents
 napoleon_use_rtype = True
 napoleon_preprocess_types = True
 # Bare class names used as parameter types in NumPy docstrings. Without an

@@ -17,7 +17,7 @@ Known limitations
   disabled (``qubit_split=False``), or a fermionic quantum number takes more
   than two values, operators on different sites commute, the results are
   those of the corresponding hard-core particles, and building the system
-  emits a :class:`qalma.FermionicSignWarning`.
+  emits a :class:`qalma.model.FermionicSignWarning`.
 
 * **Exact methods scale exponentially.** Operations that need the full
   matrix representation of an operator (``to_qutip``, exact

@@ -20,7 +20,11 @@ from ._cov_fast import DenseTermCache, fast_cov_prod_sp
 
 #  ### Functions that build the scalar products ###
 
-__all__ = ["ErrorCummulator", "CovariantScalarProductFunction"]
+__all__ = [
+    "ErrorCummulator",
+    "CovariantScalarProductFunction",
+    "trim_terms_by_tolerance",
+]
 
 #: Use the fast kernel of :mod:`qalma.scalarprod._cov_fast` for product
 #: states. Set to ``False`` to always use the general implementation.
