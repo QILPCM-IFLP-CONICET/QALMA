@@ -30,7 +30,14 @@ __all__ = ["MixtureDensityOperator"]
 
 
 class MixtureDensityOperator(DensityOperatorMixin, SumOperator):
-    """A mixture of density operators."""
+    """A mixture of density operators.
+
+    The state is :math:`\\rho = \\sum_k \\lambda_k \\rho_k / \\sum_k \\lambda_k`,
+    where :math:`\\lambda_k` is the ``prefactor`` of the k-th term. The weights
+    are relative: ``to_qutip`` and ``expect`` always refer to the normalized
+    state, with :math:`\\mathrm{Tr}\\,\\rho = 1`, as for the other density
+    operators.
+    """
 
     terms: Tuple[Operator]
 
@@ -56,6 +63,16 @@ class MixtureDensityOperator(DensityOperatorMixin, SumOperator):
         new_terms = tuple(((-t) * (t.prefactor) for t in self.terms))
         return SumOperator(new_terms, self.system, isherm=True)
 
+    @property
+    def total_weight(self) -> float:
+        """Sum of the weights (``prefactor``) of the terms of the mixture.
+
+        The weights of the terms are relative: the state represented by the
+        mixture is always normalized dividing by this sum.
+        """
+        total = float(np.real(sum(term.prefactor for term in self.terms)))
+        return total if total != 0 else 1.0
+
     def acts_over(self) -> frozenset:
         """
         Return the block over which the operator acts over.
@@ -77,7 +94,9 @@ class MixtureDensityOperator(DensityOperatorMixin, SumOperator):
         r"""Compute expectation values as a weighted sum over the mixture components.
 
         For each component :math:`\rho_k` with weight :math:`\lambda_k`,
-        computes :math:`\langle O \rangle = \sum_k \lambda_k \langle O \rangle_{\rho_k}`.
+        computes :math:`\langle O \rangle = \sum_k \lambda_k \langle O \rangle_{\rho_k}
+        / \sum_k \lambda_k`: the weights are relative, so the mixture is
+        normalized (:math:`\mathrm{Tr}\,\rho=1`) whatever their sum.
 
         Parameters
         ----------
@@ -93,6 +112,8 @@ class MixtureDensityOperator(DensityOperatorMixin, SumOperator):
 
         """
 
+        total_weight = self.total_weight
+
         def compute_results(curr_obs, sub_averages, prefactors):
             """Combine per-component averages into the mixture expectation value."""
             if isinstance(curr_obs, dict):
@@ -105,9 +126,12 @@ class MixtureDensityOperator(DensityOperatorMixin, SumOperator):
                         prefactors,
                     )
                 return result
-            return sum(
-                exp_val * p_refactor
-                for exp_val, p_refactor in zip(sub_averages, prefactors)
+            return (
+                sum(
+                    exp_val * p_refactor
+                    for exp_val, p_refactor in zip(sub_averages, prefactors)
+                )
+                / total_weight
             )
 
         averages = tuple(
@@ -159,7 +183,12 @@ class MixtureDensityOperator(DensityOperatorMixin, SumOperator):
         self._set_system_(self.system)
 
     def to_qutip(self, block: Optional[Tuple[str, ...]] = None):
-        """Produce a qutip compatible object."""
+        """Produce a qutip compatible object.
+
+        The result is :math:`\\sum_k \\lambda_k \\rho_k / \\sum_k \\lambda_k`, where
+        :math:`\\lambda_k` is the ``prefactor`` of the k-th term, so it has unit
+        trace even when the weights do not add up to one.
+        """
         check_block_sites(self.system, block)
         if len(self.terms) == 0:
             return ScalarOperator(0, self.system).to_qutip()
@@ -181,4 +210,4 @@ class MixtureDensityOperator(DensityOperatorMixin, SumOperator):
             )
             for term in self.terms
         )
-        return sum(term[0] * term[1] for term in terms)
+        return sum(term[0] * term[1] for term in terms) / self.total_weight
