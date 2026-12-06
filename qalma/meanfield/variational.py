@@ -946,8 +946,12 @@ def variational_quadratic_mfa(
                 count=numfields,
                 extend_degenerate=True,
             )
+            # ``qf_op`` has already the modes selected by the weights of the
+            # quadratic form (``numfields`` and the degenerate ones). They must
+            # not be truncated again by the weights normalized with the norm of
+            # each generator, which are not degenerate inside a multiplet.
             sigma_candidate = mf_quadratic_form_exponential(
-                qf_op, numfields, method, callback_optimizer, ham
+                qf_op, max(1, len(qf_op.basis)), method, callback_optimizer, ham
             )
 
         rel_s = compute_free_energy(sigma_candidate, ham)

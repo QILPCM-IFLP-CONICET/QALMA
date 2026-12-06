@@ -126,25 +126,37 @@ def test_operator_route_completes_the_multiplets(count):
     assert len(extended.basis) == max(count, 3)
 
 
-def test_both_routes_use_the_same_number_of_modes():
-    """Both routes keep the triplet of the lowest weight.
+def _generators_used(numfields, caplog):
+    """Number of generators of the optimization, read from the log."""
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="qalma.meanfield.variational"):
+        variational_quadratic_mfa(HEISENBERG, numfields=numfields)
+    used = [
+        int(rec.getMessage().split()[1])
+        for rec in caplog.records
+        if rec.getMessage().endswith("generators")
+    ]
+    assert len(used) == 1
+    return used[0]
 
-    Only the lowest multiplet is compared: the weights of the next ones are not
-    degenerate in the operator route (it is only used for large blocks).
+
+@pytest.mark.parametrize("numfields", [1, 2, 3, 4, 6, 12])
+def test_both_routes_use_the_same_number_of_modes(numfields, caplog, monkeypatch):
+    """The operator route does not truncate again the modes of a multiplet.
+
+    The weights of the quadratic form are normalized with the norm of each
+    generator, and then they are not degenerate inside a multiplet (the
+    ``k`` and ``-k`` modes have different norms): the selection of the modes
+    must be done with the weights of the quadratic form, as the route with
+    arrays does.
     """
-    kernel, _ = _negative_weights()
-    projected = n_body_projection(HEISENBERG, n_max=2).hermitian_part()
-    for count in (1, 2, 3):
-        generators, _ = kernel.reference_generators(_mixed_local_matrices(), count)
-        form = build_quadratic_form_from_operator(
-            projected,
-            isherm=True,
-            sort_fn=lambda x: x,
-            count=count,
-            extend_degenerate=True,
-        )
-        form = -variational.reduced_quadratic_form_operator(-form, count)
-        assert len(form.basis) == len(generators)
+    arrays = _generators_used(numfields, caplog)
+    monkeypatch.setattr(
+        variational._ArrayBackend, "build", staticmethod(lambda *args, **kw: None)
+    )
+    operators = _generators_used(numfields, caplog)
+    assert arrays == operators
+    assert arrays >= min(numfields, 9)
 
 
 def test_variational_mfa_uses_the_complete_multiplet(caplog):
