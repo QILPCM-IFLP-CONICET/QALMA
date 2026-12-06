@@ -9,6 +9,7 @@ from qalma.scalarprod.utils import (
     iterator_transverse_upper,
 )
 
+TOL = 1e-9
 SHAPES = [(1, 1), (1, 4), (4, 1), (2, 2), (3, 3), (3, 5), (5, 3), (6, 6)]
 
 
@@ -111,19 +112,23 @@ def test_linearly_independent_rows_rank_deficient(seed):
     coefficients = np.vstack([np.eye(3), rng.normal(size=(3, 3))])
     rng.shuffle(coefficients)
     gram = _gram(coefficients @ basis)
-    indices = find_linearly_independent_rows(gram)
+    # The default tolerance (QALMA_TOLERANCE, 1e-14) is absolute: the round-off
+    # of a Gram matrix with entries ~ 10 is of the same order, and it depends
+    # on the BLAS in use. The rank-deficient cases fix the tolerance.
+    indices = find_linearly_independent_rows(gram, tol=TOL)
     assert len(indices) == 3
     assert list(indices) == sorted(indices)
     assert len(set(indices)) == 3
     selected = gram[list(indices), :]
-    assert np.linalg.matrix_rank(selected) == np.linalg.matrix_rank(gram) == 3
+    assert np.linalg.matrix_rank(selected, tol=TOL) == 3
+    assert np.linalg.matrix_rank(gram, tol=TOL) == 3
 
 
 def test_linearly_independent_rows_duplicated_vector():
     rng = np.random.default_rng(7)
     v = rng.normal(size=6)
     vectors = np.array([v, 2 * v, rng.normal(size=6), rng.normal(size=6)])
-    indices = find_linearly_independent_rows(_gram(vectors))
+    indices = find_linearly_independent_rows(_gram(vectors), tol=TOL)
     assert len(indices) == 3
     # rows 0 and 1 are proportional: only one of them can be selected
     assert len({0, 1} & set(indices)) == 1
