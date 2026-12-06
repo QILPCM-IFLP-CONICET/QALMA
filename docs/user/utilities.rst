@@ -77,6 +77,7 @@ function needs `matplotlib` (see :doc:`configuration`).
 
    import matplotlib.pyplot as plt
 
+   from qalma.model import build_spin_chain
    from qalma.utils import draw_operator
 
    system = build_spin_chain(6)
@@ -88,9 +89,16 @@ function needs `matplotlib` (see :doc:`configuration`).
    )
 
    fig, ax = plt.subplots()
+   ax.set_ylim(-.5,.5)
    draw_operator(op, ax)
    system.spec["graph"].draw(ax)
    plt.show()
+
+
+.. image:: figures/utilities/fig_1.png
+   :alt: Output
+   :align: center
+   :width: 400px
 
 The function returns the axis, and it does not draw the graph itself: the
 nodes and the edges are drawn with the ``draw`` method of the graph, as in the
