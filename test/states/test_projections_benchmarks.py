@@ -53,9 +53,9 @@ import pytest
 from qalma.operators import Operator, ProductOperator
 from qalma.operators.states.gibbs import GibbsProductDensityOperator
 from qalma.projections.nbody import (
-    _project_qutip_operator_combinatorial as _project_block_operator,
     _project_product_operator_recursive as _project_product_operator,
     _project_product_operator_to_one_body,
+    _project_qutip_operator_combinatorial as _project_block_operator,
     project_to_n_body_operator,
 )
 

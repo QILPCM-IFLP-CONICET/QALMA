@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import os
 import pathlib
 import sys
 
@@ -200,6 +201,13 @@ def test_a_single_slow_run_can_be_dropped(tool, tmp_path, capsys):
     assert "Dropped d.json" in output
     assert "3 runs kept." in output
     assert "WARNING: the speed factors" not in output
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a backslash in a file name")
+def test_run_info_file_name_without_directories(tool, tmp_path):
+    """Paths with ``\\`` separators (Windows) lose their directories too."""
+    path = save_scaled(tmp_path / "some\\dir\\d.json", 1.0)
+    assert tool.run_info(path)["file"] == "d.json"
 
 
 def test_the_runs_are_kept_if_fewer_than_two_would_remain(tool, tmp_path):

@@ -56,6 +56,22 @@ DASHBOARD = (
         "test_nbody_projection_benchmark",
         "sx_A*sx_B*sz_C+ sx_A * sx_B-project_to_n_body_operator-gibbs_sz_as_product-2",
     ),
+    # Matrix product states: DMRG with two chain lengths and correlations.
+    ("test/mps/test_mps_benchmarks.py", "test_dmrg_benchmark", "8"),
+    ("test/mps/test_mps_benchmarks.py", "test_dmrg_benchmark", "12"),
+    ("test/mps/test_mps_benchmarks.py", "test_mps_expect_benchmark", None),
+    # RPA: free energy and reduced generator of two sites.
+    ("test/meanfield/test_rpa_benchmarks.py", "test_rpa_free_energy_benchmark", None),
+    (
+        "test/meanfield/test_rpa_benchmarks.py",
+        "test_rpa_reduced_generator_benchmark",
+        "static",
+    ),
+    (
+        "test/meanfield/test_rpa_benchmarks.py",
+        "test_rpa_reduced_generator_benchmark",
+        "dynamic",
+    ),
 )
 
 #: The modules with benchmarks of the dashboard, without repetitions.

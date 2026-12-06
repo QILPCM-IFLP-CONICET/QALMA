@@ -628,3 +628,85 @@ def test_to_qobj_drops_small_entries_without_modifying_the_input():
     assert array[0, 1] == 1e-15
     with pytest.raises(ValueError):
         to_qobj(np.ones(3))
+
+
+# --- safe_exp_and_normalize of Hermitian operators -------------------------
+
+
+def _general_exp_and_normalize(operator):
+    """The general algorithm of ``safe_exp_and_normalize`` (``Qobj.expm`` of the
+    shifted operator), as it was before the Hermitian path."""
+    shift = max(np.real(np.linalg.eigvalsh(operator.full())))
+    result = (operator - shift).expm()
+    trace = result.tr()
+    return result * (1.0 / trace), np.log(trace) + shift
+
+
+@pytest.mark.parametrize("dim", [1, 2, 6, 32])
+@pytest.mark.parametrize("scale", [0.1, 1.0, 40.0])
+@pytest.mark.parametrize("sparse", [False, True])
+def test_safe_exp_and_normalize_hermitian_matches_expm(dim, scale, sparse):
+    """The eigendecomposition agrees with the general algorithm to rounding,
+    also for operators with a wide spectrum and for sparse ones."""
+    # pylint: disable=import-outside-toplevel
+    from qutip import rand_herm
+
+    from qalma.qutip_tools.tools import safe_exp_and_normalize
+
+    density = 0.1 if sparse and dim > 2 else 0.9
+    operator = -scale * rand_herm(dim, density=density, seed=dim)
+    result, log_z = safe_exp_and_normalize(operator)
+    expected, expected_log_z = _general_exp_and_normalize(operator)
+    assert result.dims == operator.dims
+    assert result.isherm
+    assert abs(result.tr() - 1.0) < 1e-12
+    assert np.abs(result.full() - expected.full()).max() < 1e-12
+    assert abs(log_z - expected_log_z) < 1e-10 * max(1.0, abs(expected_log_z))
+
+
+def test_safe_exp_and_normalize_hermitian_does_not_use_expm(monkeypatch):
+    """A Hermitian operator is exponentiated without ``Qobj.expm`` (nor the
+    sparse eigenvalue solver that chooses its shift)."""
+    # pylint: disable=import-outside-toplevel
+    from qutip import Qobj, rand_herm
+
+    from qalma.qutip_tools.tools import safe_exp_and_normalize
+
+    def fail(*args, **kwargs):
+        raise AssertionError("the general algorithm was used")
+
+    monkeypatch.setattr(Qobj, "expm", fail)
+    monkeypatch.setattr(Qobj, "eigenenergies", fail)
+    result, _ = safe_exp_and_normalize(-rand_herm(8, density=0.5, seed=1))
+    assert abs(result.tr() - 1.0) < 1e-12
+
+
+def test_safe_exp_and_normalize_other_operators_use_the_general_algorithm(
+    monkeypatch,
+):
+    """Non-Hermitian operators, and Hermitian ones above the limit of the
+    diagonalization, keep the general algorithm (``Qobj.expm``)."""
+    # pylint: disable=import-outside-toplevel
+    import qalma.qutip_tools.tools as tools
+
+    calls = []
+    original = Qobj.expm
+
+    def counting_expm(self, *args, **kwargs):
+        calls.append(1)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Qobj, "expm", counting_expm)
+
+    non_hermitian = Qobj(np.array([[0.0, 1.0], [0.0, -1.0]]))
+    result, log_z = tools.safe_exp_and_normalize(non_hermitian)
+    assert len(calls) == 1
+    expected = original(non_hermitian).full()
+    assert np.abs(result.full() * np.exp(log_z) - expected).max() < 1e-12
+
+    hermitian = Qobj(np.diag([0.0, -1.0, -2.0]))
+    monkeypatch.setattr(tools, "MAX_EIGH_EXP_DIM", 2)
+    result, log_z = tools.safe_exp_and_normalize(hermitian)
+    assert len(calls) == 2
+    expected = np.diag(np.exp(np.diag(hermitian.full()).real))
+    assert np.abs(result.full() * np.exp(log_z) - expected).max() < 1e-12

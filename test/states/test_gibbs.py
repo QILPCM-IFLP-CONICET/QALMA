@@ -28,6 +28,7 @@ from qalma.operators.states import (
     DensityOperatorMixin,
     GibbsDensityOperator,
     GibbsProductDensityOperator,
+    gibbs as gibbs_module,
 )
 from qalma.operators.states.utils import safe_exp_and_normalize
 from qalma.settings import QALMA_TOLERANCE
@@ -250,15 +251,29 @@ def _chain_gibbs(length=4):
 
 
 def _count_exponentials(monkeypatch):
-    """Count the calls of ``qutip.Qobj.expm`` (the cost of the dense state)."""
+    """Count the exponentials of the dense state (the cost of the state): the
+    calls of ``safe_exp_and_normalize``, which diagonalizes Hermitian operators,
+    and the calls of ``qutip.Qobj.expm`` made outside of it."""
     calls = []
-    original = Qobj.expm
+    original_expm = Qobj.expm
+    original_safe = gibbs_module.safe_exp_and_normalize
+    inside = []
 
-    def counting(self, *args, **kwargs):
-        calls.append(self.shape)
-        return original(self, *args, **kwargs)
+    def counting_expm(self, *args, **kwargs):
+        if not inside:
+            calls.append(self.shape)
+        return original_expm(self, *args, **kwargs)
 
-    monkeypatch.setattr(Qobj, "expm", counting)
+    def counting_safe(operator):
+        calls.append(operator.shape)
+        inside.append(1)
+        try:
+            return original_safe(operator)
+        finally:
+            inside.pop()
+
+    monkeypatch.setattr(Qobj, "expm", counting_expm)
+    monkeypatch.setattr(gibbs_module, "safe_exp_and_normalize", counting_safe)
     return calls
 
 
