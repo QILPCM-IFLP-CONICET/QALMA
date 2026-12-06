@@ -635,6 +635,8 @@ Bug fixes
   order of the sites of the system.
 * ``draw_operator`` failed with ``IndexError`` for operators that act on no
   site, like scalars.
+* ``compute_dagger`` failed with ``AttributeError`` for Python complex numbers
+  with a non-zero imaginary part: ``complex`` has no ``conj`` method.
 * The RPA was wrong for states with a local gap ``beta * Delta`` above
   ``~690``, and became unstable (``Unstable RPA``) at low enough temperature.
   The local populations, ``exp(-beta * Delta)``, were clipped at ``1e-300`` and

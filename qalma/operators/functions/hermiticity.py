@@ -23,7 +23,7 @@ def compute_dagger(operator):
     if isinstance(operator, Complex):
         if operator.imag == 0:
             return operator.real
-        return operator.conj()
+        return operator.conjugate()
     return operator.dag()
 
 
