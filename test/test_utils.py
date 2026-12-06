@@ -5,9 +5,15 @@ from test.helper import SITES, SX_A, SX_B, SYSTEM, SZ_B, SZ_C
 import numpy as np
 import pytest
 import qutip
+import scipy.sparse
 
-from qalma.model import build_spin_chain
-from qalma.operators import ProductOperator, ScalarOperator
+from qalma.model import build_spin_chain, build_system_from_dims
+from qalma.operators import (
+    BlockOperator,
+    LocalOperator,
+    ProductOperator,
+    ScalarOperator,
+)
 from qalma.utils import (
     convex_fit_derivative,
     draw_operator,
@@ -156,6 +162,89 @@ def test_operator_to_wolfram_sum_operator():
 def test_operator_to_wolfram_zero_prefactor():
     """A product operator with a null prefactor is exported as ``0``."""
     assert operator_to_wolfram(ProductOperator({}, prefactor=0.0, system=SYSTEM)) == "0"
+
+
+def test_operator_to_wolfram_uses_to_wolfram_method():
+    """An object with a ``to_wolfram`` method is exported by that method."""
+
+    class Exportable:
+        """Object that knows how to export itself."""
+
+        @staticmethod
+        def to_wolfram():
+            """Return a fixed expression."""
+            return "myexpression"
+
+    assert operator_to_wolfram(Exportable()) == "myexpression"
+
+
+class _QobjWithData(qutip.Qobj):
+    """A ``Qobj`` whose ``data`` is an object of another kind."""
+
+    def __init__(self, qobj, data):
+        super().__init__(qobj)
+        self._fake_data = data
+
+    @property
+    def data(self):
+        """The replacement data."""
+        return self._fake_data
+
+
+def test_operator_to_wolfram_qobj_with_sparse_data():
+    """Data with a ``toarray`` method (scipy sparse matrices) are converted."""
+    sigma_x = qutip.sigmax()
+    fake = _QobjWithData(sigma_x, scipy.sparse.csr_matrix(sigma_x.full()))
+    assert operator_to_wolfram(fake) == operator_to_wolfram(sigma_x)
+
+
+def test_operator_to_wolfram_qobj_with_unknown_data():
+    """Data that cannot be converted into an array raise ``TypeError``."""
+    fake = _QobjWithData(qutip.sigmax(), "not a matrix")
+    with pytest.raises(TypeError, match="Do not know how to convert"):
+        operator_to_wolfram(fake)
+
+
+def test_operator_to_wolfram_prefactor_of_a_scalar():
+    """A prefactor different from 1 multiplies the Kronecker product."""
+    result = operator_to_wolfram(ScalarOperator(2.0, SYSTEM))
+    assert result.startswith("(2.0) * KroneckerProduct[")
+    assert result.endswith("]")
+    assert result.count("{1.0, 0.0}") == len(SITES)
+
+
+def test_operator_to_wolfram_product_operator():
+    """A product operator has one factor for each site, with identities."""
+    result = operator_to_wolfram(SX_A * SZ_B)
+    assert result.startswith("KroneckerProduct[")
+    factors = result[len("KroneckerProduct[") : -1].split("}, {")
+    assert len(factors) == len(SITES)
+    assert "0.5" in factors[0]
+    assert "-0.5" in factors[1] and "0.5" in factors[1]
+    assert all("{1.0, 0.0}" in factor for factor in factors[2:])
+
+
+def test_operator_to_wolfram_site_identity_without_site_operators():
+    """If the site does not define its operators, the identity is built."""
+    system = build_system_from_dims({"a": 2, "b": 3})
+    del system.sites["b"]["operators"]
+    result = operator_to_wolfram(LocalOperator("a", qutip.sigmax(), system))
+    expected = "KroneckerProduct[{0}, {1}]".format(
+        operator_to_wolfram(qutip.sigmax()), operator_to_wolfram(qutip.qeye(3))
+    )
+    assert result == expected
+    # The identity is stored in the site, and is reused.
+    assert system.sites["b"]["operators"]["identity"] == qutip.qeye(3)
+    assert operator_to_wolfram(LocalOperator("a", qutip.sigmax(), system)) == expected
+
+
+def test_operator_to_wolfram_block_operator():
+    """Other operators with a prefactor are exported as ``(prefactor) * matrix``."""
+    qobj = qutip.tensor(qutip.sigmax(), qutip.sigmaz())
+    operator = BlockOperator(qobj)
+    assert operator_to_wolfram(operator) == "(1) * " + operator_to_wolfram(qobj)
+    scaled = 2.0 * operator
+    assert operator_to_wolfram(scaled) == "(2.0) * " + operator_to_wolfram(qobj)
 
 
 # ---------------------------------------------------------------------------
