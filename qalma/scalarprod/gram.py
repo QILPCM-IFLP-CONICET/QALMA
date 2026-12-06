@@ -74,7 +74,7 @@ def gram_matrix(basis, sp: Callable) -> NDArray:
 
 def merge_gram_matrices(
     g11: NDArray, g11_inv: NDArray, g22: NDArray, g12: NDArray
-) -> Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int]]:
+) -> Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...]]:
     """Build the gram and gram_inv tensors from the available information.
 
     Given two basis, their Gram matrices, the inverse
@@ -107,7 +107,7 @@ def merge_gram_matrices(
          The sub-blocks of g11 and g22 associated to the
          reduced common basis
 
-    li_indices: Tuple[int]
+    li_indices: Tuple[int, ...]
        the list of indices of the elements in the original basis
        that span the linearly independent common basis.
 
