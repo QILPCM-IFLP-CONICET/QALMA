@@ -537,6 +537,14 @@ The times are for one call with ``CHAIN_SIZE=20``, unless said otherwise.
 Bug fixes
 +++++++++
 
+* The labels ``"SX"``, ``"SY"`` and ``"SZ"`` (and the lowercase ones) of
+  ``PauliStringOperator`` were aliases of ``"X"``, ``"Y"`` and ``"Z"``, so they
+  gave the Pauli matrices instead of the spin operators ``Sx``, ``Sy`` and
+  ``Sz`` of the models (without the factor 1/2 and, for ``Sy`` and ``Sz``,
+  with the opposite sign, because the basis of the sites is ``(down, up)``).
+  They now stand for ``Sx = X/2``, ``Sy = -Y/2`` and ``Sz = -Z/2``, as the
+  site operators of the library
+  (``test/pauli/test_pauli_spin_labels.py``).
 * The ``Sy`` site operator of ``qalma/lib/models.xml`` had the wrong sign
   (``Sy = +i/2 (S+ - S-)``), so the spin operators satisfied
   ``[Sx, Sy] = -i Sz`` instead of ``[Sx, Sy] = i Sz``. It is now
