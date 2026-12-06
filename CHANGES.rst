@@ -224,9 +224,19 @@ Gaussian states
 Benchmarks
 ++++++++++
 
-The benchmarks are organized in sets, one test module each (``make
-benchmark-<set>``), listed in the ``Makefile``. The structure of a module, and
-how to add one, is in ``CONTRIBUTING.rst``.
+* The benchmarks are organized in sets, one test module each (``make
+  benchmark-<set>``), listed in the ``Makefile``. The structure of a module, and
+  how to add one, is in ``CONTRIBUTING.rst``.
+* ``test_reference_benchmark`` measures integer arithmetic in Python, a product
+  of complex matrices and a diagonalization, in similar shares, instead of only
+  Python integers. The normalized results measured before are not exactly
+  comparable.
+* New sets ``mps`` (DMRG and correlations) and ``rpa`` (free energy and reduced
+  generators), with cases in the dashboard.
+* ``tools/dashboard/index.html``: one chart for each family of benchmarks, with
+  a curve for each case, in logarithmic scale. It has to be copied to
+  ``dev/bench/normalized`` in the branch ``gh-pages``.
+
 
 Running and comparing
 ~~~~~~~~~~~~~~~~~~~~~

@@ -204,7 +204,7 @@ the results in the GitHub Pages of the repository (branch ``gh-pages``,
 directory ``dev/bench``). It does not run the sets of benchmarks: they take too
 long for a runner and their results are too noisy to follow there. It runs the
 few cases listed in ``test/dashboard_benchmarks.py`` (a mean field with
-three-body terms, two MaxEnt evolutions and some projections, with
+three-body terms, two MaxEnt evolutions, some projections, DMRG and RPA, with
 ``BENCHMARK_DASHBOARD_CHAIN_SIZE`` sites, 10 by default, and a reference
 benchmark to calibrate the speed of the runner). To add a case, add its
 ``(module, function, identifier)`` to the list; to see what the workflow will

@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, minimum-scale=1.0, initial-scale=1, user-scalable=yes" />
+    <style>
+      html {
+        font-family: BlinkMacSystemFont,-apple-system,"Segoe UI",Roboto,Oxygen,Ubuntu,Cantarell,"Fira Sans","Droid Sans","Helvetica Neue",Helvetica,Arial,sans-serif;
+        -webkit-font-smoothing: antialiased;
+        background-color: #fff;
+        font-size: 16px;
+      }
+      body {
+        color: #4a4a4a;
+        margin: 8px;
+        font-size: 1em;
+        font-weight: 400;
+      }
+      header {
+        margin-bottom: 8px;
+        display: flex;
+        flex-direction: column;
+      }
+      main {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+      }
+      a {
+        color: #3273dc;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      a:hover {
+        color: #000;
+      }
+      button {
+        color: #fff;
+        background-color: #3298dc;
+        border-color: transparent;
+        cursor: pointer;
+        text-align: center;
+      }
+      button:hover {
+        background-color: #2793da;
+        flex: none;
+      }
+      .spacer {
+        flex: auto;
+      }
+      .small {
+        font-size: 0.75rem;
+      }
+      footer {
+        margin-top: 16px;
+        display: flex;
+        align-items: center;
+      }
+      .header-label {
+        margin-right: 4px;
+      }
+      .benchmark-set {
+        margin: 8px 0;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+      }
+      h2 {
+        text-align: center;
+        margin: 8px 0;
+      }
+      .benchmark-title {
+        font-size: 3rem;
+        font-weight: 600;
+        word-break: break-word;
+        text-align: center;
+      }
+      .benchmark-graphs {
+        display: flex;
+        flex-direction: row;
+        justify-content: space-around;
+        align-items: center;
+        flex-wrap: wrap;
+        width: 100%;
+      }
+      .benchmark-chart {
+        max-width: 1000px;
+        margin: 0 auto 24px;
+      }
+    </style>
+    <title>Benchmarks</title>
+  </head>
+
+  <body>
+    <header id="header">
+      <div class="header-item">
+        <strong class="header-label">Last Update:</strong>
+        <span id="last-update"></span>
+      </div>
+      <div class="header-item">
+        <strong class="header-label">Repository:</strong>
+        <a id="repository-link" rel="noopener"></a>
+      </div>
+    </header>
+    <main id="main"></main>
+    <footer>
+      <button id="dl-button">Download data as JSON</button>
+      <div class="spacer"></div>
+      <div class="small">Powered by <a rel="noopener" href="https://github.com/marketplace/actions/continuous-benchmark">github-action-benchmark</a></div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@2.9.2/dist/Chart.min.js"></script>
+    <script src="data.js"></script>
+    <script id="main-script">
+      'use strict';
+      (function() {
+        function init() {
+          const data = window.BENCHMARK_DATA;
+
+          // Render header
+          document.getElementById('last-update').textContent = new Date(data.lastUpdate).toString();
+          const repoLink = document.getElementById('repository-link');
+          repoLink.href = data.repoUrl;
+          repoLink.textContent = data.repoUrl;
+
+          // Render footer
+          document.getElementById('dl-button').onclick = () => {
+            const dataUrl = 'data:,' + JSON.stringify(data, null, 2);
+            const a = document.createElement('a');
+            a.href = dataUrl;
+            a.download = 'benchmark_data.json';
+            a.click();
+          };
+
+          return Object.keys(data.entries).map(name => ({ name, entries: data.entries[name] }));
+        }
+
+        // One chart for each family of benchmarks, in this order, chosen by the
+        // test module. Unknown modules go to a chart of their own.
+        const GROUPS = [
+          ['n-body projections', /test_projections_benchmarks/],
+          ['Mean field', /test_meanfield_benchmarks/],
+          ['Adaptive MaxEnt evolution', /test_evolution_benchmarks/],
+          ['Matrix product states', /test_mps_benchmarks/],
+          ['RPA', /test_rpa_benchmarks/],
+        ];
+        // Short names of the curves; other benchmarks use their test and case.
+        const LABELS = [
+          [/\[Hamiltonian-project_to_n_body_operator/, 'Hamiltonian to 1-body'],
+          [/\[sx_A\*sx_B\*sz_C.*-2\]/, '3-body operator to 2-body'],
+          [/chiral_variational_quadratic_mfa_benchmark\[(\d+)\]/, 'chiral, $1 fields'],
+          [/adaptive_maxent_evolution_benchmark\[(.*)-\d+\]/, '$1'],
+          [/test_dmrg_benchmark\[(\d+)\]/, 'DMRG, $1 sites'],
+          [/test_mps_expect_benchmark/, 'nearest-neighbor correlations'],
+          [/test_rpa_free_energy_benchmark/, 'free energy'],
+          [/test_rpa_reduced_generator_benchmark\[(.*)\]/, 'reduced generator, $1'],
+        ];
+        const COLORS = ['#d62728', '#1f77b4', '#2ca02c', '#9467bd', '#ff7f0e', '#17becf'];
+
+        function shortName(name) {
+          for (const [pattern, label] of LABELS) {
+            const match = name.match(pattern);
+            if (match) return label.replace('$1', match[1]);
+          }
+          return name.split('::').pop();
+        }
+
+        // Chart.js 2.9 draws the missing values (NaN) of a logarithmic axis at its
+        // base: leave them as gaps instead.
+        const LogScale = Chart.scaleService.getScaleConstructor('logarithmic');
+        const pixelForValue = LogScale.prototype.getPixelForValue;
+        LogScale.prototype.getPixelForValue = function (value, ...rest) {
+          return Number.isNaN(value) ? NaN : pixelForValue.call(this, value, ...rest);
+        };
+
+        function renderGroup(parent, title, entries, names) {
+          const heading = document.createElement('h2');
+          heading.textContent = title;
+          parent.appendChild(heading);
+          const canvas = document.createElement('canvas');
+          canvas.className = 'benchmark-chart';
+          parent.appendChild(canvas);
+
+          // Only the commits that have some curve of this chart.
+          const rows = entries.filter(e => e.benches.some(b => names.includes(b.name)));
+          const points = names.map(name => rows.map(e => e.benches.find(b => b.name === name)));
+          const unit = points[0][rows.length - 1].unit;
+
+          new Chart(canvas, {
+            type: 'line',
+            data: {
+              labels: rows.map(e => e.commit.id.slice(0, 7)),
+              datasets: names.map((name, i) => ({
+                label: shortName(name),
+                data: points[i].map(b => (b ? b.value : NaN)),
+                borderColor: COLORS[i % COLORS.length],
+                backgroundColor: COLORS[i % COLORS.length],
+                fill: false,
+                lineTension: 0,
+                spanGaps: false,
+                // diamonds: measured with another unit (reference) than the last one
+                pointStyle: points[i].map(b => (b && b.unit !== unit ? 'rectRot' : 'circle')),
+                pointRadius: points[i].map(b => (b && b.unit !== unit ? 5 : 3)),
+              })),
+            },
+            options: {
+              scales: {
+                xAxes: [{ scaleLabel: { display: true, labelString: 'commit' } }],
+                yAxes: [{
+                  type: 'logarithmic',
+                  scaleLabel: { display: true, labelString: unit },
+                  ticks: {
+                    // plain numbers; over wide ranges, label only 1, 2, 3 and 5 x 10^n
+                    callback: function (value) {
+                      const lead = Number((value / Math.pow(10, Math.floor(Math.log10(value)))).toPrecision(3));
+                      if (this.max / this.min > 8 && ![1, 2, 3, 5, 10].includes(lead)) {
+                        return '';
+                      }
+                      return String(Number(value.toPrecision(3)));
+                    },
+                  },
+                }],
+              },
+              tooltips: {
+                callbacks: {
+                  afterTitle: items => {
+                    const {commit} = rows[items[0].index];
+                    return '\n' + commit.message + '\n\n' + commit.timestamp + ' committed by @' + commit.committer.username + '\n';
+                  },
+                  label: item => {
+                    const bench = points[item.datasetIndex][item.index];
+                    return shortName(bench.name) + ': ' + Number(bench.value.toPrecision(4)) + ' ' + bench.unit;
+                  },
+                  afterLabel: item => {
+                    const {extra} = points[item.datasetIndex][item.index];
+                    return extra ? extra : '';
+                  },
+                },
+              },
+              onClick: (_event, elems) => {
+                if (elems.length) window.open(rows[elems[0]._index].commit.url, '_blank');
+              },
+            },
+          });
+        }
+
+        function renderAllCharts(dataSets) {
+          const main = document.getElementById('main');
+          for (const {name, entries} of dataSets) {
+            const setElem = document.createElement('div');
+            setElem.className = 'benchmark-set';
+            main.appendChild(setElem);
+            const nameElem = document.createElement('h1');
+            nameElem.className = 'benchmark-title';
+            nameElem.textContent = name;
+            setElem.appendChild(nameElem);
+
+            // Only the benchmarks of the last run: renamed or removed ones are
+            // hidden (they remain in data.js).
+            const current = entries[entries.length - 1].benches
+              .map(b => b.name)
+              .filter(n => !n.includes('test_reference_benchmark'));
+            const groups = new Map(GROUPS.map(([title]) => [title, []]));
+            for (const bench of current) {
+              const found = GROUPS.find(([, pattern]) => pattern.test(bench));
+              const title = found ? found[0] : bench.split('::')[0];
+              if (!groups.has(title)) groups.set(title, []);
+              groups.get(title).push(bench);
+            }
+            for (const [title, names] of groups) {
+              if (names.length) renderGroup(setElem, title, entries, names);
+            }
+          }
+        }
+
+        renderAllCharts(init()); // Start
+      })();
+    </script>
+  </body>
+</html>

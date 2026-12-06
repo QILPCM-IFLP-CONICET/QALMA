@@ -2,8 +2,8 @@
 
 The dashboard runs on shared runners whose CPU and load change from one run to
 another, so the raw times of a series jump even if the code does not change.
-``test_reference_benchmark`` (``test/benchmark_utils.py``) measures a fixed
-piece of pure Python in each run. This tool divides the time of every other
+``test_reference_benchmark`` (``test/benchmark_utils.py``) measures in each run
+a fixed task: integer arithmetic, a matrix product and a diagonalization. This tool divides the time of every other
 benchmark by that of the reference of the *same* run, and writes the ratios in
 the format ``customSmallerIsBetter`` of ``github-action-benchmark``::
 
@@ -21,6 +21,10 @@ from typing import List
 
 #: Name of the benchmark that calibrates the machine.
 REFERENCE = "test_reference_benchmark"
+
+#: Name of the task of the reference in the units. Change it with the task, so
+#: the dashboard tells apart the values measured with different references.
+REFERENCE_NAME = "mixed reference"
 
 #: Statistics of ``pytest-benchmark`` that can be used.
 STATS = ("min", "median", "mean")
@@ -54,7 +58,7 @@ def normalize(data: dict, stat: str = "median") -> List[dict]:
         entries.append(
             {
                 "name": bench["fullname"],
-                "unit": f"time / reference ({stat}, lower is better)",
+                "unit": f"time / {REFERENCE_NAME} ({stat}, lower is better)",
                 "value": seconds / reference,
                 "extra": f"{stat}: {seconds:.6g} s; reference: {reference:.6g} s",
             }
