@@ -93,16 +93,27 @@ def test_matrix_to_wolfram_number(number, expected):
     [
         "not a matrix",
         None,
-        np.array([1.0, 2.0]),  # vector, not matrix
         np.array([[True, False]]),
         np.array([["a", "b"]]),
+        np.array([[1, None]], dtype=object),
     ],
-    ids=["string", "None", "vector", "booleans", "strings"],
+    ids=["string", "None", "booleans", "strings", "None entry"],
 )
-def test_matrix_to_wolfram_rejects_wrong_inputs(wrong_input):
-    """Inputs that are not numeric matrices are rejected."""
-    with pytest.raises(AssertionError):
+def test_matrix_to_wolfram_rejects_wrong_types(wrong_input):
+    """Inputs that are not numbers or arrays of numbers raise ``TypeError``."""
+    with pytest.raises(TypeError):
         matrix_to_wolfram(wrong_input)
+
+
+@pytest.mark.parametrize(
+    "wrong_shape",
+    [np.array([1.0, 2.0]), np.array(3.0), np.ones((2, 2, 2))],
+    ids=["vector", "0-dimensional", "3-dimensional"],
+)
+def test_matrix_to_wolfram_rejects_wrong_shapes(wrong_shape):
+    """Arrays that are not matrices raise ``ValueError``."""
+    with pytest.raises(ValueError):
+        matrix_to_wolfram(wrong_shape)
 
 
 def test_operator_to_wolfram_qobj():

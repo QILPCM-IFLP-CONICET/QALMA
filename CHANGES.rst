@@ -750,7 +750,9 @@ Changes
   ``orthogonalize_basis_svd`` are no longer exported by ``qalma.scalarprod``.
   They remain available in ``qalma.scalarprod.orthogonalize``.
 * ``matrix_to_wolfram`` exports integers as WL integers, and complex scalars
-  with ``I``.
+  with ``I``. Invalid inputs raise ``TypeError`` (not a number or array of
+  numbers) or ``ValueError`` (an array that is not a matrix), instead of
+  ``AssertionError``.
 * ``convex_fit_derivative`` returns the derivatives in the order of the input
   data, instead of sorted by ``x``.
 * ``qalma.projections.nbody.n_body_product_projection`` and

@@ -144,9 +144,8 @@ def _number_to_wolfram(num) -> str:
     (``3.0``, ``1.5*^-10``) and complex numbers using ``I`` for the imaginary
     unit.
     """
-    assert isinstance(num, numbers.Number) and not isinstance(
-        num, (bool, np.bool_)
-    ), f"{type(num)} {num} is not an integer, float or complex."
+    if not isinstance(num, numbers.Number) or isinstance(num, (bool, np.bool_)):
+        raise TypeError(f"{type(num)} {num} is not an integer, float or complex.")
 
     if isinstance(num, numbers.Integral):
         return str(int(num))
@@ -180,8 +179,12 @@ def matrix_to_wolfram(matr: Union[np.ndarray, numbers.Number]) -> str:
 
     Raises
     ------
-    AssertionError
-        If ``matr`` is not a number or a two-dimensional array of numbers.
+    TypeError
+        If ``matr`` is not a number or an array, or if the array contains
+        values that are not integer, real or complex numbers (booleans and
+        strings, for instance).
+    ValueError
+        If ``matr`` is an array that is not two-dimensional.
 
     Examples
     --------
@@ -197,12 +200,12 @@ def matrix_to_wolfram(matr: Union[np.ndarray, numbers.Number]) -> str:
     }
 
     """
-    assert isinstance(
-        matr, (np.ndarray, numbers.Number)
-    ), f"{type(matr)} is not ndarray or number"
+    if not isinstance(matr, (np.ndarray, numbers.Number)):
+        raise TypeError(f"{type(matr)} is not ndarray or number")
 
     if isinstance(matr, np.ndarray):
-        assert matr.ndim == 2, f"the shape {matr.shape} is not a matrix"
+        if matr.ndim != 2:
+            raise ValueError(f"the shape {matr.shape} is not a matrix")
         rows = [
             "{" + (", ".join(_number_to_wolfram(elem) for elem in row)) + "}"
             for row in matr
