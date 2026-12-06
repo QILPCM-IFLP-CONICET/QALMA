@@ -254,10 +254,17 @@ class DensityOperatorMixin:
 
         Examples
         --------
+        >>> from qalma import build_system
+        >>> from qalma.meanfield import variational_quadratic_mfa
+        >>> from qalma.operators.states import ProductDensityOperator
+        >>> system = build_system("chain lattice", "spin", L=4)
+        >>> ham = system.global_operator("Hamiltonian")
+        >>> beta = 1.0
         >>> sigma_mixed = ProductDensityOperator({}, system=system)
         >>> sigma_var = variational_quadratic_mfa(beta * ham)
-        >>> sigma_var.variational_free_energy(beta * ham) \
-        ...     <= sigma_mixed.variational_free_energy(beta * ham)
+        >>> f_var = sigma_var.variational_free_energy(beta * ham)
+        >>> f_mixed = sigma_mixed.variational_free_energy(beta * ham)
+        >>> bool(f_var <= f_mixed)
         True
         """
         # assert hasattr(self, "logm")

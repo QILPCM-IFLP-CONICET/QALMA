@@ -174,10 +174,16 @@ def project_time_reversal(state):
 
     Examples
     --------
+    >>> from qalma import build_system
+    >>> from qalma.meanfield import compute_free_energy, variational_quadratic_mfa
     >>> from qalma.projections.symmetries import project_time_reversal
+    >>> system = build_system("chain lattice", "spin", L=4)
+    >>> ham = system.global_operator("Hamiltonian")
+    >>> beta = 1.0
+    >>> sigma = variational_quadratic_mfa(beta * ham)
     >>> sigma_T = project_time_reversal(sigma)
-    >>> print(f"F before: {compute_free_energy(sigma,   beta * ham):.6f}")
-    >>> print(f"F after:  {compute_free_energy(sigma_T, beta * ham):.6f}")
+    >>> f_before = compute_free_energy(sigma, beta * ham)
+    >>> f_after = compute_free_energy(sigma_T, beta * ham)
     """
     if isinstance(state, ScalarOperator):
         return state
