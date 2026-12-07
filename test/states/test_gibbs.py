@@ -37,7 +37,7 @@ from qalma.settings import QALMA_TOLERANCE
 
 
 LARGE_SYSTEM = build_system(
-    geometry_name="square lattice",
+    graph="square lattice",
     model="spin",
     **{"L": 3, "Jz": 1, "Jxy": 1, "ALPHA": 0.2},
 )

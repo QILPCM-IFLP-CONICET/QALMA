@@ -9,9 +9,9 @@ import pytest
 from qalma import build_system
 
 MODELS = {
-    "spin": {"geometry_name": "open chain lattice", "model_name": "spin", "L": 3},
+    "spin": {"graph": "open chain lattice", "model_name": "spin", "L": 3},
     "hubbard": {
-        "geometry_name": "open chain lattice",
+        "graph": "open chain lattice",
         "model_name": "fermion Hubbard",
         "L": 2,
     },

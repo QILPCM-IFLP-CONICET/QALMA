@@ -10,7 +10,8 @@ Unreleased
 
 API
 +++
-
+* In ``build_system``, the parameter ``geometry_name`` was renamed to ``graph``
+  and now accepts also a ``GraphDescriptor``.
 * ``GraphDescriptor.complete_coordinates`` places the nodes of graphs without
   a lattice by minimizing an energy (``1/distance`` repulsion between all
   pairs, springs ``k_0/(1+type)**2`` along the bonds and a weak trap), instead

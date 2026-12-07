@@ -1423,39 +1423,98 @@ def build_spin_chain(length: int = 2, field=0.0):
 
 
 def build_system(
-    geometry_name: str = "chain lattice",
+    graph: GraphDescriptor | str = "chain lattice",
     model_name: str = "spin",
     models_lib_file=MODEL_LIB_FILE,
     lattice_lib_file=LATTICE_LIB_FILE,
     qubit_split: Optional[bool] = None,
     **kwargs,
 ) -> SystemDescriptor:
-    """Build a SystemDescriptor from the names of the geometry and the model.
+    """Build a SystemDescriptor from a model and a lattice geometry.
 
-    lattice_lib_file: str
+    The function constructs a quantum system by combining a local model
+    specification with a graph describing the connectivity of the system.
 
-    qubit_split: bool or None
-        Represent the sites by qubits (one per two-level quantum number),
-        with fermions mapped through the Jordan-Wigner transformation.
-        See :class:`SystemDescriptor`. By default, this is done for
-        fermionic models whose sites can be split into qubits.
+    The model is loaded from an ALPS XML model library using ``model_name``.
+    The underlying graph is set by the ``graph`` attribute. It can be
+    either an explicit ``GraphDescriptor`` object or loaded by name
+    from an ALPS XML lattice library.
 
-    kwargs: Optional keyword parameters are passed to the model.
+    A common set of model and geometry parameters is used in both
+    constructions. Default parameter values are ``L=4``, ``J=1`` and
+    ``a=1``, which can be overridden through additional keyword arguments.
+
+    Parameters
+    ----------
+    graph : GraphDescriptor | str, default="chain lattice"
+        Graph describing the system geometry and connectivity. If a
+        ``GraphDescriptor`` object is provided, this graph is used directly.
+        If a ``str`` is passed, it is used as the name of a graph to be
+        loaded from ``lattice_lib_file``.
+
+    model_name : str, default="spin"
+        Name of the model specification in ``models_lib_file``. The
+        corresponding entry is used to construct the local
+        :class:`ModelDescriptor`.
+
+    models_lib_file : str, default=MODEL_LIB_FILE
+        Path to the ALPS XML file containing the model specifications.
+
+    lattice_lib_file : str, default=LATTICE_LIB_FILE
+        Path to the ALPS XML file containing the lattice and graph
+        geometry specifications.
+
+    qubit_split : bool or None, default=None
+        Whether to represent local quantum degrees of freedom in terms
+        of qubits, with one qubit per two-level quantum number. Fermionic
+        degrees of freedom are mapped to qubits using the Jordan-Wigner
+        transformation.
+
+        If None, the default behavior of :class:`SystemDescriptor` is
+        used. In particular, fermionic models whose local Hilbert spaces
+        admit such a decomposition are represented using qubits.
+
+    **kwargs
+        Additional model and geometry parameters. These are passed to
+        both the model and graph constructors, overriding the default
+        values ``L=4``, ``J=1`` and ``a=1``.
+
+    Returns
+    -------
+    SystemDescriptor
+        Descriptor of the resulting quantum system, combining the
+        specified local model, graph geometry and parameter set.
+
+
+    See Also
+    --------
+    SystemDescriptor
+    ModelDescriptor
+    GraphDescriptor
     """
+
     # pylint: disable=import-outside-toplevel
     from qalma.alpsmodels import model_from_alps_xml
 
     # pylint: disable=import-outside-toplevel
     from qalma.geometry import graph_from_alps_xml
 
-    logger.info("loading model %s over graph %s.", model_name, geometry_name)
+    graph_spec: GraphDescriptor
+    logger.info("loading model %s over graph %s.", model_name, str(graph))
 
     parms = {"L": 4, "J": 1, "a": 1}
     parms.update(kwargs)
     model = model_from_alps_xml(models_lib_file, model_name, parms)
-    graph = graph_from_alps_xml(lattice_lib_file, geometry_name, parms)
 
-    return SystemDescriptor(graph, model, parms, qubit_split=qubit_split)
+    if isinstance(graph, str):
+        graph_spec = graph_from_alps_xml(lattice_lib_file, graph, parms)
+    elif isinstance(graph, GraphDescriptor):
+        graph_spec = graph
+    else:
+        raise ValueError(
+            f"``graph`` attribute must be a str or a GraphDescriptor. Got {type(graph)}."
+        )
+    return SystemDescriptor(graph_spec, model, parms, qubit_split=qubit_split)
 
 
 def build_system_from_dims(dims_by_name: Dict[str, int]) -> SystemDescriptor:

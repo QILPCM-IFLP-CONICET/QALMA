@@ -71,7 +71,7 @@ def build_system_objects(args):
 
     if SYSTEM is None:
         SYSTEM = build_system(
-            geometry_name="open chain lattice",
+            graph="open chain lattice",
             model_name="spin",
             **{"L": L, "Jz": 0, "Jxy": JX, "Alpha": ALPHA},
         )

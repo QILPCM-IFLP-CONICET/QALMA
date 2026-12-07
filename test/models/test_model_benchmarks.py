@@ -40,26 +40,26 @@ from qalma import build_system
 #: Arguments of ``build_system`` of each model.
 MODELS = {
     "spin-chain-20": {
-        "geometry_name": "open chain lattice",
+        "graph": "open chain lattice",
         "model_name": "spin",
         "L": 20,
         "J": 1.0,
     },
     "spin-square-4x4": {
-        "geometry_name": "square lattice",
+        "graph": "square lattice",
         "model_name": "spin",
         "L": 4,
         "W": 4,
         "J": 1.0,
     },
     "spin-nnn-chain-20": {
-        "geometry_name": "nnn open chain lattice",
+        "graph": "nnn open chain lattice",
         "model_name": "spin",
         "L": 20,
         "J": 1.0,
     },
     "hubbard-chain-10": {
-        "geometry_name": "open chain lattice",
+        "graph": "open chain lattice",
         "model_name": "fermion Hubbard",
         "L": 10,
     },

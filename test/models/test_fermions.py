@@ -24,9 +24,7 @@ def _spinless(geometry="chain lattice", **parms):
     """Spinless fermions; by default free fermions on a periodic chain."""
     full_parms = {"t": 1, "V": 0, "mu": 0}
     full_parms.update(parms)
-    return build_system(
-        geometry_name=geometry, model_name="spinless fermions", **full_parms
-    )
+    return build_system(graph=geometry, model_name="spinless fermions", **full_parms)
 
 
 def _hopping_matrix(system, mu):
@@ -60,7 +58,7 @@ def test_disabled_split_warns():
     """Without the split, fermionic signs are not implemented: warning."""
     with pytest.warns(FermionicSignWarning):
         system = build_system(
-            geometry_name="chain lattice", model_name="t-J", L=3, qubit_split=False
+            graph="chain lattice", model_name="t-J", L=3, qubit_split=False
         )
     assert not system.qubit_representation
 
@@ -77,7 +75,7 @@ def test_spin_model_does_not_warn():
     """Non-fermionic models do not emit the warning."""
     with warnings.catch_warnings():
         warnings.simplefilter("error", FermionicSignWarning)
-        system = build_system(geometry_name="chain lattice", model_name="spin", L=3)
+        system = build_system(graph="chain lattice", model_name="spin", L=3)
     assert not system.jordan_wigner
 
 
@@ -174,7 +172,7 @@ def test_heisenberg_evolution_stays_in_the_pauli_algebra():
 def _hubbard(model="fermion Hubbard", geometry="chain lattice", **parms):
     full_parms = {"t": 1, "U": 1.7, "mu": 0.3, "V": 0.4}
     full_parms.update(parms)
-    return build_system(geometry_name=geometry, model_name=model, **full_parms)
+    return build_system(graph=geometry, model_name=model, **full_parms)
 
 
 def test_hubbard_sites_are_split_into_qubits():
@@ -210,7 +208,7 @@ def test_local_operators_follow_the_alps_convention(model):
     """Splus = c^+_up c_down, Sminus = c^+_down c_up, n = n_up + n_down."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        system = build_system(geometry_name="chain lattice", model_name=model, L=2)
+        system = build_system(graph="chain lattice", model_name=model, L=2)
     node = tuple(system.physical_sites)[1]
 
     def dense(op):
@@ -288,7 +286,7 @@ def test_kondo_like_system():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", FermionicSignWarning)
         system = build_system(
-            geometry_name="2 band open chain lattice", model_name="Kondo lattice", L=2
+            graph="2 band open chain lattice", model_name="Kondo lattice", L=2
         )
     assert system.jordan_wigner
     assert tuple(system.sites) == (
@@ -308,9 +306,9 @@ def test_kondo_like_system():
 
 
 def test_qubit_split_can_be_forced_or_disabled():
-    spins = build_system(geometry_name="chain lattice", model_name="spin", L=4)
+    spins = build_system(graph="chain lattice", model_name="spin", L=4)
     qubits = build_system(
-        geometry_name="chain lattice", model_name="spin", L=4, qubit_split=True
+        graph="chain lattice", model_name="spin", L=4, qubit_split=True
     )
     assert qubits.qubit_representation and not qubits.jordan_wigner
     assert np.allclose(
@@ -322,7 +320,7 @@ def test_qubit_split_can_be_forced_or_disabled():
     assert not bosonic.qubit_representation
     with pytest.raises(ValueError):
         build_system(
-            geometry_name="chain lattice",
+            graph="chain lattice",
             model_name="spin",
             L=2,
             local_S=1,
@@ -367,7 +365,7 @@ def test_gibbs_state_with_unsorted_site_names():
 def _t_j(model="t-J", geometry="chain lattice", **parms):
     full_parms = {"t": 1.0, "J": 0.6, "mu": 0.2, "V": 0.3}
     full_parms.update(parms)
-    return build_system(geometry_name=geometry, model_name=model, **full_parms)
+    return build_system(graph=geometry, model_name=model, **full_parms)
 
 
 def _reference_t_j(system, parms):
@@ -521,7 +519,7 @@ def test_kondo_lattice_with_spin_one():
     with warnings.catch_warnings():
         warnings.simplefilter("error", FermionicSignWarning)
         system = build_system(
-            geometry_name="2 band open chain lattice",
+            graph="2 band open chain lattice",
             model_name="Kondo lattice",
             L=2,
             local_S=1,
