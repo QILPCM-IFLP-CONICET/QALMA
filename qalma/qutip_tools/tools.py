@@ -519,6 +519,10 @@ def reshape_qutip_data(data, dims, bs=1) -> np.ndarray:
 
     dim_1 = reduce(lambda x, y: x * y, dims[:bs])
     dim_2 = int(data.shape[0] / dim_1)
+    rows, cols, values = _data_entries(data)
+    # Reshape the operator
+    i_idx, k_idx = np.divmod(rows, dim_2)
+    j_idx, l_idx = np.divmod(cols, dim_2)
     new_data: np.ndarray = _np_zeros(
         (
             dim_1**2,
@@ -526,16 +530,100 @@ def reshape_qutip_data(data, dims, bs=1) -> np.ndarray:
         ),
         dtype=data_type,
     )
-    # reshape the operator
-    # TODO: see to exploit the sparse structure of data to build the matrix
-    for alpha, beta, value in data_element_iterator(data):
-        i_idx, k_idx = divmod(alpha, dim_2)
-        j_idx, l_idx = divmod(beta, dim_2)
-        gamma = dim_1 * i_idx + j_idx
-        delta = dim_2 * k_idx + l_idx
-        new_data[gamma, delta] = value
-
+    new_data[dim_1 * i_idx + j_idx, dim_2 * k_idx + l_idx] = values
     return new_data
+
+
+def _data_entries(data) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return the arrays ``(rows, cols, values)`` with the entries of ``data``.
+
+    Sparse and dense data are read without a loop over the elements. Diagonal
+    data, whose layout depends on the version of QuTiP, is read with
+    :func:`data_element_iterator`.
+    """
+    if not hasattr(data, "num_diag"):
+        if hasattr(data, "as_scipy"):
+            scipy_data = data.as_scipy()
+            if hasattr(scipy_data, "tocoo"):
+                coo = scipy_data.tocoo()
+                return coo.row, coo.col, coo.data
+        else:
+            to_array = getattr(data, "as_ndarray", None) or data.to_array
+            array = to_array()
+            rows, cols = np.nonzero(array)
+            return rows, cols, array[rows, cols]
+    entries = list(data_element_iterator(data))
+    if not entries:
+        empty = np.zeros(0, dtype=int)
+        return empty, empty, np.zeros(0, dtype=complex)
+    rows, cols, values = zip(*entries)
+    return np.array(rows), np.array(cols), np.array(values)
+
+
+#: Matrices smaller than this are decomposed directly with LAPACK.
+_GRAM_SVD_MIN_SIZE = 2**16
+#: The Gram matrix is used if the larger dimension is at least this many
+#: times the smaller one.
+_GRAM_SVD_MIN_ASPECT = 16
+#: Singular values below ``rtol`` times the largest one are not reliable when
+#: they are computed from the Gram matrix.
+_GRAM_SVD_RTOL = 1e-6
+
+
+def _thin_svd(
+    matrix: np.ndarray,
+    min_size: int = _GRAM_SVD_MIN_SIZE,
+    min_aspect: float = _GRAM_SVD_MIN_ASPECT,
+    rtol: float = _GRAM_SVD_RTOL,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Compute the thin SVD ``matrix = u @ diag(s) @ vh``.
+
+    For matrices with at least ``min_size`` elements that are much longer
+    than wide (or the other way around), the singular values and vectors are
+    obtained from the eigendecomposition of the small Gram matrix
+    ``matrix^H @ matrix``, which is much faster than decomposing the whole
+    matrix. Squaring the matrix loses the singular values smaller than
+    ``~1e-8`` times the largest one, so if the smallest singular value is
+    below ``rtol`` times the largest one, or in any other case, the result
+    of :func:`scipy.linalg.svd` is returned.
+
+    Parameters
+    ----------
+    matrix : numpy.ndarray
+        The matrix to decompose, with shape ``(m, n)``.
+    min_size : int, optional
+        Minimum number of elements to use the Gram matrix.
+    min_aspect : float, optional
+        Minimum ratio between the larger and smaller dimensions to use the
+        Gram matrix.
+    rtol : float, optional
+        Relative threshold for the smallest singular value to trust the Gram
+        matrix.
+
+    Returns
+    -------
+    (numpy.ndarray, numpy.ndarray, numpy.ndarray)
+        The arrays ``u`` with shape ``(m, k)``, ``s`` with shape ``(k,)`` and
+        ``vh`` with shape ``(k, n)``, with ``k = min(m, n)`` and ``s`` in
+        decreasing order.
+
+    """
+    rows, cols = matrix.shape
+    short, long = min(rows, cols), max(rows, cols)
+    if matrix.size < min_size or long < min_aspect * short:
+        return _svd(matrix, full_matrices=False, overwrite_a=True)
+
+    if rows < cols:
+        # matrix = (matrix^T)^T, and the transposed factors are unitary.
+        u_mat, s_vals, vh_mat = _thin_svd(matrix.T, 0, min_aspect, rtol)
+        return vh_mat.T, s_vals, u_mat.T
+
+    eigvals, eigvecs = np.linalg.eigh(matrix.conj().T @ matrix)
+    eigvals, eigvecs = eigvals[::-1], eigvecs[:, ::-1]
+    s_vals = np.sqrt(np.clip(eigvals, 0, None))
+    if not s_vals[0] > 0 or s_vals[-1] < rtol * s_vals[0]:
+        return _svd(matrix, full_matrices=False, overwrite_a=True)
+    return (matrix @ eigvecs) / s_vals, s_vals, eigvecs.conj().T
 
 
 def schmidt_dec_first_rest_qutip_operator(
@@ -555,9 +643,7 @@ def schmidt_dec_first_rest_qutip_operator(
     dim_2 = int(data.shape[0] / dim_1)
     dims_1 = [[dim_1], [dim_1]]
     dims_2 = [dims[1:], dims[1:]]
-    u_mat, s_mat, vh_mat = _svd(
-        reshape_qutip_data(data, dims, 1), full_matrices=False, overwrite_a=True
-    )
+    u_mat, s_mat, vh_mat = _thin_svd(reshape_qutip_data(data, dims, 1))
     ops_1 = [
         _Qobj(
             (s * u_mat[:, i].reshape(dim_1, dim_1)),
@@ -651,9 +737,7 @@ def schmidt_dec_rest_last_qutip_operator(
     dim_1 = int(data.shape[0] / dim_2)
     dims_1 = [dims[:-1], dims[:-1]]
     dims_2 = [[dim_2], [dim_2]]
-    u_mat, s_mat, vh_mat = _svd(
-        reshape_qutip_data(data, dims, -1), full_matrices=False, overwrite_a=True
-    )
+    u_mat, s_mat, vh_mat = _thin_svd(reshape_qutip_data(data, dims, -1))
     ops_1 = [
         _Qobj(
             (s * u_mat[:, i].reshape(dim_1, dim_1)),

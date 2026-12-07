@@ -17,6 +17,15 @@ API
   pairs, springs ``k_0/(1+type)**2`` along the bonds and a weak trap), instead
   of using random positions. Nodes with coordinates are kept fixed. The layout
   is reproducible (``seed`` argument).
+* ``schmidt_dec_first_rest_qutip_operator`` and
+  ``schmidt_dec_rest_last_qutip_operator`` are faster for operators of many
+  sites (about 3 to 5 times for 10 to 12 spins): ``reshape_qutip_data`` no
+  longer loops over the elements of the operator, and the SVD of the very
+  elongated matrix of the decomposition is computed from its small Gram
+  matrix when its singular values are well conditioned (otherwise, the full
+  LAPACK SVD is used). The singular vectors can differ from the previous ones
+  in a phase or inside degenerate subspaces, but the decomposition is the
+  same operator.
 * ``qalma`` exports ``SystemDescriptor``, ``ModelDescriptor``,
   ``GraphDescriptor``, ``build_system_from_dims`` and ``build_spin_chain``,
   which the documentation and the examples used from ``qalma.model`` and
