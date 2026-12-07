@@ -104,6 +104,69 @@ The function returns the axis, and it does not draw the graph itself: the
 nodes and the edges are drawn with the ``draw`` method of the graph, as in the
 :doc:`../quickstart`.
 
+Layout of graphs without coordinates
+------------------------------------
+
+Drawing a graph needs the coordinates of its nodes. Graphs read from an ALPS
+library usually have them, but graphs built by hand, or read from a library
+entry that does not define the positions, may not. In that case
+:meth:`~qalma.geometry.GraphDescriptor.complete_coordinates` (called when the
+graph is created) chooses the missing positions by minimizing the energy
+
+.. math::
+
+   E = \sum_{i<j} \frac{1}{|x_i - x_j|}
+     + \sum_{(i,j)\in\mathrm{bonds}} \frac{k_{t_{ij}}}{2}\,|x_i - x_j|^2
+     + \frac{\kappa}{2}\sum_i |x_i|^2 .
+
+All the pairs of nodes repel each other, and the nodes linked by a bond of
+type :math:`t` are joined by a spring of constant :math:`k_t = k_0/(1+t)^2`, so
+that bonds of higher type are weaker and, therefore, longer. The last term is
+a weak trap that keeps unconnected nodes and components at a finite distance.
+
+.. code-block:: python
+
+   import matplotlib.pyplot as plt
+
+   from qalma.geometry import GraphDescriptor
+
+   # Two rings joined by a bond of type 3. No coordinates are given.
+   names = [f"a{i}" for i in range(5)] + [f"b{i}" for i in range(5)]
+   nodes = {n: {"type": "0", "coords": None} for n in names}
+   edges = {
+       "0": [(f"a{i}", f"a{(i+1)%5}") for i in range(5)]
+       + [(f"b{i}", f"b{(i+1)%5}") for i in range(5)],
+       "3": [("a0", "b0")],
+   }
+   graph = GraphDescriptor("two rings", nodes, edges, None)
+
+   fig, ax = plt.subplots()
+   graph.draw(ax)
+   plt.show()
+
+.. image:: figures/utilities/fig_2.png
+   :alt: Two rings joined by a long, weak bond
+   :align: center
+   :width: 200px
+
+Some details to take into account:
+
+* Nodes that already have coordinates are not moved, but they still repel
+  and attract the other nodes. Coordinates of one dimension are completed with
+  a zero for the layout (the stored ones are not modified), so the new nodes
+  have at least two coordinates; if the existing coordinates have three
+  components, so do the new ones.
+* The types of the bonds are read as integers (``"0"``, ``"1"``, ...). A
+  type that is not a number is replaced by its position among the bond types
+  of the graph.
+* The starting positions are random but reproducible. The constants
+  :math:`k_0`, :math:`\kappa` and the seed can be changed by calling
+  ``graph.complete_coordinates(spring=..., trap=..., seed=...)``; only the
+  nodes without coordinates are modified.
+* For nodes of a lattice, the positions are built from the unit cell and the
+  basis vectors, and this energy is not used.
+* The cost grows as the square of the number of nodes.
+
 Convex fits
 -----------
 

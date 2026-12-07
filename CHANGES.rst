@@ -11,6 +11,11 @@ Unreleased
 API
 +++
 
+* ``GraphDescriptor.complete_coordinates`` places the nodes of graphs without
+  a lattice by minimizing an energy (``1/distance`` repulsion between all
+  pairs, springs ``k_0/(1+type)**2`` along the bonds and a weak trap), instead
+  of using random positions. Nodes with coordinates are kept fixed. The layout
+  is reproducible (``seed`` argument).
 * ``qalma`` exports ``SystemDescriptor``, ``ModelDescriptor``,
   ``GraphDescriptor``, ``build_system_from_dims`` and ``build_spin_chain``,
   which the documentation and the examples used from ``qalma.model`` and

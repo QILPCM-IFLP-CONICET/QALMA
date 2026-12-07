@@ -20,6 +20,7 @@ from typing import List, Optional, Tuple
 
 import numpy as np
 from numpy.random import rand
+from scipy.optimize import minimize
 
 from qalma.settings import LATTICE_LIB_FILE
 from qalma.utils import eval_expr, find_ref, next_name
@@ -528,6 +529,47 @@ def graph_from_alps_xml(
     )
 
 
+def _bond_type_index(bond_type, position: int) -> int:
+    """Return the integer index of a bond type, used to weigh its coupling.
+
+    Types that are (or can be read as) non-negative integers, like ``"0"``
+    or ``"2"``, are used as they are. Otherwise, the position of the type
+    among the types of the graph is used.
+    """
+    try:
+        return max(int(bond_type), 0)
+    except (TypeError, ValueError):
+        return position
+
+
+def _layout_energy_and_gradient(free_coords, fixed_coords, n_free, pairs, trap):
+    """Energy of the layout and its gradient with respect to the free nodes.
+
+    The first ``n_free`` rows of the full coordinate array are free.
+    """
+    softening = 1e-3
+    coords = np.vstack([free_coords.reshape(n_free, -1), fixed_coords])
+    delta = coords[:, None, :] - coords[None, :, :]
+    r2 = (delta**2).sum(axis=-1) + softening**2
+    inv_r = r2**-0.5
+    np.fill_diagonal(inv_r, 0.0)
+    energy = 0.5 * inv_r.sum()
+    grad = -((inv_r / r2)[:, :, None] * delta).sum(axis=1)
+
+    src, dst, stiffness = pairs
+    if len(src):
+        bond_delta = coords[src] - coords[dst]
+        energy += 0.5 * np.sum(stiffness * (bond_delta**2).sum(axis=-1))
+        force = stiffness[:, None] * bond_delta
+        np.add.at(grad, src, force)
+        np.add.at(grad, dst, -force)
+
+    free = coords[:n_free]
+    energy += 0.5 * trap * np.sum(free**2)
+    grad_free = grad[:n_free] + trap * free
+    return energy, grad_free.ravel()
+
+
 class GraphDescriptor:
     """A description of a Graph."""
 
@@ -608,12 +650,43 @@ class GraphDescriptor:
             return False
         return True
 
-    def complete_coordinates(self):
-        """Add coordinates to nodes without specified coordinates."""
+    def complete_coordinates(
+        self, spring: float = 1.0, trap: float = 0.01, seed: int = 0
+    ):
+        r"""Add coordinates to nodes without specified coordinates.
+
+        For nodes of a lattice, the missing coordinates are built from the
+        unit cell and the Bravais basis (the position inside the unit cell is
+        chosen at random). For graphs without a lattice, the missing
+        coordinates are chosen by minimizing the energy
+
+        .. math::
+
+            E = \sum_{i<j} \frac{1}{|x_i-x_j|}
+              + \sum_{(i,j)\in\mathrm{bonds}}
+                \frac{k_{t_{ij}}}{2} |x_i-x_j|^2
+              + \frac{\kappa}{2}\sum_{i}|x_i|^2,
+
+        where all the pairs of nodes repel each other, nodes linked by a bond
+        of type :math:`t` are connected by a spring with constant
+        :math:`k_t = k_0/(1+t)^2`, and the last term is a weak harmonic trap
+        (acting only on the nodes with no coordinates) that keeps unconnected
+        nodes and components at a finite distance. Nodes that already have
+        coordinates are kept fixed, and still interact with the others.
+
+        Parameters
+        ----------
+        spring : float, optional
+            Spring constant :math:`k_0` of the bonds of type 0. Default is 1.
+        trap : float, optional
+            Strength :math:`\kappa` of the confining term. Default is 0.01.
+        seed : int, optional
+            Seed of the random initial positions, so that the layout is
+            reproducible. Default is 0.
+
+        """
         nodes = self.nodes
         lattice = self.lattice
-        # TODO: it would be great to use a better algorithm to
-        # build the missing coordinates.
         if lattice is not None:
             basis = [np.array(b) for b in lattice["basis"]]
             dim = len(basis[0])
@@ -633,13 +706,61 @@ class GraphDescriptor:
                     )
                 else:
                     n_attr["coords"] = rand(dim)
-        else:
-            for name, n_attr in nodes.items():
-                if n_attr.get("coords", None) is not None:
+            return
+
+        free_names = [
+            name for name, n_attr in nodes.items() if n_attr.get("coords") is None
+        ]
+        if not free_names:
+            return
+        fixed_names = [name for name in nodes if name not in set(free_names)]
+        # Dimension of the layout: that of the existing coordinates, with at
+        # least two components (one-dimensional coordinates are extended with
+        # zeros for the layout; the stored ones are not modified).
+        fixed_list = [
+            np.asarray(nodes[name]["coords"], dtype=float) for name in fixed_names
+        ]
+        dim = max([2] + [len(c) for c in fixed_list])
+        fixed_coords = np.zeros((len(fixed_list), dim))
+        for row, coords in zip(fixed_coords, fixed_list):
+            row[: len(coords)] = coords
+        n_free = len(free_names)
+
+        # Bonds as (source, target, stiffness), with indices over the list
+        # ``free_names + fixed_names``.
+        index = {name: i for i, name in enumerate(free_names + fixed_names)}
+        src, dst, stiffness = [], [], []
+        for position, (b_type, bonds) in enumerate(self.edges.items()):
+            k_bond = spring / (1 + _bond_type_index(b_type, position)) ** 2
+            for bond in bonds:
+                i, j = index.get(bond[0]), index.get(bond[1])
+                if i is None or j is None or i == j:
                     continue
-                n_attr = n_attr.copy()
-                nodes[name] = n_attr
-                n_attr["coords"] = rand(2)
+                src.append(i)
+                dst.append(j)
+                stiffness.append(k_bond)
+        pairs = (np.array(src, dtype=int), np.array(dst, dtype=int), np.array(stiffness))
+
+        # Random start in a box of volume proportional to the number of nodes.
+        rng = np.random.default_rng(seed)
+        side = (len(nodes) + 1) ** (1.0 / dim)
+        start = side * (rng.random((n_free, dim)) - 0.5)
+        if n_free == 1 and not fixed_names:
+            start = np.zeros((1, dim))
+        else:
+            result = minimize(
+                _layout_energy_and_gradient,
+                start.ravel(),
+                args=(fixed_coords, n_free, pairs, trap),
+                jac=True,
+                method="L-BFGS-B",
+            )
+            start = result.x.reshape(n_free, dim)
+
+        for name, coords in zip(free_names, start):
+            n_attr = nodes[name].copy()
+            n_attr["coords"] = coords
+            nodes[name] = n_attr
 
     def __repr__(self):
         """Build repr str."""
@@ -686,7 +807,10 @@ class GraphDescriptor:
                     coords[name] = np.array(nodes[name]["coords"][:2])
         else:
             for name in self.nodes:
-                coords[name] = nodes[name]["coords"][:2]
+                coord_node = nodes[name]["coords"]
+                if len(coord_node)==1:
+                    coord_node = np.array([coord_node[0], 0.])
+                coords[name] = coord_node[:2]
 
         for name, x_coord in coords.items():
             spec = node_spec.get(nodes[name]["type"], default_node_spec)
