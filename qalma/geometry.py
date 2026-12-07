@@ -583,8 +583,8 @@ class GraphDescriptor:
         self,
         name: str,
         nodes: dict,
-        edges: Optional[dict],
-        loops: Optional[dict],
+        edges: Optional[dict] = None,
+        loops: Optional[dict] = None,
         lattice: Optional[dict] = None,
         parms: Optional[dict] = None,
     ):
@@ -690,7 +690,7 @@ class GraphDescriptor:
         if lattice is not None:
             basis = [np.array(b) for b in lattice["basis"]]
             dim = len(basis[0])
-            local_coords = {}
+            local_coords: dict[str, np.ndarray | int] = {}
             for name, n_attr in nodes.items():
                 if n_attr.get("coords", None) is not None:
                     continue
@@ -739,7 +739,11 @@ class GraphDescriptor:
                 src.append(i)
                 dst.append(j)
                 stiffness.append(k_bond)
-        pairs = (np.array(src, dtype=int), np.array(dst, dtype=int), np.array(stiffness))
+        pairs = (
+            np.array(src, dtype=int),
+            np.array(dst, dtype=int),
+            np.array(stiffness),
+        )
 
         # Random start in a box of volume proportional to the number of nodes.
         rng = np.random.default_rng(seed)
@@ -808,8 +812,8 @@ class GraphDescriptor:
         else:
             for name in self.nodes:
                 coord_node = nodes[name]["coords"]
-                if len(coord_node)==1:
-                    coord_node = np.array([coord_node[0], 0.])
+                if len(coord_node) == 1:
+                    coord_node = np.array([coord_node[0], 0.0])
                 coords[name] = coord_node[:2]
 
         for name, x_coord in coords.items():

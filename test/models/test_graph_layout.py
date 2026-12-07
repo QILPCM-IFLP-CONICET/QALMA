@@ -32,9 +32,7 @@ def test_weaker_bond_types_are_longer():
     nodes = {n: {"type": "0", "coords": None} for n in "abc"}
     edges = {"0": [("a", "b")], "3": [("b", "c")]}
     coords = _coords(GraphDescriptor("g", nodes, edges, None))
-    assert np.linalg.norm(coords[1] - coords[2]) > np.linalg.norm(
-        coords[0] - coords[1]
-    )
+    assert np.linalg.norm(coords[1] - coords[2]) > np.linalg.norm(coords[0] - coords[1])
 
 
 def test_existing_coordinates_are_kept():
@@ -51,6 +49,7 @@ def test_existing_coordinates_are_kept_1D():
     graph = GraphDescriptor("g", nodes, {"0": [("a", "b")]}, None)
     assert np.array_equal(graph.nodes["a"]["coords"], fixed)
     assert graph.nodes["b"]["coords"].shape == (2,)
+
 
 def test_existing_coordinates_are_kept_3D():
     fixed = np.array([1.0, 0.1, 2.0])
