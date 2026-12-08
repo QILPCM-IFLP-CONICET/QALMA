@@ -7,7 +7,7 @@ and to compute the components of an operator in an orthonormal basis.
 """
 
 # from datetime import datetime
-from typing import Callable, List
+from typing import Callable, List, Sequence, Tuple
 
 import numpy as np
 from numpy.linalg import (
@@ -52,7 +52,10 @@ def _linear_combinations(basis, matrix, rows_are_new: bool):
     return result
 
 
-def build_hermitian_basis(basis, sp=lambda x, y: ((x.dag() * y).tr())):
+def build_hermitian_basis(
+    basis: Sequence[Operator],
+    sp: Callable = lambda x, y: ((x.dag() * y).tr()),
+) -> Tuple[List[Operator], np.ndarray]:
     r"""Build a basis of hermitian operators.
 
     Build an orthonormal basis of hermitian operators that generates a set of
@@ -87,11 +90,11 @@ def build_hermitian_basis(basis, sp=lambda x, y: ((x.dag() * y).tr())):
     """
     # First, find a basis of hermitian operators that generates
     # basis.
-    new_basis = []
+    new_basis: List[Operator] = []
     indx = 0
     # indices is a list that keeps the connection between the original
-    # basis and the hermitian basis
-    indices = []
+    # basis and the hermitian basis: (position, coefficient) pairs.
+    indices: List[List[Tuple[int, complex]]] = []
     for b in basis:
         indices.append([])
         if b.isherm:
@@ -157,7 +160,9 @@ def build_hermitian_basis(basis, sp=lambda x, y: ((x.dag() * y).tr())):
     return new_basis, coeffs
 
 
-def operator_components(op: Operator, orthogonal_basis: List[Operator], sp: Callable):
+def operator_components(
+    op: Operator, orthogonal_basis: List[Operator], sp: Callable
+) -> np.ndarray:
     r"""Compute the components of ``op`` in an orthonormal basis.
 
     Get the components of the orthogonal projection of an operator onto the span
@@ -194,7 +199,9 @@ def operator_components(op: Operator, orthogonal_basis: List[Operator], sp: Call
     return np.array([sp(op2, op) for op2 in orthogonal_basis])
 
 
-def orthogonalize_basis(basis, sp: Callable, tol: float = 1.0e-5):
+def orthogonalize_basis(
+    basis: Sequence[Operator], sp: Callable, tol: float = 1.0e-5
+) -> List[Operator]:
     """Orthogonalize a given basis of operators using the default method.
 
     The default method is Gram-Schmidt: the operators are processed in order.

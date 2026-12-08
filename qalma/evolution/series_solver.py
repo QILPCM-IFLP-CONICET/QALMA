@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 from qalma.operators import Operator
 from qalma.scalarprod.basis import HierarchicalOperatorBasis
 
-from .common import EOps, GeneratorRecorder
+from .common import EOps, GeneratorRecorder, TimeSpan
 from .simulation import Simulation
 
 __all__ = ["series_evolution"]
@@ -18,7 +18,7 @@ __all__ = ["series_evolution"]
 def series_evolution(
     ham: Operator,
     k0: Operator,
-    t_span,
+    t_span: TimeSpan,
     order: int,
     *,
     e_ops: EOps = None,

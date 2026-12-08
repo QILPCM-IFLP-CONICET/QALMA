@@ -16,7 +16,7 @@ used to define loop operators.
 
 import logging
 import xml.etree.ElementTree as ET
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 from numpy.random import rand
@@ -34,7 +34,7 @@ __all__ = [
 ]
 
 
-def list_geometries_in_alps_xml(filename=LATTICE_LIB_FILE) -> Tuple[str, ...]:
+def list_geometries_in_alps_xml(filename: str = LATTICE_LIB_FILE) -> Tuple[str, ...]:
     """List all the graph names in a lattice.xml ALPS file."""
     result = []
     xmltree = ET.parse(filename)
@@ -54,8 +54,10 @@ def list_geometries_in_alps_xml(filename=LATTICE_LIB_FILE) -> Tuple[str, ...]:
 
 
 def graph_from_alps_xml(
-    filename=LATTICE_LIB_FILE, name="rectangular lattice", parms=None
-):
+    filename: str = LATTICE_LIB_FILE,
+    name: str = "rectangular lattice",
+    parms: Optional[Dict[str, Any]] = None,
+) -> "GraphDescriptor":
     """
     Build a ``GraphDescriptor`` from the library.
 

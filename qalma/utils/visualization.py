@@ -4,7 +4,7 @@ These functions need `matplotlib`, which is an optional dependency
 (``pip install qalma[plot]``). It is imported only when they are called.
 """
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Tuple
 
 import numpy as np
 
@@ -15,6 +15,8 @@ __all__ = [
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes as _PLTAxes
+
+    from qalma.operators import Operator
 
 
 def _import_patches():
@@ -29,7 +31,12 @@ def _import_patches():
     return patches
 
 
-def draw_ellipse_around_points(p1, p2, ax, b_ratio=0.15):
+def draw_ellipse_around_points(
+    p1: Tuple[float, float],
+    p2: Tuple[float, float],
+    ax: "_PLTAxes",
+    b_ratio: float = 0.15,
+) -> None:
     """Draw an ellipse around two points.
 
     Draw over ``ax`` a semi-transparent ellipse centered at the middle point
@@ -75,7 +82,7 @@ def draw_ellipse_around_points(p1, p2, ax, b_ratio=0.15):
     ax.add_patch(ellipse)
 
 
-def draw_operator(op, axis: "_PLTAxes") -> "_PLTAxes":
+def draw_operator(op: "Operator", axis: "_PLTAxes") -> "_PLTAxes":
     """Draw the operator ``op`` over the axis.
 
     The operator is drawn over the graph of its system, using the coordinates

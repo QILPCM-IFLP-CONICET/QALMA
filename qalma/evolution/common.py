@@ -20,7 +20,10 @@ follows the same conventions:
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, Iterable, List, Optional, Union, cast
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Union, cast
+
+import numpy as np
+from numpy.typing import NDArray
 
 from qalma.operators import Operator
 from qalma.operators.states import GibbsDensityOperator
@@ -28,6 +31,9 @@ from qalma.operators.states import GibbsDensityOperator
 __all__ = ["normalize_e_ops", "resolve_store_states", "GeneratorRecorder"]
 
 EOps = Union[Dict[Any, Operator], List[Operator], Callable, None]
+
+#: The times of an evolution: a sequence or a 1D array of floats.
+TimeSpan = Union[Sequence[float], NDArray[np.floating]]
 
 
 def normalize_e_ops(e_ops: EOps) -> Union[Dict[Any, Operator], Callable, None]:

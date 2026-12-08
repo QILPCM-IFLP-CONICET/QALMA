@@ -10,7 +10,7 @@ The module also provides some helper functions.
 
 import logging
 import xml.etree.ElementTree as ET
-from typing import Iterable, Optional
+from typing import Any, Dict, Iterable, Optional, Tuple
 
 import qutip  # type: ignore[import-untyped]
 
@@ -28,7 +28,7 @@ __all__ = [
 ]
 
 
-def list_models_in_alps_xml(filename=MODEL_LIB_FILE):
+def list_models_in_alps_xml(filename: str = MODEL_LIB_FILE) -> Tuple[str, ...]:
     """Return the names of models available in an ALPS XML library.
 
     Parameters
@@ -131,7 +131,11 @@ def build_local_basis_from_qn_descriptors(
     return {"qns": qn_indx, "basis": basis_vectors}
 
 
-def model_from_alps_xml(filename=MODEL_LIB_FILE, name="spin", parms=None):
+def model_from_alps_xml(
+    filename: str = MODEL_LIB_FILE,
+    name: str = "spin",
+    parms: Optional[Dict[str, Any]] = None,
+) -> "ModelDescriptor":
     """Load a model descriptor from an ALPS XML library.
 
     Parameters
@@ -693,7 +697,7 @@ class ModelDescriptor:
         return True
 
 
-def qutip_model_from_dims(dims: Iterable, model_name="qutip") -> ModelDescriptor:
+def qutip_model_from_dims(dims: Iterable, model_name: str = "qutip") -> ModelDescriptor:
     """Create a simple model descriptor from local Hilbert space dimensions.
 
     Parameters

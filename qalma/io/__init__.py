@@ -22,7 +22,7 @@ blocks of both kinds of files.
 """
 
 import os
-from typing import Dict, Mapping
+from typing import Dict, Mapping, Union
 
 import h5py
 
@@ -69,7 +69,7 @@ __all__ = [
 
 
 def save_operators(
-    filename,
+    filename: Union[str, os.PathLike],
     operators: Mapping,
     mode: str = "w-",
     *,
@@ -110,7 +110,9 @@ def save_operators(
         )
 
 
-def load_operators(filename, *, allow_pickle: bool = False) -> Dict:
+def load_operators(
+    filename: Union[str, os.PathLike], *, allow_pickle: bool = False
+) -> Dict:
     """Load the operators stored by :func:`save_operators`.
 
     Parameters

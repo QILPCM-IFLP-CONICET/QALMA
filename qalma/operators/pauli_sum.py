@@ -650,7 +650,7 @@ class PauliSumOperator(SumOperator):
         return state
 
 
-def to_pauli_sum_operator(operator) -> PauliSumOperator:
+def to_pauli_sum_operator(operator: Operator) -> PauliSumOperator:
     """Like :func:`as_pauli_sum`, but raise ``TypeError`` instead of returning ``None``."""
     result = as_pauli_sum(operator)
     if result is None:
@@ -658,7 +658,7 @@ def to_pauli_sum_operator(operator) -> PauliSumOperator:
     return result
 
 
-def as_pauli_sum(operator) -> Optional[PauliSumOperator]:
+def as_pauli_sum(operator: Operator) -> Optional[PauliSumOperator]:
     """Return ``operator`` as a :class:`PauliSumOperator`, or ``None``.
 
     Accepts Pauli strings, scalars, Pauli sums and (nested) sums of them.

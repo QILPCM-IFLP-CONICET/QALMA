@@ -5,7 +5,7 @@ Gibbs state.
 """
 
 import logging
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from qutip import tensor as qutip_tensor
 
@@ -40,7 +40,9 @@ __all__ = [
 ]
 
 
-def project_boundary_term(term, sigma: ProductDensityOperator, sites: frozenset):
+def project_boundary_term(
+    term: Operator, sigma: ProductDensityOperator, sites: frozenset
+) -> Operator:
     """
     Project the boundary term.
 
@@ -205,7 +207,9 @@ def gibbs_exact_partial_trace(
     return None
 
 
-def gibbs_meanfield_generator(state: GibbsDensityOperator, sites: frozenset):
+def gibbs_meanfield_generator(
+    state: GibbsDensityOperator, sites: frozenset
+) -> Tuple[Operator, bool]:
     r"""Build the mean-field generator of the reduced state of a Gibbs state.
 
     The generator :math:`K` of the state is split into the terms inside the

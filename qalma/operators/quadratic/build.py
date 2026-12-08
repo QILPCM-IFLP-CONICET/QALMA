@@ -38,7 +38,16 @@ diagonalisation step.  This is the decomposition relative to
 :math:`\sigma_{\rm ref}` used in the self-consistent MFA loop.
 """
 
-from typing import Callable, Dict, Generator, List, Optional, Tuple, cast
+from typing import (
+    TYPE_CHECKING,
+    Callable,
+    Dict,
+    Generator,
+    List,
+    Optional,
+    Tuple,
+    cast,
+)
 
 import numpy as np
 from numpy.linalg import eigh
@@ -56,6 +65,9 @@ from qalma.operators.product import (
     ScalarOperator,
 )
 from qalma.settings import QALMA_TOLERANCE
+
+if TYPE_CHECKING:
+    from qalma.operators.states import ProductDensityOperator
 
 from .quadratic import QuadraticFormOperator
 
@@ -429,7 +441,7 @@ def build_quadratic_form_from_operator(
     operator: Operator,
     simplify: bool = True,
     isherm: Optional[bool] = None,
-    sigma_ref=None,
+    sigma_ref: Optional["ProductDensityOperator"] = None,
     sort_fn: Optional[Callable[[float], float]] = None,
     sort_imag_fn: Optional[Callable[[float], float]] = None,
     count: Optional[int] = None,

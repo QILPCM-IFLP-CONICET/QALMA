@@ -42,7 +42,7 @@ import logging
 import os
 import warnings
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 
 import numpy as np
 from numpy.typing import NDArray
@@ -59,7 +59,7 @@ from qalma.scalarprod import (
     trim_terms_by_tolerance,
 )
 
-from .common import EOps, GeneratorRecorder
+from .common import EOps, GeneratorRecorder, TimeSpan
 from .leakage_control import (
     _norm,
     basis_commutators,
@@ -113,8 +113,14 @@ def compute_mean_field_state(
 
 
 def update_basis(
-    k, sigma, ham, order, n_body, extra_observables, k_ref=None
-) -> Tuple[OperatorBasis, Operator, Operator]:
+    k: Operator,
+    sigma: ProductDensityOperator,
+    ham: Operator,
+    order: int,
+    n_body: int,
+    extra_observables: Iterable[Operator],
+    k_ref: Optional[Operator] = None,
+) -> Tuple[OperatorBasis, ProductDensityOperator, Operator]:
     """Build a hierarchical operator basis adapted to the current state ``k``.
 
     Computes the mean-field approximation of ``k`` to define a reference
@@ -195,7 +201,9 @@ def _is_in_span(basis: OperatorBasis, operator: Operator, rtol: float = 1e-6) ->
     return norm_sq - par_sq <= rtol**2 * norm_sq
 
 
-def trim_and_project_function(sigma, n_body, tol=1e-6):
+def trim_and_project_function(
+    sigma: ProductDensityOperator, n_body: int, tol: float = 1e-6
+) -> Callable[[Operator], Operator]:
     """Build a projection function that trims and projects operators.
 
     Returns a callable that, given an operator, first projects it onto the
@@ -294,7 +302,7 @@ def _propagate(segment: Dict[str, Any], tau: float, e_mat, n_quad: int):
 def adaptive_maxent_evolution(
     ham: Operator,
     k0: Operator,
-    t_span,
+    t_span: TimeSpan,
     order: int,
     n_body: int = 2,
     *,

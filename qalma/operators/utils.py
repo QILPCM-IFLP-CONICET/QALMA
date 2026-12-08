@@ -1,7 +1,10 @@
 """Utility functions used in Operator classes."""
 
 import logging
-from typing import Callable, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Optional, Tuple
+
+if TYPE_CHECKING:
+    from qalma.model import SystemDescriptor
 
 import numpy as np
 
@@ -47,7 +50,9 @@ def dense_kron(first: np.ndarray, second: np.ndarray) -> np.ndarray:
     return (first[:, None, :, None] * second[None, :, None, :]).reshape(rows, cols)
 
 
-def check_block_sites(system, block: Optional[Tuple[str, ...]]) -> None:
+def check_block_sites(
+    system: "SystemDescriptor", block: Optional[Tuple[str, ...]]
+) -> None:
     """Check that the sites of ``block`` belong to ``system``.
 
     This is the common validation of the argument ``block`` of ``to_qutip``:
@@ -77,7 +82,7 @@ def check_block_sites(system, block: Optional[Tuple[str, ...]]) -> None:
 DISPATCH_FALLBACK: dict = {}
 
 
-def register_dispatch_fallback(cls: type, base: type):
+def register_dispatch_fallback(cls: type, base: type) -> None:
     """Use the arithmetic handlers of ``base`` for ``cls`` when ``cls`` has none.
 
     ``cls`` must be a subclass of ``base`` whose instances provide the
@@ -88,7 +93,7 @@ def register_dispatch_fallback(cls: type, base: type):
 
 
 def find_arithmetic_implementation(
-    op1, op2, dispatch_table: dict
+    op1: Any, op2: Any, dispatch_table: dict
 ) -> Optional[Callable]:
     """Lookup for the implementation of an arithmetic operation.
 

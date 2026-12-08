@@ -4,7 +4,7 @@ from numbers import Complex, Real
 
 # from collections.abc import Iterable
 # from typing import Callable, List, Optional, Tuple
-from typing import Tuple
+from typing import Any, Tuple
 
 from qalma.operators.basic import (
     Operator,
@@ -13,10 +13,19 @@ from qalma.operators.basic import (
 __all__ = ["compute_dagger", "hermitian_and_antihermitian_parts"]
 
 
-def compute_dagger(operator):
+def compute_dagger(operator: Any) -> Any:
     """Compute the adjoint of ``operator``.
 
-    If ``operator`` is a number, return its complex conjugate.
+    Parameters
+    ----------
+    operator : Operator, qutip.Qobj or number
+        Any object with a ``dag`` method, or a number.
+
+    Returns
+    -------
+    Operator, qutip.Qobj or number
+        The adjoint. For a number, its complex conjugate (a real number if
+        the imaginary part is zero).
     """
     if isinstance(operator, Real):
         return operator

@@ -3,7 +3,7 @@
 import logging
 from functools import lru_cache, reduce
 from numbers import Real
-from typing import Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -62,7 +62,7 @@ def _square_dimensions(dims: Tuple[int, ...]):
 
 def extend_and_permute(
     operator: _Qobj,
-    prefactor=1,
+    prefactor: complex = 1,
     identities: Sequence[_Qobj] = (),
     shuffle: Optional[Sequence[int]] = None,
 ) -> _Qobj:
@@ -139,7 +139,7 @@ def _to_array(op) -> np.ndarray:
     )
 
 
-def data_element_iterator(data) -> Iterator:
+def data_element_iterator(data: _qutip_data.Data) -> Iterator:
     """Walk over data elements."""
 
     def do_dense():
@@ -383,7 +383,7 @@ def data_is_scalar(data) -> bool:
     return scalar_value(data) is not None
 
 
-def is_empty_op(op) -> bool:
+def is_empty_op(op: Any) -> bool:
     """Check if op is an sparse operator without non-zero elements."""
     if isinstance(op, complex):
         return op == 0

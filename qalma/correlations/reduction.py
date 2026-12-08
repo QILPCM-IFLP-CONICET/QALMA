@@ -22,6 +22,7 @@ import numpy as np
 from qutip import Qobj, ket2dm
 
 from qalma.model import FermionicSignWarning, SystemDescriptor
+from qalma.operators.states.basic import DensityOperatorProtocol
 
 __all__ = [
     "ApproximateReductionWarning",
@@ -39,6 +40,10 @@ __all__ = [
 DEFAULT_MAX_DENSE_DIMENSION = 4096
 
 Subsystem = Union[str, int, Iterable]
+
+#: The states accepted by the estimators: a QALMA state, or a qutip ket or
+#: density operator (whose subsystems are factor positions).
+StateLike = Union[DensityOperatorProtocol, Qobj]
 
 
 class ApproximateReductionWarning(UserWarning):
@@ -154,7 +159,7 @@ def _warn_fermionic(system: SystemDescriptor, sites: tuple) -> None:
         )
 
 
-def is_product_state(state) -> bool:
+def is_product_state(state: StateLike) -> bool:
     """Return ``True`` if ``state`` is a product of single-site states.
 
     The test is structural (based on the type of the state), so a state
@@ -241,7 +246,7 @@ def _reduce_qalma_state(
 
 
 def reduced_state(
-    state,
+    state: StateLike,
     subsystem_a: Subsystem,
     subsystem_b: Optional[Subsystem] = None,
     *,
@@ -321,7 +326,7 @@ def reduced_state(
 
 
 def check_subsystems(
-    state, subsystem_a: Subsystem, subsystem_b: Optional[Subsystem]
+    state: StateLike, subsystem_a: Subsystem, subsystem_b: Optional[Subsystem]
 ) -> None:
     """Check the subsystems without building any matrix.
 
@@ -352,7 +357,7 @@ def check_subsystems(
         raise ValueError("The two subsystems overlap.")
 
 
-def complement(state, subsystem_a: Subsystem) -> tuple:
+def complement(state: StateLike, subsystem_a: Subsystem) -> tuple:
     """Return the sites (or factor positions) of ``state`` outside ``subsystem_a``."""
     labels_a = _as_tuple(subsystem_a)
     if isinstance(state, Qobj):

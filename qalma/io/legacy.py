@@ -134,7 +134,9 @@ def state_keys(root: h5py.Group) -> List[str]:
     return sorted(root["states"], key=number)
 
 
-def load_state(root: h5py.Group, key: str, system: Optional[SystemDescriptor]):
+def load_state(
+    root: h5py.Group, key: str, system: Optional[SystemDescriptor]
+) -> Operator:
     """Load the state stored in the dataset ``key`` of ``/states``."""
     entry = _unpickle(root["states"][key][0], f"/states/{key}")
     state = entry if isinstance(entry, Operator) else None

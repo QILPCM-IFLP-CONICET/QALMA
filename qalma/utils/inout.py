@@ -1,10 +1,13 @@
 """Utility functions for export objects into different formats."""
 
 import numbers
-from typing import Union, cast
+from typing import TYPE_CHECKING, Union, cast
 
 import numpy as np
 import qutip  # type: ignore[import-untyped]
+
+if TYPE_CHECKING:
+    from qalma.operators import Operator
 
 __all__ = [
     "matrix_to_wolfram",
@@ -12,7 +15,7 @@ __all__ = [
 ]
 
 
-def operator_to_wolfram(operator) -> str:
+def operator_to_wolfram(operator: Union["Operator", qutip.Qobj]) -> str:
     """Wolfram Language (WL) representation of an operator.
 
     Produce a string with a Wolfram Mathematica expression representing the

@@ -4,7 +4,10 @@ from collections.abc import Callable, Iterable
 from itertools import combinations
 from typing import Dict, Optional, Tuple, Union, cast
 
+from qalma.model import SystemDescriptor
+
 from .bipartite import log_negativity, mutual_information, negativity
+from .reduction import StateLike
 from .two_qubit import concurrence, entanglement_of_formation
 
 __all__ = ["PAIR_MEASURES", "pairwise", "system_pairs"]
@@ -19,7 +22,9 @@ PAIR_MEASURES: Dict[str, Callable] = {
 }
 
 
-def system_pairs(system, which: str = "edges") -> Tuple[Tuple[str, str], ...]:
+def system_pairs(
+    system: SystemDescriptor, which: str = "edges"
+) -> Tuple[Tuple[str, str], ...]:
     """Return pairs of physical sites of ``system``.
 
     Parameters
@@ -54,7 +59,7 @@ def system_pairs(system, which: str = "edges") -> Tuple[Tuple[str, str], ...]:
 
 
 def pairwise(
-    state,
+    state: StateLike,
     measure: Union[str, Callable] = "concurrence",
     pairs: Optional[Union[str, Iterable]] = None,
     **kwargs,

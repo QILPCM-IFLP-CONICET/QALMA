@@ -37,6 +37,13 @@ API
   ``test/data/simulation_format1_v0_9_0.h5``, written by QALMA 0.9.0, checks
   that later versions read the types ``pauli_string``, ``pauli_sum``,
   ``tensor_product`` and ``mps_gs``.
+* Type annotations: all the 161 public functions (those in the ``__all__``
+  of their modules) annotate their parameters and return values. New
+  aliases: ``qalma.correlations.reduction.StateLike`` (a QALMA state or a
+  qutip ``Qobj``) and ``qalma.evolution.common.TimeSpan`` (a sequence or 1D
+  array of times). The docstrings of ``find_ref`` (it takes and returns XML
+  elements, not dicts), ``eval_expr``, ``fidelity`` and ``compute_dagger``
+  describe their parameters and results.
 * The modules of ``qalma.utils`` (``convexfit``, ``evaluation``, ``inout``,
   ``visualization``) define ``__all__``. ``from qalma.utils.evaluation import *``
   no longer exports the table ``default_parms`` and the modules they import.

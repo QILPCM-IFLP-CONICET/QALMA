@@ -3,18 +3,28 @@
 import numpy as np
 from scipy.linalg import eigvals as _scp_eigvals
 
-from qalma.operators import ProductOperator
+from qalma.operators import Operator, ProductOperator
 
 __all__ = ["fidelity"]
 
 
-def fidelity(rho1, rho2) -> float:
+def fidelity(rho1: Operator, rho2: Operator) -> float:
     """Compute the fidelity between two states.
 
     Following qutip, we compute the  Bhattacharyya's quantum coefficient
     (the square root of the fidelity), which is the maximum  absolute
     value of the overlap between all the possible purifications of the
     states.
+
+    Parameters
+    ----------
+    rho1, rho2 : Operator
+        The states (density operators).
+
+    Returns
+    -------
+    float
+        The square root of the fidelity, between 0 and 1.
     """
     if isinstance(rho1, ProductOperator):
         if isinstance(rho2, ProductOperator):

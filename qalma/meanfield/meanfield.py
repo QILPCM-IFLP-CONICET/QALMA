@@ -14,7 +14,7 @@ __all__ = ["project_meanfield"]
 
 
 def project_meanfield(
-    k_op,
+    k_op: Operator,
     sigma0: Optional[ProductDensityOperator | GibbsProductDensityOperator] = None,
     max_it: int = 100,
     proj_func: Callable = n_body_projection,

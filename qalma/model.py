@@ -19,7 +19,7 @@ import logging
 import pickle
 import re
 import warnings
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import numpy as np
 import qutip  # type: ignore[import-untyped]
@@ -1417,17 +1417,24 @@ class SystemDescriptor:
         return result
 
 
-def build_spin_chain(length: int = 2, field=0.0):
+def build_spin_chain(length: int = 2, field: float = 0.0) -> "SystemDescriptor":
     """Build a nn spin chain of length ``l`` in an external magnetic field."""
-    parameters = {"L": length, "a": 1, "h": field, "J": 1, "Jz0": 1, "Jxy0": 1}
+    parameters: Dict[str, Any] = {
+        "L": length,
+        "a": 1,
+        "h": field,
+        "J": 1,
+        "Jz0": 1,
+        "Jxy0": 1,
+    }
     return build_system("chain lattice", "spin", **parameters)
 
 
 def build_system(
     graph: GraphDescriptor | str = "chain lattice",
     model_name: str = "spin",
-    models_lib_file=MODEL_LIB_FILE,
-    lattice_lib_file=LATTICE_LIB_FILE,
+    models_lib_file: str = MODEL_LIB_FILE,
+    lattice_lib_file: str = LATTICE_LIB_FILE,
     qubit_split: Optional[bool] = None,
     geometry_name: str | None = None,
     **kwargs,

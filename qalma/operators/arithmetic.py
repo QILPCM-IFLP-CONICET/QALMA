@@ -797,7 +797,9 @@ class OneBodyOperator(SumOperator):
         return tuple(terms), system
 
 
-def iterable_to_operator(terms: Iterable[Operator], system, **kwargs) -> Operator:
+def iterable_to_operator(
+    terms: Iterable[Operator], system: Optional[SystemDescriptor], **kwargs
+) -> Operator:
     """Convert an iterable of operators into a single operator.
 
     Returns the simplest possible type: a :class:`ScalarOperator` for an

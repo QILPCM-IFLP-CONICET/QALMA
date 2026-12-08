@@ -651,7 +651,7 @@ def anticommutator_pauli(op_1: Operator, op_2: Operator) -> Operator:
     return _bilinear_pauli(op_1, op_2, "anticommutator")
 
 
-def is_pauli_sum(operator) -> bool:
+def is_pauli_sum(operator: Operator) -> bool:
     """``True`` if ``operator`` is a (possibly nested) sum of Pauli strings and scalars."""
     from .arithmetic import SumOperator
     from .pauli_sum import PauliSumOperator

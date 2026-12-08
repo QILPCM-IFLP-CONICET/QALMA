@@ -8,7 +8,9 @@ Utility functions to import and process ALPS specification files.
 
 import ast
 import logging
+import xml.etree.ElementTree as ET
 from functools import lru_cache
+from typing import Any
 
 import numpy as np
 
@@ -95,7 +97,7 @@ def _compile_expr(expr: str):
     return compile(tree, "<qalma expression>", "eval")
 
 
-def eval_expr(expr: str, parms: dict):
+def eval_expr(expr: Any, parms: dict) -> Any:
     """Evaluate the expression `expr` using ``parms``.
 
     ``expr`` can include numbers, the names defined in ``parms``,
@@ -107,6 +109,21 @@ def eval_expr(expr: str, parms: dict):
     other Python syntax (attribute access, subscripts, strings, ...) raises
     a ``SyntaxError``, and names are only looked up in ``parms`` (Python
     builtins are not available).
+
+    Parameters
+    ----------
+    expr : Any
+        The expression. Any value that is not a string is returned as it is.
+    parms : dict
+        The values of the names, which can also be expressions.
+
+    Returns
+    -------
+    Any
+        The value of the expression: usually a number, or the value of a
+        parameter. If some names are not defined, the expression itself (a
+        string, with the parameters that could be evaluated replaced), or
+        ``None`` if the operation is not defined for its arguments.
     """
     # TODO: Improve the workflow in a way that numpy functions
     # and constants be loaded just if they are needed.
@@ -176,21 +193,22 @@ def eval_expr(expr: str, parms: dict):
     return expr
 
 
-def find_ref(node, root):
-    """Find a node in the root.
+def find_ref(node: ET.Element, root: ET.Element) -> ET.Element:
+    """Resolve a reference to another node of an ALPS XML library.
 
     Parameters
     ----------
-    node : object
-        the key of the node.
-    root : dict
-        a nested tree structure of
-        dicts
+    node : xml.etree.ElementTree.Element
+        A node of the library. If it has the attribute ``ref``, it refers to
+        the node with the same tag and that ``name``.
+    root : xml.etree.ElementTree.Element
+        The root of the library.
 
     Returns
     -------
-    dict
-        the node corresponding to ``node``.
+    xml.etree.ElementTree.Element
+        The node referred to, or ``node`` itself if it has no ``ref`` or the
+        reference is not found.
 
     """
     node_items = dict(node.items())
@@ -210,7 +228,7 @@ def next_name(dictionary: dict, s: int = 1, prefix: str = "") -> str:
     return name
 
 
-def replace_variable_type(val, e_type):
+def replace_variable_type(val: Any, e_type: Any) -> Any:
     """Replace `#` by type in parametrized variable names.
 
     If ``val`` is a str representing an unevaluated expression, replace

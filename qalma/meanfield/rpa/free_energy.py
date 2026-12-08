@@ -55,7 +55,7 @@ from __future__ import annotations
 import logging
 import warnings
 from dataclasses import dataclass, field
-from typing import Callable, List, Tuple
+from typing import TYPE_CHECKING, Callable, Iterable, List, Tuple
 
 import numpy as np
 
@@ -63,6 +63,12 @@ from qalma.gaussian.bogoliubov import bogoliubov_reduced
 from qalma.meanfield.variational import compute_free_energy
 
 from .rpa_structure import RPAStructure, _is_dynamic, rpa_quadratic_form
+
+if TYPE_CHECKING:
+    from qalma.model import SystemDescriptor
+    from qalma.operators.states import ProductDensityOperator
+
+    from .rpa import RPAGibbsDensityOperator
 
 logger = logging.getLogger(__name__)
 
@@ -128,7 +134,10 @@ def _projection_kind(projection: Callable) -> Tuple[str, dict]:
 
 
 def broken_symmetries(
-    sigma_mf, projections, system, atol: float = 1e-8
+    sigma_mf: ProductDensityOperator,
+    projections: Iterable[Callable],
+    system: SystemDescriptor,
+    atol: float = 1e-8,
 ) -> Tuple[List[str], List[str], List[str]]:
     r"""Classify the symmetry projections that a product state breaks.
 
@@ -294,7 +303,7 @@ def _orbit_term(sigma_mf, system, op_name: str) -> float:
     return float(-np.log(max(1.0, length)))
 
 
-def rpa_free_energy(state) -> RPAFreeEnergy:
+def rpa_free_energy(state: RPAGibbsDensityOperator) -> RPAFreeEnergy:
     r"""Estimate :math:`F=-\ln Z` of a Gibbs state in the RPA.
 
     Parameters

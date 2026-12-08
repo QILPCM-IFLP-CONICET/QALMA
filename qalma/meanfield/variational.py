@@ -42,7 +42,7 @@ def compute_t_score(
     sigma: GibbsProductDensityOperator | ProductDensityOperator,
     k: Operator,
     _f_exact: Optional[float] = None,
-):
+) -> Tuple[float, float, float]:
     r"""
     Compute the T-score of a variational mean-field state.
 

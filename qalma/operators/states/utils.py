@@ -65,7 +65,7 @@ def acts_over_order(elem):
 def compute_expectation_values(
     obs: Operator | Iterable[Operator] | Dict[Any, Operator],
     state: Optional[DensityOperatorProtocol] = None,
-):
+) -> Any:
     """Compute expectation values of objects and iterables.
 
     Compute the expectation value of an operator or operators in an iterable

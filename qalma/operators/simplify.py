@@ -105,7 +105,9 @@ def collect_nbody_terms(operator: Operator) -> dict:
     return terms_by_block
 
 
-def group_terms_by_blocks(operator: Operator, fn: Optional[Callable] = None):
+def group_terms_by_blocks(
+    operator: Operator, fn: Optional[Callable] = None
+) -> Operator:
     """
     Rewrite operator as a sum of terms acting on different blocks.
 

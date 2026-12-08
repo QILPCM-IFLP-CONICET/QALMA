@@ -32,7 +32,7 @@ the n-body sector (:func:`sector_leakage_fraction`).
 from __future__ import annotations
 
 import logging
-from typing import Optional, Tuple
+from typing import Callable, Optional, Tuple
 
 import numpy as np
 import qutip
@@ -41,7 +41,7 @@ from scipy.linalg import expm
 
 from qalma.operators import Operator
 from qalma.operators.functions import commutator
-from qalma.operators.states import GibbsProductDensityOperator
+from qalma.operators.states import GibbsProductDensityOperator, ProductDensityOperator
 from qalma.projections import n_body_projection
 from qalma.scalarprod import OperatorBasis, fetch_covar_scalar_product
 
@@ -176,7 +176,9 @@ def _local_factor(state, site, dim):
     return qutip.qeye(dim) / dim
 
 
-def local_mean_field_drift(k: Operator, sigma) -> Tuple[float, float]:
+def local_mean_field_drift(
+    k: Operator, sigma: ProductDensityOperator
+) -> Tuple[float, float]:
     """Estimate how far the mean-field state of ``exp(-k)`` is from ``sigma``.
 
     Performs one self-consistent step, ``kappa' = pi^(1)_sigma k``, and
@@ -325,12 +327,12 @@ def estimate_memory_time(
 def sector_leakage_fraction(
     ham: Operator,
     k: Operator,
-    sigma,
+    sigma: ProductDensityOperator,
     n_body: int,
     tiny: float = 1e-12,
     *,
     comm: Optional[Operator] = None,
-    sp=None,
+    sp: Optional[Callable] = None,
 ) -> float:
     r"""Fraction of :math:`[H, k]` outside the ``n_body`` sector.
 

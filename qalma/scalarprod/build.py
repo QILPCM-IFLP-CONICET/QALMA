@@ -52,7 +52,7 @@ def _log_mean(p1: float, p2: float) -> float:
     return (p1 - p2) / np.log1p((p1 - p2) / p2)
 
 
-def fetch_kubo_scalar_product(sigma: Operator, threshold=0) -> Callable:
+def fetch_kubo_scalar_product(sigma: Operator, threshold: float = 0) -> Callable:
     r"""Fetch a KMB scalar product callable. Spectral implementation.
 
     Build a Kubo-Mori-Bogoliubov (KMB) scalar product function associated

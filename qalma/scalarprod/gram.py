@@ -5,12 +5,15 @@ operator basis.
 """
 
 import logging
-from typing import Callable, Tuple
+from typing import TYPE_CHECKING, Callable, Sequence, Tuple
 
 import numpy as np
 from numpy.typing import NDArray
 
 from qalma.scalarprod.utils import find_linearly_independent_rows
+
+if TYPE_CHECKING:
+    from qalma.operators import Operator
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +25,7 @@ __all__ = [
 ]
 
 
-def gram_matrix(basis, sp: Callable) -> NDArray:
+def gram_matrix(basis: Sequence["Operator"], sp: Callable) -> NDArray:
     """Compute compute the Gram matrix for an operator basis (serial implementation).
 
     Computes the Gram matrix of a given operator basis using a scalar product.

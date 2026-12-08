@@ -12,7 +12,7 @@ The extra keyword arguments (``max_exact_sites``, ``allow_approximate``,
 """
 
 from ._dense import concurrence_dense, entanglement_of_formation_from_concurrence
-from .reduction import ReducedState, Subsystem, reduced_state
+from .reduction import ReducedState, StateLike, Subsystem, reduced_state
 
 __all__ = ["concurrence", "entanglement_of_formation"]
 
@@ -29,7 +29,9 @@ def _two_qubit_state(state, site_a: Subsystem, site_b: Subsystem, **kwargs):
     return rho
 
 
-def concurrence(state, site_a: Subsystem, site_b: Subsystem, **kwargs) -> float:
+def concurrence(
+    state: StateLike, site_a: Subsystem, site_b: Subsystem, **kwargs
+) -> float:
     r"""Wootters concurrence of a pair of two-level sites.
 
     :math:`C=\max(0,\lambda_1-\lambda_2-\lambda_3-\lambda_4)`, with
@@ -63,7 +65,7 @@ def concurrence(state, site_a: Subsystem, site_b: Subsystem, **kwargs) -> float:
 
 
 def entanglement_of_formation(
-    state, site_a: Subsystem, site_b: Subsystem, **kwargs
+    state: StateLike, site_a: Subsystem, site_b: Subsystem, **kwargs
 ) -> float:
     r"""Entanglement of formation of a pair of two-level sites, in ebits.
 

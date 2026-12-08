@@ -21,6 +21,7 @@ from ._dense import (
     von_neumann_entropy_dense,
 )
 from .reduction import (
+    StateLike,
     Subsystem,
     check_subsystems,
     complement,
@@ -37,7 +38,7 @@ __all__ = [
 
 
 def negativity(
-    state,
+    state: StateLike,
     subsystem_a: Subsystem,
     subsystem_b: Optional[Subsystem] = None,
     **kwargs,
@@ -75,7 +76,7 @@ def negativity(
 
 
 def log_negativity(
-    state,
+    state: StateLike,
     subsystem_a: Subsystem,
     subsystem_b: Optional[Subsystem] = None,
     **kwargs,
@@ -100,7 +101,7 @@ def log_negativity(
 
 
 def entanglement_entropy(
-    state, subsystem_a: Subsystem, base: float = 2, **kwargs
+    state: StateLike, subsystem_a: Subsystem, base: float = 2, **kwargs
 ) -> float:
     r"""Von Neumann entropy :math:`S(\rho_A)` of a subsystem.
 
@@ -129,7 +130,7 @@ def entanglement_entropy(
 
 
 def mutual_information(
-    state,
+    state: StateLike,
     subsystem_a: Subsystem,
     subsystem_b: Subsystem,
     base: float = 2,

@@ -460,7 +460,9 @@ def project_sum_operator(
 
 
 def project_to_n_body_operator(
-    full_operator: Operator, n_max: int = 1, sigma=None
+    full_operator: Operator,
+    n_max: int = 1,
+    sigma: Optional[DensityOperatorProtocol] = None,
 ) -> Operator:
     r"""
     Project operators onto the n-body operator space.

@@ -16,7 +16,7 @@ from qalma.operators.states import DensityOperatorProtocol
 from qalma.scalarprod.basis import HierarchicalOperatorBasis, OperatorBasis
 from qalma.scalarprod.build import fetch_covar_scalar_product
 
-from .common import normalize_e_ops
+from .common import TimeSpan, normalize_e_ops
 from .simulation import Simulation
 
 __all__ = ["heisenberg_solve"]
@@ -25,7 +25,7 @@ __all__ = ["heisenberg_solve"]
 def heisenberg_solve(
     ham: Operator,
     rho0: DensityOperatorProtocol,
-    t_span,
+    t_span: TimeSpan,
     *,
     e_ops: list[Operator] | dict[Any, Operator],
     order: int = 2,

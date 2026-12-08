@@ -61,7 +61,7 @@ def kubo_mori_susceptibility(
     basis: List[np.ndarray],
     spectrum: Optional[Tuple[np.ndarray, np.ndarray]] = None,
     log_populations: Optional[np.ndarray] = None,
-):
+) -> np.ndarray:
     r"""Return the connected Kubo-Mori susceptibility of a local state.
 
     .. math::

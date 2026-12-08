@@ -27,6 +27,7 @@ from qalma.operators.quadratic.build import (
     classify_terms,
     zero_expectation_value_basis,
 )
+from qalma.operators.states import ProductDensityOperator
 
 from .utils import (
     _STATIC_GAP,
@@ -313,7 +314,7 @@ def build_rpa_boson_system(structure: RPAStructure) -> BosonicGaussianSystem:
 
 def build_rpa_structure(
     generator: Operator,
-    sigma_mf,
+    sigma_mf: ProductDensityOperator,
     static_gap: float = _STATIC_GAP,
     zero_rtol: float = _ZERO_MODE_RTOL,
 ) -> RPAStructure:
