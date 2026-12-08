@@ -19,7 +19,7 @@ __all__ = ["self_consistent_project_meanfield"]
 
 
 def self_consistent_project_meanfield(
-    k_op: Operator,
+    k: Operator,
     sigma: Optional[ProductDensityOperator | GibbsProductDensityOperator] = None,
     max_it: int = 100,
     tol: float = 1e-12,
@@ -33,7 +33,7 @@ def self_consistent_project_meanfield(
 
     Parameters
     ----------
-    k_op : Operator
+    k : Operator
         The operator to be projected.
     sigma : ProductDensityOperator or GibbsProductDensityOperator, optional
         Initial guess for the density operator.
@@ -62,7 +62,7 @@ def self_consistent_project_meanfield(
     rel_s: float
     rel_s_new: float
 
-    assert isinstance(k_op, Operator)
+    assert isinstance(k, Operator)
     assert sigma is None or isinstance(
         sigma, (ProductDensityOperator, GibbsProductDensityOperator)
     ), f"sigma of type {type(sigma)}, not ProductDensityOperator or GibbsProductDensityOperator."
@@ -71,7 +71,7 @@ def self_consistent_project_meanfield(
         proj_func = n_body_projection
 
     if sigma is None:
-        sigma_curr = GibbsProductDensityOperator(k={}, system=k_op.system)
+        sigma_curr = GibbsProductDensityOperator(k={}, system=k.system)
         k_one_body = -(sigma_curr.logm())
     else:
         k_one_body = -(cast(GibbsProductDensityOperator, sigma).logm())
@@ -80,18 +80,18 @@ def self_consistent_project_meanfield(
         else:
             sigma_curr = sigma
 
-    rel_s = np.real(cast(complex, sigma_curr.expect(k_op - k_one_body)))
+    rel_s = np.real(cast(complex, sigma_curr.expect(k - k_one_body)))
     sigma_opt = sigma_curr
     # print("self consistent loop using", proj_func)
     converged = False
     for it in range(max_it):
-        k_one_body = proj_func(k_op, 1, sigma_curr).simplify()
+        k_one_body = proj_func(k, 1, sigma_curr).simplify()
         if not k_one_body.isherm:
             logger.debug("hermiticity lost at iteration", it)
             k_one_body = k_one_body.hermitian_part()
 
         sigma_new = GibbsProductDensityOperator(k_one_body)
-        rel_s_new = np.real(cast(complex, sigma_curr.expect(k_op + sigma_new.logm())))
+        rel_s_new = np.real(cast(complex, sigma_curr.expect(k + sigma_new.logm())))
         rel_entropy_txt = f"     S(curr||target)={rel_s_new}"
         logger.debug(rel_entropy_txt)
         # print(it, "->", rel_entropy_txt)

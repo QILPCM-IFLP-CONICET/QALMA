@@ -82,8 +82,8 @@ def draw_ellipse_around_points(
     ax.add_patch(ellipse)
 
 
-def draw_operator(op: "Operator", axis: "_PLTAxes") -> "_PLTAxes":
-    """Draw the operator ``op`` over the axis.
+def draw_operator(operator: "Operator", axis: "_PLTAxes") -> "_PLTAxes":
+    """Draw ``operator`` over the axis.
 
     The operator is drawn over the graph of its system, using the coordinates
     of the nodes (see :meth:`~qalma.geometry.GraphDescriptor.complete_coordinates`).
@@ -102,7 +102,7 @@ def draw_operator(op: "Operator", axis: "_PLTAxes") -> "_PLTAxes":
 
     Parameters
     ----------
-    op: Operator
+    operator: Operator
         The operator to be drawn. It is flattened, and each term of a sum
         operator is drawn separately.
     axis: matplotlib.axes.Axes
@@ -132,15 +132,15 @@ def draw_operator(op: "Operator", axis: "_PLTAxes") -> "_PLTAxes":
     # TODO: handle 3D graphs
     from qalma.operators import SumOperator
 
-    system = op.system
+    system = operator.system
     g = system.spec["graph"]
     g.complete_coordinates()
-    op = op.flat()
-    if isinstance(op, SumOperator):
-        for term in op.terms:
+    operator = operator.flat()
+    if isinstance(operator, SumOperator):
+        for term in operator.terms:
             draw_operator(term, axis)
         return axis
-    acts_over = op.acts_over()
+    acts_over = operator.acts_over()
     if acts_over:
         # With the qubit representation, sites are qubits of the graph nodes.
         qubit_parent = getattr(system, "qubit_parent", {})

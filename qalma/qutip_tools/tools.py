@@ -383,23 +383,25 @@ def data_is_scalar(data) -> bool:
     return scalar_value(data) is not None
 
 
-def is_empty_op(op: Any) -> bool:
-    """Check if op is an sparse operator without non-zero elements."""
-    if isinstance(op, complex):
-        return op == 0
+def is_empty_op(operator: Any) -> bool:
+    """Check if ``operator`` has no non-zero elements (or is the number 0)."""
+    if isinstance(operator, complex):
+        return operator == 0
 
-    if getattr(op, "prefactor", 1) == 0:
+    if getattr(operator, "prefactor", 1) == 0:
         return True
 
-    if hasattr(op, "nonzero"):
-        return len(op.nonzero()) == 0
+    if hasattr(operator, "nonzero"):
+        return len(operator.nonzero()) == 0
 
-    if hasattr(op, "data"):
-        return data_is_zero(op.data)
+    if hasattr(operator, "data"):
+        return data_is_zero(operator.data)
 
-    if hasattr(op, "operator_qutip"):
-        return is_empty_op(op.operator_qutip)
-    if any(is_empty_op(factor) for factor in getattr(op, "site_factors", {}).values()):
+    if hasattr(operator, "operator_qutip"):
+        return is_empty_op(operator.operator_qutip)
+    if any(
+        is_empty_op(factor) for factor in getattr(operator, "site_factors", {}).values()
+    ):
         return True
     return False
 

@@ -289,7 +289,7 @@ def run_projected(axis):
     def projection_function(op_b):
         nonlocal sigma_mf
         print("     projection function", datetime.now())
-        new_op = n_body_projection(op_b, nmax=MAX_M, sigma=sigma_mf)
+        new_op = n_body_projection(op_b, n_max=MAX_M, sigma=sigma_mf)
         if new_op is not op_b:
             if hasattr(new_op, "terms"):
                 print("  projection has", len(new_op.terms))
