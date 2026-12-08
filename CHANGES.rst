@@ -10,9 +10,15 @@ Unreleased
 
 API
 +++
-* In ``build_system``, the parameter ``geometry_name`` was renamed to ``graph``.
-  ``geometry_name`` is keep for compatibility, but shows a ``DeprecationWarning``.
-  and now accepts also a ``GraphDescriptor``.
+* In ``build_system``, the parameter ``geometry_name`` was renamed to ``graph``,
+  and now accepts also a ``GraphDescriptor``. ``geometry_name`` is kept for
+  compatibility, but shows a ``DeprecationWarning``.
+* ``qalma.settings.VERBOSITY_LEVEL`` was removed. It was not connected to the
+  library (only a helper of the test suite read it); the messages of QALMA go
+  to the ``qalma`` logger, whose level is set with ``logging``.
+* The modules of ``qalma.utils`` (``convexfit``, ``evaluation``, ``inout``,
+  ``visualization``) define ``__all__``. ``from qalma.utils.evaluation import *``
+  no longer exports the table ``default_parms`` and the modules they import.
 * ``GraphDescriptor.complete_coordinates`` places the nodes of graphs without
   a lattice by minimizing an energy (``1/distance`` repulsion between all
   pairs, springs ``k_0/(1+type)**2`` along the bonds and a weak trap), instead

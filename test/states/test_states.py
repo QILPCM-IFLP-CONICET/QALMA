@@ -15,8 +15,6 @@ import pytest
 from qalma.operators import OneBodyOperator
 from qalma.settings import QALMA_TOLERANCE
 
-# from qalma.settings import VERBOSITY_LEVEL
-
 QT_TEST_CASES = {
     name: operator.to_qutip() for name, operator in TEST_CASES_STATES.items()
 }

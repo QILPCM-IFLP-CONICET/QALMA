@@ -33,9 +33,6 @@ from qalma.operators.states import (
 from qalma.operators.states.utils import safe_exp_and_normalize
 from qalma.settings import QALMA_TOLERANCE
 
-# from qalma.settings import VERBOSITY_LEVEL
-
-
 LARGE_SYSTEM = build_system(
     graph="square lattice",
     model="spin",

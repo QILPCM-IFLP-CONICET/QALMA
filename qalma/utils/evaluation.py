@@ -14,6 +14,13 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
+__all__ = [
+    "eval_expr",
+    "find_ref",
+    "next_name",
+    "replace_variable_type",
+]
+
 default_parms = {
     "pi": 3.1415926,
     "e": 2.71828183,

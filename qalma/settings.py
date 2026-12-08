@@ -24,9 +24,6 @@ ROOT_DIR = get_srcdir()
 LATTICE_LIB_FILE = f"{ROOT_DIR}/lib/lattices.xml"
 MODEL_LIB_FILE = f"{ROOT_DIR}/lib/models.xml"
 
-# set the level of verbosity in the warnings and error messages
-# (used by the helpers of the test suite)
-VERBOSITY_LEVEL = 2
 QALMA_INFER_ARITHMETICS = False
 QALMA_ALLOW_OVERWRITE_BINDINGS = False
 QALMA_TOLERANCE = float(os.environ.get("QALMA_TOLERANCE", "1.0e-14"))

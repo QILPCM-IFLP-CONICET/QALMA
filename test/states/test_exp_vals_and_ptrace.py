@@ -10,8 +10,6 @@ import pytest
 
 from qalma.operators import BlockOperator
 
-# from qalma.settings import VERBOSITY_LEVEL
-
 
 @pytest.mark.parametrize(
     ["name_rho", "rho", "name_obs", "obs"],

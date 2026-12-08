@@ -15,6 +15,11 @@ from scipy.optimize import minimize
 logger = logging.getLogger(__name__)
 
 
+__all__ = [
+    "convex_fit_derivative",
+]
+
+
 def convex_fit_derivative(
     data: List[Tuple[float, float]], convexity: float = -1.0
 ) -> List[float]:

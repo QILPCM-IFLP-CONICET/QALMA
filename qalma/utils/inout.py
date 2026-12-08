@@ -6,6 +6,11 @@ from typing import Union, cast
 import numpy as np
 import qutip  # type: ignore[import-untyped]
 
+__all__ = [
+    "matrix_to_wolfram",
+    "operator_to_wolfram",
+]
+
 
 def operator_to_wolfram(operator) -> str:
     """Wolfram Language (WL) representation of an operator.

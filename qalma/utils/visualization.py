@@ -8,6 +8,11 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+__all__ = [
+    "draw_ellipse_around_points",
+    "draw_operator",
+]
+
 if TYPE_CHECKING:
     from matplotlib.axes import Axes as _PLTAxes
 

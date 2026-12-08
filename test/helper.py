@@ -30,7 +30,6 @@ from qalma.projections.symmetries import (
     project_conserved_quantity,
     project_parity_like,
 )
-from qalma.settings import VERBOSITY_LEVEL
 
 
 def sz_symmetry_projection(state):
@@ -267,9 +266,13 @@ FULL_TEST_CASES.update(TEST_CASES_STATES)
 
 
 def alert(verbosity, *args):
-    """Print a message depending on the verbosity level."""
-    if verbosity < VERBOSITY_LEVEL:
-        print(*args)
+    """Log a diagnostic message of the tests.
+
+    ``verbosity`` 0 is logged at the INFO level, higher values at DEBUG.
+    Show them with ``pytest --log-cli-level=INFO`` (or ``DEBUG``).
+    """
+    level = logging.INFO if verbosity <= 0 else logging.DEBUG
+    logging.getLogger("qalma.tests").log(level, " ".join(str(arg) for arg in args))
 
 
 def check_equality(lhs, rhs, tolerance=1e-10):
