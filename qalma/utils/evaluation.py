@@ -166,7 +166,7 @@ def eval_expr(expr: Any, parms: dict) -> Any:
                 if val != result:
                     changed = True
             except RecursionError:
-                logger.warning("A recursion error happens evaluating `%s`.", val)
+                logger.warning("A recursion error happens evaluating `%s`." % val)
                 raise
         if not changed:
             break
