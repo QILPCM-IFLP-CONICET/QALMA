@@ -1,7 +1,9 @@
 """Round trip of each class of operator and state through the HDF5 format."""
 
 import datetime
+import json
 import warnings
+from functools import partial
 
 import h5py
 import numpy as np
@@ -42,6 +44,11 @@ from qalma.operators.states import (
     GibbsProductDensityOperator,
     MixtureDensityOperator,
     ProductDensityOperator,
+)
+from qalma.projections import (
+    project_conserved_quantity,
+    project_parity_like,
+    project_time_reversal,
 )
 
 from ..helper import (
@@ -315,6 +322,92 @@ def test_symmetry_projections_are_dropped_with_a_warning(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         save_operators(filename, {"rho": GibbsDensityOperator(HAMILTONIAN)}, "w")
+        load_operators(filename)
+
+
+STORABLE_PROJECTIONS = (
+    partial(project_conserved_quantity, op_name="Sz"),
+    partial(project_parity_like, op_name="Sx"),
+    project_time_reversal,
+)
+
+
+def assert_same_projections(loaded, original):
+    assert len(loaded) == len(original)
+    for proj, other in zip(original, loaded):
+        if isinstance(proj, partial):
+            assert isinstance(other, partial)
+            assert other.func is proj.func
+            assert other.args == ()
+            assert dict(other.keywords) == dict(proj.keywords)
+        else:
+            assert other is proj
+
+
+@pytest.mark.parametrize(
+    "cls", [GibbsDensityOperator, RPAGibbsDensityOperator], ids=lambda c: c.__name__
+)
+def test_symmetry_projections_are_stored_by_name(tmp_path, cls):
+    state = cls(HAMILTONIAN, SYSTEM, symmetry_projections=STORABLE_PROJECTIONS)
+    filename = tmp_path / "state.h5"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", IncompleteStateWarning)
+        save_operators(filename, {"rho": state})
+        loaded = load_operators(filename)["rho"]
+    assert type(loaded) is cls
+    assert_same_projections(loaded.symmetry_projections, STORABLE_PROJECTIONS)
+    with h5py.File(filename, "r") as h5file:
+        group = h5file["operators/rho"]
+        assert "dropped" not in group.attrs
+        assert json.loads(group.attrs["symmetry_projections"]) == [
+            {"name": "project_conserved_quantity", "op_name": "Sz"},
+            {"name": "project_parity_like", "op_name": "Sx"},
+            {"name": "project_time_reversal"},
+        ]
+    # The loaded projections act as the original ones.
+    sites = frozenset(SITES[:2])
+    for proj, other in zip(STORABLE_PROJECTIONS, loaded.symmetry_projections):
+        reduced = GibbsDensityOperator(HAMILTONIAN, SYSTEM).partial_trace(sites)
+        assert check_operator_equality(
+            proj(reduced).to_qutip(), other(reduced).to_qutip(), 1e-12
+        )
+
+
+def _user_projection(state, op_name):
+    """A projection that is not a function of qalma.projections.symmetries."""
+    return project_parity_like(state, op_name=op_name)
+
+
+def test_only_unknown_projections_are_dropped(tmp_path):
+    projections = (
+        partial(project_conserved_quantity, op_name="Sz"),
+        lambda state: state,
+        partial(_user_projection, op_name="Sx"),
+    )
+    state = GibbsDensityOperator(HAMILTONIAN, SYSTEM, symmetry_projections=projections)
+    filename = tmp_path / "state.h5"
+    with pytest.warns(IncompleteStateWarning, match="lambda.*_user_projection"):
+        save_operators(filename, {"rho": state})
+    with pytest.warns(IncompleteStateWarning, match="symmetry_projections"):
+        loaded = load_operators(filename)["rho"]
+    assert_same_projections(loaded.symmetry_projections, projections[:1])
+
+
+@pytest.mark.parametrize(
+    "specs",
+    [
+        '[{"name": "system"}]',
+        '[{"name": "__import__", "op_name": "os"}]',
+        '[{"name": "project_parity_like", "op_name": 3}]',
+        '{"name": "project_time_reversal"}',
+    ],
+)
+def test_invalid_symmetry_projections(tmp_path, specs):
+    filename = tmp_path / "state.h5"
+    save_operators(filename, {"rho": GibbsDensityOperator(HAMILTONIAN, SYSTEM)})
+    with h5py.File(filename, "r+") as h5file:
+        h5file["operators/rho"].attrs["symmetry_projections"] = specs
+    with pytest.raises(HDF5FormatError, match="symmetry"):
         load_operators(filename)
 
 

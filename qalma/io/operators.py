@@ -12,6 +12,7 @@ The layout of each type of group is described in the user guide
 (*HDF5 file format*).
 """
 
+import functools
 import pickle
 import warnings
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
@@ -80,10 +81,12 @@ KIND_GROUP = 4  # any other operator, stored in terms/
 class IncompleteStateWarning(UserWarning):
     """A state was stored without some of its attributes.
 
-    Functions cannot be stored without pickle, so the symmetry projections
-    of a :class:`~qalma.operators.states.gibbs.GibbsDensityOperator` are not
-    stored. The group of the state has the attribute ``dropped`` with the
-    names of the missing attributes.
+    Functions cannot be stored without pickle. The symmetry projections of
+    a :class:`~qalma.operators.states.gibbs.GibbsDensityOperator` are stored
+    by name when they are functions of :mod:`qalma.projections.symmetries`
+    (as they are, or with ``functools.partial`` and ``op_name``); any other
+    projection is not stored. The group of the state then has the attribute
+    ``dropped`` with the names of the missing attributes.
     """
 
 
@@ -949,10 +952,77 @@ def _warn_dropped(group, dropped, stacklevel) -> None:
     warnings.warn(
         f"{group.name}: the state is stored without its "
         f"{' and '.join(dropped)}, because functions cannot be stored in the "
-        "HDF5 format.",
+        "HDF5 format (only the projections of qalma.projections.symmetries "
+        "can be stored).",
         IncompleteStateWarning,
         stacklevel=stacklevel,
     )
+
+
+def _symmetry_functions() -> Dict[str, Callable]:
+    """The symmetry projections that can be stored, by name."""
+    # pylint: disable=import-outside-toplevel
+    from qalma.projections import symmetries
+
+    return {name: getattr(symmetries, name) for name in symmetries.__all__}
+
+
+def _projection_to_spec(projection) -> Optional[dict]:
+    """Describe a symmetry projection, if it can be stored.
+
+    A projection can be stored if it is one of the functions of
+    :mod:`qalma.projections.symmetries`, used as it is or through
+    ``functools.partial`` with the keyword ``op_name`` as its only argument
+    (``partial(project_conserved_quantity, op_name="Sz")``). A positional
+    argument would be passed as the state, so it is not accepted.
+
+    Returns
+    -------
+    dict or None
+        ``{"name": ..., "op_name": ...}`` (``op_name`` only if given), or
+        ``None`` if the projection cannot be stored.
+    """
+    func = projection
+    keywords: dict = {}
+    if isinstance(projection, functools.partial):
+        if projection.args:
+            return None
+        func, keywords = projection.func, projection.keywords
+    name = getattr(func, "__name__", None)
+    if name is None or _symmetry_functions().get(name) is not func:
+        return None
+    if set(keywords) - {"op_name"}:
+        return None
+    op_name = keywords.get("op_name")
+    if op_name is None:
+        return {"name": name}
+    if not isinstance(op_name, str):
+        return None
+    return {"name": name, "op_name": op_name}
+
+
+def _projection_from_spec(spec, where: str) -> Callable:
+    """Build the symmetry projection described by :func:`_projection_to_spec`."""
+    functions = _symmetry_functions()
+    if not isinstance(spec, dict) or spec.get("name") not in functions:
+        raise HDF5FormatError(
+            f"{where}: {spec!r} is not one of the symmetry projections of "
+            "qalma.projections.symmetries."
+        )
+    func = functions[spec["name"]]
+    if "op_name" not in spec:
+        return func
+    if not isinstance(spec["op_name"], str):
+        raise HDF5FormatError(
+            f"{where}: invalid op_name in the symmetry projection {spec!r}."
+        )
+    return functools.partial(func, op_name=spec["op_name"])
+
+
+def _projection_label(projection) -> str:
+    """Name of a projection, for the messages."""
+    func = getattr(projection, "func", projection)
+    return getattr(func, "__qualname__", None) or repr(func)
 
 
 def _write_gibbs(group, operator: GibbsDensityOperator, context) -> None:
@@ -966,9 +1036,21 @@ def _write_gibbs(group, operator: GibbsDensityOperator, context) -> None:
     if operator._meanfield is not None and operator.prefactor != 0:
         write_operator(group, "meanfield", operator._meanfield, context)
     if operator.symmetry_projections:
-        dropped = ["symmetry_projections"]
-        group.attrs["dropped"] = dropped
-        _warn_dropped(group, dropped, stacklevel=4)
+        specs, others = [], []
+        for projection in operator.symmetry_projections:
+            spec = _projection_to_spec(projection)
+            if spec is None:
+                others.append(_projection_label(projection))
+            else:
+                specs.append(spec)
+        if specs:
+            group.attrs["symmetry_projections"] = json_dumps(specs)
+        if others:
+            dropped = ["symmetry_projections"]
+            group.attrs["dropped"] = dropped
+            _warn_dropped(
+                group, [f"symmetry_projections {', '.join(others)}"], stacklevel=4
+            )
 
 
 def _read_gibbs(group, system, context, cls=GibbsDensityOperator, **kwargs):
@@ -976,6 +1058,15 @@ def _read_gibbs(group, system, context, cls=GibbsDensityOperator, **kwargs):
     meanfield = None
     if "meanfield" in group:
         meanfield = read_operator(group["meanfield"], context)
+    if "symmetry_projections" in group.attrs:
+        specs = _json_attr(group, "symmetry_projections")
+        if not isinstance(specs, list):
+            raise HDF5FormatError(
+                f"{group.name}: symmetry_projections must be a JSON list."
+            )
+        kwargs["symmetry_projections"] = tuple(
+            _projection_from_spec(spec, group.name) for spec in specs
+        )
     state = cls(
         read_operator(group["k"], context),
         system=system,

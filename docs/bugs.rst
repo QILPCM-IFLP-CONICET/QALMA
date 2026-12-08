@@ -28,12 +28,13 @@ Known limitations
   results are qualitative, and the generator corrections are not reliable
   at low temperatures (see :doc:`user/rpa`).
 
-* **Simulation files.** HDF5 files written by QALMA 1.0 or newer do not
+* **Simulation files.** HDF5 files written by QALMA 0.9.0 or newer do not
   contain Python pickles (see :doc:`user/hdf5_format`). Files written by
   older versions do: they are only loaded with ``allow_pickle=True``, may
   not be readable by other versions of QALMA and, as with any pickle,
-  should only be opened if you trust them. Functions cannot be stored, so
-  Gibbs states are stored without their symmetry projections.
+  should only be opened if you trust them. Functions cannot be stored: the
+  symmetry projections of the Gibbs states are stored only if they are
+  functions of ``qalma.projections.symmetries``.
 
 Reporting bugs
 --------------

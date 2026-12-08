@@ -26,9 +26,10 @@ one. A file with a higher version raises an error that asks to upgrade
 QALMA. A file without the attribute ``format`` was written before the format
 1: see :ref:`hdf5-legacy`.
 
-The test suite keeps a reference file of each released version
-(``test/data/simulation_format1.h5``), so later versions of QALMA are
-checked against it.
+The test suite keeps reference files written by earlier versions
+(``test/data/simulation_format1.h5`` and
+``test/data/simulation_format1_v0_9_0.h5``), so later versions of QALMA are
+checked against them.
 
 Layout of a simulation
 ----------------------
@@ -184,7 +185,7 @@ the positions of the sites of the subsystem.
      - dataset ``weights``; groups ``basis/NNNNNN``, ``linear_term`` and ``offset`` (optional)
    * - ``gibbs``
      - ``GibbsDensityOperator``
-     - attrs ``prefactor``, ``normalized``, ``free_energy``, ``dropped``; groups ``k`` and ``meanfield`` (optional)
+     - attrs ``prefactor``, ``normalized``, ``free_energy``, ``symmetry_projections`` (JSON), ``dropped``; groups ``k`` and ``meanfield`` (optional)
    * - ``rpa_gibbs``
      - ``RPAGibbsDensityOperator``
      - as ``gibbs``, plus the attrs ``dynamic``, ``n_tau``, ``static_gap``, ``hybrid``, ``hybrid_options`` (JSON), ``environment`` (``isolated`` if absent)
@@ -262,8 +263,18 @@ the string is the identity.
 **States.** ``prefactor`` is the weight of the state in a mixture. A
 ``gibbs`` state is :math:`e^{-K}/\mathrm{Tr}\,e^{-K}`, with :math:`K` in
 the group ``k``; if ``normalized`` is true, :math:`\mathrm{Tr}\,e^{-K}=1`.
-Functions cannot be stored: a Gibbs state with symmetry projections is
-stored without them, and the attribute ``dropped`` lists what is missing.
+The attribute ``symmetry_projections`` (optional) is a JSON list of the
+symmetry projections of the state, by the name of their function in
+:mod:`qalma.projections.symmetries` and the name of the local operator that
+generates the symmetry::
+
+    [{"name": "project_conserved_quantity", "op_name": "Sz"},
+     {"name": "project_time_reversal"}]
+
+When reading, the names are looked up only in that module. Other functions
+cannot be stored: they are dropped, and the attribute ``dropped`` lists what
+is missing. Versions of QALMA older than 0.9.1 ignore the attribute, and load
+the state without its projections.
 
 An ``mps_gs`` state is the pure state :math:`|\psi\rangle\langle\psi|`, with
 :math:`|\psi\rangle` a matrix product state, weighted by ``prefactor``.

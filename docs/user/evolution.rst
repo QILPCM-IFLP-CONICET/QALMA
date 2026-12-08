@@ -197,9 +197,11 @@ they come from someone else. The layout is described in :doc:`hdf5_format`.
 Some things cannot be stored that way:
 
 * The ``symmetry_projections`` of a
-  :class:`~qalma.operators.states.gibbs.GibbsDensityOperator` are functions. The
-  state is stored without them, with a
-  :class:`qalma.io.operators.IncompleteStateWarning`.
+  :class:`~qalma.operators.states.gibbs.GibbsDensityOperator` are functions.
+  The functions of :mod:`qalma.projections.symmetries` are stored by name,
+  also through ``functools.partial`` with ``op_name``
+  (``partial(project_conserved_quantity, op_name="Sz")``); any other function
+  is dropped, with a :class:`qalma.io.operators.IncompleteStateWarning`.
 * Arbitrary Python objects in ``parameters``, ``stats`` or ``expect_ops``
   raise a ``TypeError``. Numbers, strings, arrays, operators, and lists,
   tuples and dicts of them are supported. ``save_hdf5(..., allow_pickle=True)``

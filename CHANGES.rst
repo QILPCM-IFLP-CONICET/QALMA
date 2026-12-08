@@ -26,6 +26,17 @@ API
   element that is not callable are errors too. The projections are stored as
   a tuple. ``broken_symmetries`` no longer takes a positional argument of a
   ``partial`` as the name of the operator.
+* HDF5 files: the ``symmetry_projections`` of the Gibbs states are stored
+  when they are functions of ``qalma.projections.symmetries``, as they are or
+  through ``functools.partial`` with ``op_name``. They are stored by name, in
+  the JSON attribute ``symmetry_projections``, and looked up only in that
+  module when the file is read. Other functions are still dropped with an
+  ``IncompleteStateWarning``. The format version does not change: older
+  versions ignore the attribute.
+* A second reference file of the HDF5 format,
+  ``test/data/simulation_format1_v0_9_0.h5``, written by QALMA 0.9.0, checks
+  that later versions read the types ``pauli_string``, ``pauli_sum``,
+  ``tensor_product`` and ``mps_gs``.
 * The modules of ``qalma.utils`` (``convexfit``, ``evaluation``, ``inout``,
   ``visualization``) define ``__all__``. ``from qalma.utils.evaluation import *``
   no longer exports the table ``default_parms`` and the modules they import.
