@@ -118,9 +118,12 @@ def _projection_kind(projection: Callable) -> Tuple[str, dict]:
     """Return the name of a symmetry projection and its keyword arguments."""
     func = getattr(projection, "func", projection)
     keywords = dict(getattr(projection, "keywords", None) or {})
-    args = getattr(projection, "args", ())
-    if args and "op_name" not in keywords:
-        keywords["op_name"] = args[0]
+    # A positional argument would take the place of the state, so it is
+    # not the generator of the symmetry (GibbsDensityOperator rejects
+    # these projections when they are functions of
+    # qalma.projections.symmetries).
+    if getattr(projection, "args", ()):
+        return repr(projection), {}
     return getattr(func, "__name__", repr(func)), keywords
 
 

@@ -59,7 +59,17 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
         the mean-field state and avoid redundant computation.
     symmetry_projections : tuple[Callable, ...], optional
         Sequence of projection functions to enforce symmetries after
-        normalization. Default is an empty tuple (no projections).
+        normalization. Each one is called with a state as its only argument,
+        so the functions of :mod:`qalma.projections.symmetries` that need the
+        generator of the symmetry are given as
+        ``functools.partial(project_conserved_quantity, op_name="Sz")``.
+        Default is an empty tuple (no projections).
+
+    Raises
+    ------
+    ValueError
+        If a function of :mod:`qalma.projections.symmetries` is given with
+        positional arguments or without the arguments it needs.
 
     """
 
@@ -84,6 +94,11 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
         meanfield=None,
         symmetry_projections: Tuple[Callable, ...] = tuple(),
     ):
+        if symmetry_projections:
+            # pylint: disable=import-outside-toplevel
+            from qalma.projections.symmetries import _check_symmetry_projections
+
+            symmetry_projections = _check_symmetry_projections(symmetry_projections)
         self.symmetry_projections = symmetry_projections
 
         if prefactor == 0:

@@ -16,6 +16,16 @@ API
 * ``qalma.settings.VERBOSITY_LEVEL`` was removed. It was not connected to the
   library (only a helper of the test suite read it); the messages of QALMA go
   to the ``qalma`` logger, whose level is set with ``logging``.
+* ``GibbsDensityOperator`` (and ``RPAGibbsDensityOperator``) checks its
+  ``symmetry_projections``. A function of ``qalma.projections.symmetries``
+  given with a positional argument, such as
+  ``partial(project_parity_like, "Sx")``, raises ``ValueError``: the argument
+  took the place of the state, and the projection failed when it was first
+  applied. The name of the operator goes in the keyword ``op_name``. A missing
+  or unknown keyword, a single projection that is not in a sequence, and an
+  element that is not callable are errors too. The projections are stored as
+  a tuple. ``broken_symmetries`` no longer takes a positional argument of a
+  ``partial`` as the name of the operator.
 * The modules of ``qalma.utils`` (``convexfit``, ``evaluation``, ``inout``,
   ``visualization``) define ``__all__``. ``from qalma.utils.evaluation import *``
   no longer exports the table ``default_parms`` and the modules they import.

@@ -1,5 +1,6 @@
 """Test functions that implement the mean field approximation."""
 
+from functools import partial
 from test.helper import (
     GLOBAL_IDENTITY,
     HAMILTONIAN,
@@ -20,7 +21,8 @@ import numpy as np
 import pytest
 import qutip
 
-from qalma.operators.states import ProductDensityOperator
+from qalma.meanfield.rpa import RPAGibbsDensityOperator
+from qalma.operators.states import GibbsDensityOperator, ProductDensityOperator
 from qalma.projections.symmetries import (
     project_conserved_quantity,
     project_parity_like,
@@ -156,3 +158,69 @@ def test_time_reversal_projection_removes_the_y_polarization():
     assert abs((projected * SY_A).tr()) < 1e-10
     assert abs((projected * SX_A).tr() - (state * SX_A).tr()) < 1e-10
     assert abs((projected * SZ_A).tr() - (state * SZ_A).tr()) < 1e-10
+
+
+# ---------------------------------------------------------------------------
+#  Declaration of the symmetry projections of a state
+# ---------------------------------------------------------------------------
+
+
+def _user_projection(state, op_name):
+    """A projection of the user: it is not checked."""
+    return project_conserved_quantity(state, op_name)
+
+
+@pytest.mark.parametrize(
+    "projections",
+    [
+        (partial(project_conserved_quantity, op_name="Sz"),),
+        [partial(project_parity_like, op_name="Sx"), project_time_reversal],
+        (lambda state: state,),
+        (partial(_user_projection, "Sz"),),
+    ],
+    ids=["conserved", "list", "lambda", "user partial"],
+)
+def test_valid_symmetry_projections(projections):
+    state = GibbsDensityOperator(HAMILTONIAN, SYSTEM, symmetry_projections=projections)
+    assert state.symmetry_projections == tuple(projections)
+    rpa = RPAGibbsDensityOperator(HAMILTONIAN, SYSTEM, symmetry_projections=projections)
+    assert rpa.symmetry_projections == tuple(projections)
+
+
+@pytest.mark.parametrize(
+    ["projection", "message"],
+    [
+        (partial(project_parity_like, "Sx"), r"op_name='Sx'"),
+        (partial(project_conserved_quantity, "Sz"), r"place of the state"),
+        (project_parity_like, "op_name"),
+        (partial(project_conserved_quantity, op_name="Sz", sign=1), "sign"),
+        (partial(project_time_reversal, op_name="Sz"), "op_name"),
+    ],
+    ids=["positional", "positional conserved", "missing", "unknown", "extra"],
+)
+def test_invalid_symmetry_projections(projection, message):
+    with pytest.raises(ValueError, match=message):
+        GibbsDensityOperator(HAMILTONIAN, SYSTEM, symmetry_projections=(projection,))
+    with pytest.raises(ValueError, match=message):
+        RPAGibbsDensityOperator(HAMILTONIAN, SYSTEM, symmetry_projections=(projection,))
+
+
+def test_symmetry_projections_must_be_a_sequence():
+    projection = partial(project_conserved_quantity, op_name="Sz")
+    with pytest.raises(TypeError, match="tuple"):
+        GibbsDensityOperator(HAMILTONIAN, SYSTEM, symmetry_projections=projection)
+    with pytest.raises(TypeError, match="not callable"):
+        GibbsDensityOperator(HAMILTONIAN, SYSTEM, symmetry_projections=("Sz",))
+
+
+def test_positional_partial_is_not_classified_as_a_symmetry():
+    """broken_symmetries does not take a positional argument as op_name."""
+    from qalma.meanfield.rpa.free_energy import _projection_kind
+
+    name, keywords = _projection_kind(partial(_user_projection, "Sz"))
+    assert keywords == {}
+    assert name != "_user_projection"
+    assert _projection_kind(partial(project_parity_like, op_name="Sx")) == (
+        "project_parity_like",
+        {"op_name": "Sx"},
+    )

@@ -31,7 +31,10 @@ project_time_reversal
     would itself break time reversal).
 """
 
+import functools
+import inspect
 from functools import reduce
+from typing import Callable, Iterable, Tuple
 
 import numpy as np
 
@@ -40,6 +43,69 @@ from qalma.operators.states.block import BlockDensityOperator
 from qalma.qutip_tools.tools import reduce_to_proper_spaces
 
 __all__ = ["project_parity_like", "project_conserved_quantity", "project_time_reversal"]
+
+
+def _check_symmetry_projections(
+    projections: Iterable[Callable],
+) -> Tuple[Callable, ...]:
+    """Check the symmetry projections declared for a state.
+
+    Each projection is called with the state as its only argument. The
+    functions of this module also need the name of the local operator that
+    generates the symmetry, given with ``functools.partial`` and the keyword
+    ``op_name``. A positional argument would take the place of the state,
+    so it is an error, as a missing ``op_name``. Other callables are not
+    checked.
+
+    Parameters
+    ----------
+    projections : iterable of callable
+        The ``symmetry_projections`` of a state.
+
+    Returns
+    -------
+    tuple of callable
+        The projections.
+
+    Raises
+    ------
+    TypeError
+        If a projection is not callable.
+    ValueError
+        If a function of this module is used with positional arguments, or
+        with missing or unknown keyword arguments.
+    """
+    if callable(projections):
+        raise TypeError(
+            "symmetry_projections must be a sequence of callables; wrap a "
+            "single projection in a tuple: (projection,)."
+        )
+    projections = tuple(projections)
+    own = {globals()[name] for name in __all__}
+    for projection in projections:
+        if not callable(projection):
+            raise TypeError(f"The symmetry projection {projection!r} is not callable.")
+        func, args, keywords = projection, (), {}
+        if isinstance(projection, functools.partial):
+            func, args, keywords = projection.func, projection.args, projection.keywords
+        if func not in own:
+            continue
+        name = func.__name__
+        if args:
+            raise ValueError(
+                f"partial({name}, {', '.join(map(repr, args))}) passes "
+                f"{args[0]!r} in the place of the state. Give the name of the "
+                f"operator with the keyword: partial({name}, op_name={args[0]!r})."
+            )
+        try:
+            inspect.signature(func).bind(None, **keywords)
+        except TypeError as exc:
+            raise ValueError(
+                f"The symmetry projection {name} cannot be called with a state "
+                f"and the keywords {keywords}: {exc}. Use, for instance, "
+                f'partial({name}, op_name="Sz").'
+            ) from exc
+    return projections
 
 
 def project_parity_like(state, op_name: str):
