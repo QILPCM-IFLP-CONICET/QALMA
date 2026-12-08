@@ -10,7 +10,8 @@ Unreleased
 
 API
 +++
-* In ``build_system``, the parameter ``geometry_name`` was renamed to ``graph``
+* In ``build_system``, the parameter ``geometry_name`` was renamed to ``graph``.
+  ``geometry_name`` is keep for compatibility, but shows a ``DeprecationWarning``.
   and now accepts also a ``GraphDescriptor``.
 * ``GraphDescriptor.complete_coordinates`` places the nodes of graphs without
   a lattice by minimizing an energy (``1/distance`` repulsion between all

@@ -30,6 +30,7 @@ from qalma.settings import LATTICE_LIB_FILE, MODEL_LIB_FILE
 from qalma.utils import eval_expr, replace_variable_type
 
 logger = logging.getLogger(__name__)
+logging.captureWarnings(True)
 
 __all__ = [
     "FermionicSignWarning",
@@ -1428,6 +1429,7 @@ def build_system(
     models_lib_file=MODEL_LIB_FILE,
     lattice_lib_file=LATTICE_LIB_FILE,
     qubit_split: Optional[bool] = None,
+    geometry_name: str | None = None,
     **kwargs,
 ) -> SystemDescriptor:
     """Build a SystemDescriptor from a model and a lattice geometry.
@@ -1505,6 +1507,12 @@ def build_system(
     parms = {"L": 4, "J": 1, "a": 1}
     parms.update(kwargs)
     model = model_from_alps_xml(models_lib_file, model_name, parms)
+    if geometry_name is not None:
+        warnings.warn(
+            "parameter ``geometry_name`` is deprecated. Please use ``graph`` instead.",
+            DeprecationWarning,
+        )
+        graph = geometry_name
 
     if isinstance(graph, str):
         graph_spec = graph_from_alps_xml(lattice_lib_file, graph, parms)
