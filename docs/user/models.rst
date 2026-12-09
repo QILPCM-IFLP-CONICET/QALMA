@@ -65,7 +65,9 @@ or fermionic models). These labels are stored in
 
 QALMA does not impose global symmetry sectors automatically, but the
 functions :func:`~qalma.projections.symmetries.project_conserved_quantity`,
-:func:`~qalma.projections.symmetries.project_parity_like` and
+:func:`~qalma.projections.symmetries.project_parity_like`,
+:func:`~qalma.projections.symmetries.project_su2` (rotations of the total spin;
+a group average, not a dephasing in the eigenbasis of the Casimir operator) and
 :func:`~qalma.projections.symmetries.project_time_reversal` of
 ``qalma.projections`` project operators and states onto symmetric
 subspaces; see their documentation, and the section on projections of the

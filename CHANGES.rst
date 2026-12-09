@@ -11,6 +11,11 @@ Unreleased
 API
 +++
 
+* New ``qalma.projections.project_su2``: projection of a (reduced) state on
+  states invariant under global SU(2) rotations of the total spin, as the
+  average over the group (exact Haar quadrature). The reduced state of the
+  projection of a state is the projection of its reduced state, so it can be
+  used in ``symmetry_projections``.
 * ``compute_t_score`` normalises the variance by the free energy gained over the
   maximally mixed state, ``N Var / (F[sigma] - F_inf)^2`` (the thermal analogue
   of the V-score, which it reproduces for ``beta -> infinity``). It no longer

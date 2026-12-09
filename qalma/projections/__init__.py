@@ -13,6 +13,7 @@ from .nbody import (
 from .symmetries import (
     project_conserved_quantity,
     project_parity_like,
+    project_su2,
     project_time_reversal,
 )
 
@@ -22,5 +23,6 @@ __all__ = [
     "n_body_projection",
     "project_conserved_quantity",
     "project_parity_like",
+    "project_su2",
     "project_time_reversal",
 ]
