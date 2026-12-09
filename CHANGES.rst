@@ -11,6 +11,20 @@ Unreleased
 API
 +++
 
+* New ``qalma.projections.project_su2``: projection of a (reduced) state on
+  states invariant under global SU(2) rotations of the total spin, as the
+  average over the group (exact Haar quadrature). The reduced state of the
+  projection of a state is the projection of its reduced state, so it can be
+  used in ``symmetry_projections``.
+* New ``qalma.projections.su2_restored_statistics``, ``su2_restored_entropy``
+  and ``su2_orbit_scale``: exact entropy, free energy, variance and ``ln Z`` of
+  the SU(2)-restored version of a product state, for up to 14 spin-1/2 sites,
+  from the decomposition in sectors of total spin. For an SU(2)-invariant
+  generator, restoring the symmetry lowers the free energy by the entropy gain
+  ``Delta S``, which grows only logarithmically with the size.
+* ``su2_orbit_scale`` uses the quantum Fisher information of the rotations, so
+  it is valid for sites of any spin (for spin 1/2 it reduces to the Bloch
+  vectors). The exact sector decomposition is limited to spin-1/2 sites.
 * ``compute_t_score`` normalises the variance by the free energy gained over the
   maximally mixed state, ``N Var / (F[sigma] - F_inf)^2`` (the thermal analogue
   of the V-score, which it reproduces for ``beta -> infinity``). It no longer

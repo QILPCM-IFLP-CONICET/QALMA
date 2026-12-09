@@ -270,6 +270,47 @@ The following example applies the variational MF to the chiral spin model
 A complete worked example including plots is available in the notebook
 :doc:`../examples/example_chiral_variational_mf`.
 
+Restoring the SU(2) symmetry
+----------------------------
+
+A mean-field state of an :math:`SU(2)`-invariant Hamiltonian (for instance,
+the Heisenberg model, or the chiral model without external field) usually
+breaks the symmetry, as a Néel state does. The average over the rotations,
+:func:`~qalma.projections.symmetries.project_su2`, gives a state with a lower
+variational free energy: the energy is unchanged, and the entropy increases by
+:math:`\Delta S = S(\sigma_{\rm SR}) - S(\sigma)`. For a system of up to about
+14 spin-1/2 sites, the statistics of the restored state are obtained exactly
+from the decomposition in sectors of total spin, without building the full
+density matrix:
+
+.. code-block:: python
+
+   from qalma.projections import su2_restored_statistics, su2_orbit_scale
+
+   sigma = variational_mfa(beta * ham)
+   stats = su2_restored_statistics(sigma, beta * ham)
+   print(stats.entropy_gain)          # Delta S >= 0
+   print(stats.relative_entropy)      # S(sigma_SR || rho), exact
+   tscore = system_size * stats.variance / (
+       stats.free_energy - stats.free_energy_infinity
+   ) ** 2
+
+:math:`\Delta S` depends only on the local states, not on the lattice, and
+grows only logarithmically with the size,
+:math:`\Delta S \simeq (D/2)\ln x + c + b/x`, where
+``D, x = su2_orbit_scale(sigma)`` are the dimension of the orbit of the state
+under rotations (2 for a collinear state, 3 otherwise) and the scale of the
+quantum Fisher information of the rotations (``su2_orbit_scale`` is valid for
+sites of any spin; for spin 1 it detects, for instance, nematic order without
+magnetization, while the exact sector calculation is limited to spin-1/2
+sites). The constants ``c`` and ``b`` can
+be fitted from the exact values in small systems, to estimate the correction
+to the free energy of larger ones, where the exact calculation is not
+possible. Since :math:`\Delta S` is sub-extensive and the free energy is
+extensive, the restoration is a finite-size correction. For other symmetries,
+:math:`\mathbb{Z}_2` gives a constant :math:`\Delta S\to\ln 2` and :math:`U(1)`
+gives :math:`\tfrac{1}{2}\ln x`.
+
 API reference
 -------------
 
@@ -283,6 +324,12 @@ API reference
    :noindex:
 
 .. autofunction:: qalma.meanfield.compute_variance
+   :noindex:
+
+.. autofunction:: qalma.projections.su2_restored_statistics
+   :noindex:
+
+.. autofunction:: qalma.projections.su2_orbit_scale
    :noindex:
 
 .. seealso::
