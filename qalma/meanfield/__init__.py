@@ -5,6 +5,7 @@ the meanfield approximation.
 """
 
 from .meanfield import project_meanfield
+from .mfa import variational_mfa
 from .self_consistent_projections import self_consistent_project_meanfield
 from .symmetry_breaking import symmetry_breaking_mfa
 from .variational import (
@@ -21,5 +22,6 @@ __all__ = [
     "symmetry_breaking_mfa",
     "project_meanfield",
     "self_consistent_project_meanfield",
+    "variational_mfa",
     "variational_quadratic_mfa",
 ]

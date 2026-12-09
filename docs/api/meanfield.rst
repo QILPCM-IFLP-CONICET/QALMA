@@ -22,6 +22,13 @@ qalma.meanfield.self\_consistent\_projections
    :undoc-members:
    :show-inheritance:
 
+qalma.meanfield.mfa
+-------------------
+
+.. automodule:: qalma.meanfield.mfa
+   :members:
+   :show-inheritance:
+
 qalma.meanfield.variational
 ----------------------------
 

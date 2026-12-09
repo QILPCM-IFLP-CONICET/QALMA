@@ -822,7 +822,7 @@ def variational_quadratic_mfa(
     **kwargs,
 ) -> ProductDensityOperator:
     r"""
-    Build a variational meanfield approximation 2-body projections.
+    Build a variational meanfield approximation based on 2-body projections.
 
     Find the Mean field approximation for the exponential
     of an operator using a variational algorithm.
