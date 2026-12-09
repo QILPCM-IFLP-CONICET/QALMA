@@ -137,54 +137,54 @@ wrong.  QALMA provides two complementary diagnostics.
 T-score
 ^^^^^^^
 
-The **T-score** measures how much the log-ratio operator
-:math:`\hat{F} = \beta H - \kappa` (where :math:`\kappa = -\log\sigma`)
-fluctuates relative to its mean under :math:`\sigma`:
+The **T-score** is the thermal analogue of the V-score of Wu et al. It
+measures how much the operator
+:math:`\hat{F} = \ln\sigma + \beta H` (the log-ratio between the trial state
+and the Gibbs state, up to a constant) fluctuates under :math:`\sigma`,
+relative to the free energy that the state gains over the maximally mixed
+state:
 
 .. math::
 
    T_{\rm score}
        = \frac{N\,\operatorname{Var}_\sigma(\hat{F})}
-              {\langle \hat{F} \rangle_\sigma^2},
+              {(F[\sigma]-F_\infty)^2},
+   \qquad
+   F_\infty = F[\mathbb{1}/d] = \frac{\operatorname{Tr}[\beta H]}{d} - N\ln q,
 
-where :math:`N` is the number of sites.  The factor :math:`N` makes
-:math:`T_{\rm score}` an *intensive* quantity: since :math:`\hat{F}` is a
-sum of local terms, :math:`\operatorname{Var}_\sigma(\hat{F}) \sim O(N)`
-and :math:`\langle\hat{F}\rangle_\sigma^2 \sim O(N^2)`, so without the
-prefactor the ratio would decay as :math:`1/N`.
-
-:math:`T_{\rm score} = 0` if and only if :math:`\hat{F}` is constant on
-the support of :math:`\sigma`, which happens precisely when
-:math:`\sigma = \rho`.  Together with :math:`F[\sigma]`, it provides a
-two-dimensional picture of approximation quality:
-
-.. list-table::
-   :header-rows: 1
-   :widths: 20 20 60
-
-   * - :math:`F[\sigma]`
-     - :math:`T_{\rm score}`
-     - Interpretation
-   * - large
-     - small
-     - Systematic energy offset; the fluctuation structure is well captured.
-   * - small
-     - large
-     - Good average energy; large residual fluctuations in the distribution.
-   * - small
-     - small
-     - Approximation is close to the exact Gibbs state.
-
-When the exact free energy :math:`F_{\rm exact} = -\log Z` is available
-(small systems), pass it to :func:`~qalma.meanfield.variational.compute_t_score`:
+where :math:`N` is the number of sites. It vanishes only for
+:math:`\sigma=\rho`, is invariant under shifts of the Hamiltonian by a
+constant, and for :math:`\beta\to\infty` it becomes the V-score
+:math:`N\operatorname{Var}(H)/(E-E_\infty)^2`. **It does not need the exact
+free energy**, so it can be used in systems that are far beyond exact
+diagonalisation (the cost is that of the expectation values in a product
+state):
 
 .. code-block:: python
 
-   from qalma.meanfield import compute_t_score
+   from qalma.meanfield import compute_t_score, variational_mfa
+
+   sigma = variational_mfa(beta * ham)
+   tscore, mean_F, var_F = compute_t_score(sigma, beta * ham)
+   print(f"T-score = {tscore:.4f}")
+
+The T-score has no universal threshold: it is used to rank approximations of
+the same model. It is infinite for the maximally mixed state (for which
+:math:`F=F_\infty`). With :math:`x=\operatorname{Var}/(2|F-F_\infty|)`, the
+fraction of the gap :math:`F_\infty - F_{\rm exact}` that is still missing is
+approximately :math:`x/(1+x)`; this estimate is reliable within about 20% in
+small-system tests, but it can fail near critical points and for states that
+break a symmetry of the Hamiltonian.
+
+When the exact free energy :math:`F_{\rm exact} = -\log Z` is available
+(small systems), the older normalisation by the true error of the free energy,
+:math:`N\operatorname{Var}/(F-F_{\rm exact})^2`, is obtained with
+``reference="exact"`` (or by passing the free energy):
+
+.. code-block:: python
 
    # exact_f_exact = -log Tr[exp(-beta*H)], computed by full diagonalisation
-   tscore, mean_F, var_F = compute_t_score(sigma_var, beta * ham, exact_f_exact)
-   print(f"T-score = {tscore:.4f}")
+   tscore, mean_F, var_F = compute_t_score(sigma, beta * ham, exact_f_exact)
 
 The argument ``exact_f_exact`` must be in the same units as ``beta * ham``,
 i.e. :math:`-\log\mathrm{Tr}[e^{-\beta H}]` (not the Helmholtz free energy
@@ -193,9 +193,8 @@ i.e. :math:`-\log\mathrm{Tr}[e^{-\beta H}]` (not the Helmholtz free energy
 Variance ratio (large systems)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-For large systems where full diagonalisation is not feasible,
-:math:`F_{\rm exact}` is unavailable and the T-score cannot be computed.
-Instead, use the **variance ratio**
+The **variance ratio** compares the fluctuations of a variational state with
+those of the self-consistent baseline
 
 .. math::
 

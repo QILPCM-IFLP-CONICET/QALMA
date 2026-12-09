@@ -11,6 +11,13 @@ Unreleased
 API
 +++
 
+* ``compute_t_score`` normalises the variance by the free energy gained over the
+  maximally mixed state, ``N Var / (F[sigma] - F_inf)^2`` (the thermal analogue
+  of the V-score, which it reproduces for ``beta -> infinity``). It no longer
+  needs the exact free energy, so it works for large systems. The previous
+  definition (``(F - F_exact)^2`` in the denominator) is used when
+  ``_f_exact`` is passed or with ``reference="exact"``. It returns ``inf`` for
+  the maximally mixed state.
 * New ``qalma.meanfield.variational_mfa``: the default entry point of the
   variational mean-field approximation. It wraps ``symmetry_breaking_mfa``
   (random local perturbation at the start of the self-consistent loop, which
