@@ -37,6 +37,17 @@ API
   ``test/data/simulation_format1_v0_9_0.h5``, written by QALMA 0.9.0, checks
   that later versions read the types ``pauli_string``, ``pauli_sum``,
   ``tensor_product`` and ``mps_gs``.
+* Names of parameters, to use the same name for the same concept (no
+  deprecated aliases: positional calls are not affected):
+  ``n_body_projection(full_operator=...)`` -> ``operator``;
+  ``one_body_from_qutip_operator(sigma0=...)`` and
+  ``trim_terms_by_tolerance(rho=...)`` -> ``sigma`` (the reference state, as
+  in the other projections and scalar products); ``project_meanfield`` and
+  ``self_consistent_project_meanfield(k_op=...)`` -> ``k``;
+  ``is_empty_op``, ``operator_components`` and ``draw_operator(op=...)`` ->
+  ``operator``. ``tools/run_dynamics.py`` and ``tools/run_dynamics2D.py``
+  called ``n_body_projection`` with ``nmax=``, which raised ``TypeError``;
+  they use ``n_max=``.
 * Type annotations: all the 161 public functions (those in the ``__all__``
   of their modules) annotate their parameters and return values. New
   aliases: ``qalma.correlations.reduction.StateLike`` (a QALMA state or a

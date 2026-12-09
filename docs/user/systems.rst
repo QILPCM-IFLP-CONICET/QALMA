@@ -31,6 +31,19 @@ connectivity information from the graph and returns a
 separately with :func:`~qalma.alpsmodels.model_from_alps_xml` and
 :func:`~qalma.geometry.graph_from_alps_xml`.
 
+Alternatively, it is also possible to define a graph by hand, and build a system
+from it instead of working from a library::
+
+    from qalma import build_system, GraphDescriptor
+
+    nodes = [f"s[{i}]" for i in range(4)]
+    edges_0 = [(s_i,s_j) for i, s_i in enumerate(nodes) for j, s_j in enumerate(nodes) if i < j]
+    graph = GraphDescriptor(name="symplex",
+                            nodes = {n:{"type":"0"} for n in nodes},
+                            edges = {"0":edges_0})
+    system = build_system(graph, "spin")
+
+
 The SystemDescriptor
 --------------------
 

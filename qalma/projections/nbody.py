@@ -139,7 +139,7 @@ def _local_averages(
 
 
 def _project_product_operator_to_one_body(
-    full_operator: ProductOperator,
+    operator: ProductOperator,
     sigma_ref: Optional[ProductDensityOperator] = None,
 ):
     r"""
@@ -150,15 +150,15 @@ def _project_product_operator_to_one_body(
     :math:`\pi^{(1)}(\prod_i Q_i)=\sum_i Q_i\prod_{j\neq i}\langle Q_j\rangle
     + (1-k)\prod_i\langle Q_i\rangle`.
     """
-    system = full_operator.system
-    prefactor = full_operator.prefactor
+    system = operator.system
+    prefactor = operator.prefactor
     if not prefactor:
         return ScalarOperator(0, system)
 
-    sites_op = full_operator.site_factors_qutip
+    sites_op = operator.site_factors_qutip
     n_sites = len(sites_op)
     if n_sites <= 1:
-        return full_operator
+        return operator
 
     local_ops = tuple(LocalOperator(site, op, system) for site, op in sites_op.items())
     if sigma_ref is None:
@@ -179,7 +179,7 @@ def _project_product_operator_to_one_body(
 
 
 def _project_product_operator(
-    full_operator: ProductOperator,
+    operator: ProductOperator,
     n_max: int = 1,
     sigma: Optional[ProductDensityOperator] = None,
 ) -> Operator:
@@ -193,19 +193,19 @@ def _project_product_operator(
     state; :func:`project_to_n_body_operator` reduces other states to the
     product of their marginals.
     """
-    system = full_operator.system
+    system = operator.system
     if n_max == 0:
         return ScalarOperator(
-            compute_operator_expectation_value(full_operator, sigma), system
+            compute_operator_expectation_value(operator, sigma), system
         )
     if n_max == 1:
-        return _project_product_operator_to_one_body(full_operator, sigma)
+        return _project_product_operator_to_one_body(operator, sigma)
 
-    sites_op = full_operator.site_factors_qutip
+    sites_op = operator.site_factors_qutip
     if len(sites_op) <= n_max:
-        return full_operator
+        return operator
 
-    prefactor = full_operator.prefactor
+    prefactor = operator.prefactor
     if not prefactor:
         return ScalarOperator(0, system)
 
@@ -228,7 +228,7 @@ def _project_product_operator(
 
 
 def _project_dense_block(
-    full_operator: BlockOperator,
+    operator: BlockOperator,
     n_max: int,
     sigma_ref: Optional[ProductDensityOperator],
 ) -> Operator:
@@ -250,10 +250,8 @@ def _project_dense_block(
     reductions share their partial traces (see
     :mod:`qalma.projections._dense_route`).
     """
-    accumulator = DenseAccumulator(
-        full_operator.system, n_max, sigma_ref, full_operator.isherm
-    )
-    accumulator.add_term(full_operator, _no_fallback)
+    accumulator = DenseAccumulator(operator.system, n_max, sigma_ref, operator.isherm)
+    accumulator.add_term(operator, _no_fallback)
     return accumulator.build().simplify()
 
 
@@ -263,7 +261,7 @@ def _no_fallback(operator: Operator) -> Operator:
 
 
 def _project_block_operator(
-    full_operator: BlockOperator,
+    operator: BlockOperator,
     n_max: int = 1,
     sigma: Optional[ProductDensityOperator] = None,
 ) -> Operator:
@@ -275,21 +273,21 @@ def _project_block_operator(
     """
     if n_max == 0:
         return ScalarOperator(
-            compute_operator_expectation_value(full_operator, sigma),
-            full_operator.system,
+            compute_operator_expectation_value(operator, sigma),
+            operator.system,
         )
-    if len(full_operator.site_names) <= n_max:
-        return full_operator
-    return _project_dense_block(full_operator, n_max, sigma)
+    if len(operator.site_names) <= n_max:
+        return operator
+    return _project_dense_block(operator, n_max, sigma)
 
 
 def _project_as_block(
-    full_operator: Operator,
+    operator: Operator,
     n_max: int = 1,
     sigma: Optional[ProductDensityOperator] = None,
 ) -> Operator:
     """Project an operator of any other type through its dense block."""
-    return _project_block_operator(full_operator.to_qutip_operator(), n_max, sigma)
+    return _project_block_operator(operator.to_qutip_operator(), n_max, sigma)
 
 
 # ########################### Quadratic forms  ###################
@@ -326,20 +324,20 @@ def project_quadraticform_operator_as_n_body_operator(
 
 
 def one_body_from_qutip_operator(
-    operator: Union[Operator, _Qobj], sigma0: Optional[ProductDensityOperator] = None
+    operator: Union[Operator, _Qobj], sigma: Optional[ProductDensityOperator] = None
 ) -> Operator:
     """
     Decompose qutip operators as a sum of scalar + one-body+remainder.
 
     Decompose a qutip operator as a sum of an scalar term, a one-body term
     and a remainder, with the one-body term and the remainder having zero mean
-    regarding sigma0.
+    regarding sigma.
 
     Parameters
     ----------
     operator : Union[Operator, qutip.Qobj]
         the operator to be decomposed.
-    sigma0 : DensityOperatorProtocol, optional
+    sigma : DensityOperatorProtocol, optional
         A Density matrix. If None (default) it is assumed to be
         the maximally mixed state.
 
@@ -347,28 +345,28 @@ def one_body_from_qutip_operator(
     -------
     SumOperator
         A sum of a Scalar Operator (the expectation value of `operator`
-       w.r.t `sigma0`), a LocalOperator and a BlockOperator.
+       w.r.t `sigma`), a LocalOperator and a BlockOperator.
 
     """
     if isinstance(operator, (ScalarOperator, OneBodyOperator, LocalOperator)):
         return operator
 
     if isinstance(operator, _Qobj):
-        if sigma0 is None:
+        if sigma is None:
             operator = BlockOperator(operator)
             system = operator.system
         else:
-            system = sigma0.system
+            system = sigma.system
             operator = BlockOperator(operator, system=system)
     else:
         system = operator.system
 
-    if sigma0 is None:
-        sigma0 = ProductDensityOperator({}, system=system)
+    if sigma is None:
+        sigma = ProductDensityOperator({}, system=system)
 
-    av = sigma0.expect(operator)
+    av = sigma.expect(operator)
     scalar_term: ScalarOperator = ScalarOperator(av, system)
-    one_body_term = project_to_n_body_operator(operator - av, 1, sigma0).simplify()
+    one_body_term = project_to_n_body_operator(operator - av, 1, sigma).simplify()
 
     # If the one_body_term is a SumOperator, but not a OneBodyOperator,
     # reduce it.
@@ -427,7 +425,7 @@ def _project_monomial(operator, n_max, sigma):
 
 
 def project_sum_operator(
-    full_operator: Operator,
+    operator: Operator,
     n_max: int,
     sigma: Optional[ProductDensityOperator] = None,
 ) -> Operator:
@@ -440,12 +438,12 @@ def project_sum_operator(
     :data:`~qalma.projections._dense_route.DENSE_PRODUCT_MAX_SITES` factors,
     and terms of other types, are projected one by one.
     """
-    terms_tuple: Tuple[Operator, ...] = full_operator.flat().terms
+    terms_tuple: Tuple[Operator, ...] = operator.flat().terms
     if all(len(term.acts_over()) <= n_max for term in terms_tuple):
-        return full_operator
+        return operator
 
     accumulator = DenseAccumulator(
-        full_operator.system,
+        operator.system,
         n_max,
         sigma,
         all(term.isherm for term in terms_tuple),
@@ -460,14 +458,14 @@ def project_sum_operator(
 
 
 def project_to_n_body_operator(
-    full_operator: Operator,
+    operator: Operator,
     n_max: int = 1,
     sigma: Optional[DensityOperatorProtocol] = None,
 ) -> Operator:
     r"""
     Project operators onto the n-body operator space.
 
-    Approximate ``full_operator`` by a sum of terms that act on at most
+    Approximate ``operator`` by a sum of terms that act on at most
     ``n_max`` sites, relative to the state ``sigma``:
 
     .. math::
@@ -477,11 +475,11 @@ def project_to_n_body_operator(
 
     Parameters
     ----------
-    full_operator : Operator
+    operator : Operator
         The operator to project.
     n_max : int, optional
         The maximum number of sites of the terms of the result. The default
-        is 1. A negative value returns ``full_operator``.
+        is 1. A negative value returns ``operator``.
     sigma : DensityOperatorProtocol, optional
         The reference state. ``None`` (the default) is the maximally mixed
         state.
@@ -504,7 +502,7 @@ def project_to_n_body_operator(
 
     * for ``n_max>=1``, the result is the projection relative to the product
       of the single-site marginals of ``sigma`` on the sites where
-      ``full_operator`` acts, :math:`\bar\sigma=\bigotimes_i\sigma_i`. It
+      ``operator`` acts, :math:`\bar\sigma=\bigotimes_i\sigma_i`. It
       preserves :math:`\mathrm{Tr}(\bar\sigma A)`, but in general not
       :math:`\mathrm{Tr}(\sigma A)`;
     * for ``n_max=0``, the result is :math:`\langle A\rangle_\sigma`, the
@@ -518,27 +516,27 @@ def project_to_n_body_operator(
     and use :meth:`~qalma.scalarprod.OperatorBasis.project_onto`.
     """
     if n_max < 0:
-        return full_operator
+        return operator
 
     # Handle the trivial case
     if n_max == 0:
-        system = full_operator.system
+        system = operator.system
         return ScalarOperator(
-            compute_operator_expectation_value(full_operator, sigma), system
+            compute_operator_expectation_value(operator, sigma), system
         )
 
     # Special cases: the operator is already a one-body
     # operator.
-    if isinstance(full_operator, (OneBodyOperator, LocalOperator)):
-        return full_operator
+    if isinstance(operator, (OneBodyOperator, LocalOperator)):
+        return operator
 
     if sigma is not None and not isinstance(sigma, ProductDensityOperator):
-        sigma = _product_reference(sigma, full_operator.acts_over())
+        sigma = _product_reference(sigma, operator.acts_over())
 
-    if isinstance(full_operator, SumOperator):
-        return project_sum_operator(full_operator, n_max, sigma)
+    if isinstance(operator, SumOperator):
+        return project_sum_operator(operator, n_max, sigma)
 
-    return _project_monomial(full_operator, n_max, sigma)
+    return _project_monomial(operator, n_max, sigma)
 
 
 n_body_projection = project_to_n_body_operator

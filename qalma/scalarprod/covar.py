@@ -383,7 +383,7 @@ def remove_under_tolerance_terms(
 
 
 def trim_terms_by_tolerance(
-    rho: ProductDensityOperator, operator: Operator, tol: float = QALMA_TOLERANCE
+    sigma: ProductDensityOperator, operator: Operator, tol: float = QALMA_TOLERANCE
 ) -> Operator:
     """
     Compute the square of covariance norm, and trim contributions under a threshold.
@@ -395,7 +395,7 @@ def trim_terms_by_tolerance(
     system = operator.system
     terms = operator.flat().terms if hasattr(operator, "terms") else (operator,)
     terms_with_norms: List[Tuple[float, Operator]] = compute_list_terms_with_norms(
-        rho, terms
+        sigma, terms
     )
     terms_with_norms = remove_under_tolerance_terms(terms_with_norms, tol)
     return iterable_to_operator(

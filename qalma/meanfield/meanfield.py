@@ -14,12 +14,12 @@ __all__ = ["project_meanfield"]
 
 
 def project_meanfield(
-    k_op: Operator,
+    k: Operator,
     sigma0: Optional[ProductDensityOperator | GibbsProductDensityOperator] = None,
     max_it: int = 100,
     proj_func: Callable = n_body_projection,
 ) -> Operator:
-    """Look for a one-body operator kmf s.t Tr (k_op-kmf)exp(-kmf)=0.
+    """Look for a one-body operator kmf s.t Tr (k-kmf)exp(-kmf)=0.
 
     following a self-consistent, iterative process assuming that
     exp(-kmf)~sigma0
@@ -28,7 +28,7 @@ def project_meanfield(
     state.
     """
     sigma: DensityOperatorProtocol = self_consistent_project_meanfield(
-        k_op, sigma0, max_it, proj_func=proj_func
+        k, sigma0, max_it, proj_func=proj_func
     )[1]
-    result = proj_func(k_op, 1, sigma).simplify()
+    result = proj_func(k, 1, sigma).simplify()
     return result

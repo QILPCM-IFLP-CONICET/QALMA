@@ -161,23 +161,24 @@ def build_hermitian_basis(
 
 
 def operator_components(
-    op: Operator, orthogonal_basis: List[Operator], sp: Callable
+    operator: Operator, orthogonal_basis: List[Operator], sp: Callable
 ) -> np.ndarray:
-    r"""Compute the components of ``op`` in an orthonormal basis.
+    r"""Compute the components of ``operator`` in an orthonormal basis.
 
     Get the components of the orthogonal projection of an operator onto the span
     of an orthonormal basis, with respect to a scalar product:
 
     .. math::
 
-        c_i = \langle e_i, \mathrm{op}\rangle,
+        c_i = \langle e_i, O\rangle,
 
-    so that :math:`\sum_i c_i e_i` is the projection of ``op``. If ``op`` is in
-    the span of the basis, the projection is ``op`` itself.
+    with :math:`O` = ``operator``, so that :math:`\sum_i c_i e_i` is its
+    projection. If ``operator`` is in the span of the basis, the projection is
+    ``operator`` itself.
 
     Parameters
     ----------
-    op: Operator
+    operator: Operator
         The operator to be projected.
     orthogonal_basis: List[Operator]
         A list of operators :math:`e_i`, orthonormal with respect to ``sp``,
@@ -192,11 +193,11 @@ def operator_components(
     -------
     numpy.ndarray
         A NumPy array with the projection coefficients, where the i-th
-        coefficient is the component of ``op`` along the i-th element of
+        coefficient is the component of ``operator`` along the i-th element of
         ``orthogonal_basis``.
 
     """
-    return np.array([sp(op2, op) for op2 in orthogonal_basis])
+    return np.array([sp(op2, operator) for op2 in orthogonal_basis])
 
 
 def orthogonalize_basis(
