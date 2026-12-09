@@ -86,7 +86,9 @@ def symmetry_breaking_mfa(
        starting from :math:`\sigma_\epsilon`.
 
     The candidate with the lowest variational free energy across the warm
-    start (if any) and all random-restart attempts is returned.  Combining
+    start (if any) and all random-restart attempts is returned. The
+    maximally mixed state is also a candidate, so the result is never worse
+    (in free energy) than it.  Combining
     both mechanisms in a single call makes this function suitable as a
     drop-in replacement for :func:`variational_quadratic_mfa` in parameter
     sweeps, without any model-specific logic.
@@ -175,8 +177,13 @@ def symmetry_breaking_mfa(
     rng = np.random.default_rng(seed)
     sites = list(system.sites.keys())
 
-    best_sigma: Optional[ProductDensityOperator] = None
-    best_f: float = float("inf")
+    # The maximally mixed state is the baseline: the perturbed attempts
+    # may end slightly above it when the symmetric state is already
+    # (almost) optimal, e.g. at high temperature.
+    best_sigma: Optional[ProductDensityOperator] = ProductDensityOperator(
+        {}, system=system
+    )
+    best_f: float = compute_free_energy(best_sigma, k)
 
     # --- Candidate 0: refine the external warm start (if provided) --------
     if sigma_ref is not None:

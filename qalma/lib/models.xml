@@ -649,7 +649,11 @@
   </BONDTERM>
   <LOOPTERM indices="i j k">
     <PARAMETER name="Wilson#" default="Wilson"/>
-    Wilson# *  (Sx(i)*Sy(j)*Sz(k) - Sx(i)*Sz(j)*Sy(k) +Sz(i)*Sx(j)*Sy(k) - Sz(i)*Sx(j)*Sy(k) +Sy(i)*Sz(j)*Sx(k) - Sy(i)*Sx(j)*Sz(k) )
+    Wilson# * (
+      Sx(i)*(Sy(j)*Sz(k) - Sz(j)*Sy(k))
+    + Sy(i)*(Sz(j)*Sx(k) - Sx(j)*Sz(k))
+    + Sz(i)*(Sx(j)*Sy(k) - Sy(j)*Sx(k))
+    )
   </LOOPTERM>
 </HAMILTONIAN>
 

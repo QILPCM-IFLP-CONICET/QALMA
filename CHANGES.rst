@@ -10,6 +10,25 @@ Unreleased
 
 API
 +++
+
+* ``compute_t_score`` normalises the variance by the free energy gained over the
+  maximally mixed state, ``N Var / (F[sigma] - F_inf)^2`` (the thermal analogue
+  of the V-score, which it reproduces for ``beta -> infinity``). It no longer
+  needs the exact free energy, so it works for large systems. The previous
+  definition (``(F - F_exact)^2`` in the denominator) is used when
+  ``_f_exact`` is passed or with ``reference="exact"``. It returns ``inf`` for
+  the maximally mixed state.
+* New ``qalma.meanfield.variational_mfa``: the default entry point of the
+  variational mean-field approximation. It wraps ``symmetry_breaking_mfa``
+  (random local perturbation at the start of the self-consistent loop, which
+  is needed e.g. for chiral models without field) and is reproducible by
+  default (``seed=0``). ``variational_quadratic_mfa`` remains the underlying
+  optimiser.
+* Fixed the Wilson (triple product) term of the ``spin loop`` model in
+  ``models.xml``: two terms cancelled and ``-Sz(i)*Sy(j)*Sx(k)`` was missing.
+* ``symmetry_breaking_mfa`` includes the maximally mixed state as a candidate,
+  so its result is never worse in free energy than that state (as for
+  ``variational_quadratic_mfa``).
 * In ``build_system``, the parameter ``geometry_name`` was renamed to ``graph``,
   and now accepts also a ``GraphDescriptor``. ``geometry_name`` is kept for
   compatibility, but shows a ``DeprecationWarning``.

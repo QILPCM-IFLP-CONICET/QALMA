@@ -42,51 +42,45 @@ def compute_t_score(
     sigma: GibbsProductDensityOperator | ProductDensityOperator,
     k: Operator,
     _f_exact: Optional[float] = None,
-) -> Tuple[float, float, float]:
+    reference: Optional[str] = None,
+):
     r"""
     Compute the T-score of a variational mean-field state.
 
-    Given a target state :math:`\rho=e^{-k}/Z` with :math:`Z={\rm Tr}e^{-k}`,
-    and a trial state :math:`\sigma = e^{-\kappa}/Z_{trial}`, with
-    :math:`Z_{trial}={\rm Tr}e^{-\kappa}`, the T-score quantifies how much
-    the operator
+    Given a target state :math:`\rho=e^{-k}/Z` and a trial state
+    :math:`\sigma`, the operator
 
     .. math::
+       \hat{F} = \ln\sigma + k
 
-       \hat{F} = \ln(\sigma)-\ln(\rho)=k-\kappa + \ln(Z/Z_{trial})
-
-    fluctuates relative to its mean value under :math:`\sigma`:
+    (the log-ratio :math:`\ln\sigma-\ln\rho` up to the constant
+    :math:`\ln Z`) fluctuates under :math:`\sigma` unless :math:`\sigma=\rho`.
+    The T-score is the thermal analogue of the V-score of Wu et al. and is
+    defined as
 
     .. math::
+        T = \frac{N\,\operatorname{Var}_\sigma(\hat{F})}{(F[\sigma]-F_\infty)^2},
+        \qquad
+        F[\sigma]=\operatorname{Tr}[\sigma(\ln\sigma+k)],
 
-        T_{\rm score}
-            = \frac{N\,\operatorname{Var}_\sigma(\hat{F})}
-                   {\langle \hat{F} \rangle_\sigma^2}
-            = \frac{N\,\bigl(\langle \hat{F}^2 \rangle_\sigma
-                    - \langle \hat{F} \rangle_\sigma^2\bigr)}
-                   {\langle \hat{F} \rangle_\sigma^2},
+    where :math:`N` is the number of sites over which :math:`k` acts and
+    :math:`F_\infty = F[\mathbb{1}/d] = \operatorname{Tr}[k]/d - N\ln q`
+    is the variational free energy of the maximally mixed state.
+    Since :math:`F[\sigma]-F_\infty` is a difference of free energies, the
+    T-score is invariant under shifts of ``k`` by a constant, and **it does not
+    need the exact free energy**: it can be computed for systems that are too
+    large for exact diagonalisation. In the limit :math:`\beta\to\infty` it
+    reduces to the V-score :math:`N\,\operatorname{Var}(H)/(E-E_\infty)^2`,
+    with :math:`E_\infty=\operatorname{Tr}[H]/d`.
 
-    where :math:`N` is the number of sites over which :math:`k` acts.
-    The factor :math:`N` makes :math:`T_{\rm score}` an *intensive* quantity:
-    since :math:`\hat{F}` is a sum of local terms, both
-    :math:`\operatorname{Var}_\sigma(\hat{F}) \sim O(N)` and
-    :math:`\langle \hat{F} \rangle_\sigma^2 \sim O(N^2)`, so without the
-    prefactor the ratio would decay as :math:`1/N`.
-
-    The T-score is zero if and only if :math:`\hat{F}` is constant on the
-    support of :math:`\sigma`, which happens precisely when
-    :math:`\sigma = \rho`.  It is therefore a *complementary* diagnostic
-    to the variational free energy :math:`F[\sigma]`:
-
-    * Large :math:`F[\sigma]`, small :math:`T_{\rm score}`:
-      systematic energy offset, but the shape of the distribution is
-      well captured.
-    * Small :math:`F[\sigma]`, large :math:`T_{\rm score}`:
-      good average energy but large residual fluctuations.
-
-    In the zero-temperature limit :math:`\beta \to \infty` the T-score
-    reduces to the intensive variance-to-gap ratio
-    :math:`T_{\rm score} \to N\,\mathrm{Var}_\sigma(\hat{F})\,/\,|E_{\rm mf}-E_{\rm gs}|^2`.
+    The T-score is zero for :math:`\sigma=\rho` and infinite if
+    :math:`\sigma` is the maximally mixed state (and it fluctuates).
+    It has no universal threshold: it depends on the size of
+    :math:`|F[\sigma]-F_\infty|/N`, so it is used to rank approximations of
+    the same model. The same Var and :math:`F` give an estimate of the
+    relative error of the free energy: with :math:`x=\operatorname{Var}/
+    (2|F-F_\infty|)`, the fraction of the gap :math:`F_\infty-F_{\rm exact}`
+    that is missed is about :math:`x/(1+x)`.
 
     Parameters
     ----------
@@ -95,19 +89,24 @@ def compute_t_score(
     k : Operator
         The target generator: the exact state is :math:`\rho = e^{-k}/Z`.
     _f_exact : Optional[float]
-        The exact free energy :math:`-\ln{\rm Tr}[e^{-k}]` (i.e.
-        :math:`-\log Z_k`, in units of ``k``), the minimum of the variational
-        free energy :math:`F[\sigma]`. If not given, it is computed exactly.
+        The exact free energy :math:`-\ln{\rm Tr}[e^{-k}]`. If it is given,
+        the older definition :math:`N\operatorname{Var}_\sigma(\hat F)/
+        (F[\sigma]-F_{\rm exact})^2` is used (the denominator is the true
+        error of the free energy). Requires exact diagonalisation.
+    reference : {"mixed", "exact"}, optional
+        Reference free energy in the denominator: ``"mixed"``
+        (:math:`F_\infty`, the default) or ``"exact"``. The default is
+        ``"exact"`` if ``_f_exact`` is given, and ``"mixed"`` otherwise. With
+        ``reference="exact"`` and no ``_f_exact``, the exact free energy is
+        computed by dense diagonalisation.
 
     Returns
     -------
     tscore : float
-        The T-score.  Always :math:`\ge 0`.
+        The T-score. Always :math:`\ge 0`; ``inf`` if the denominator
+        vanishes and the variance does not.
     f_mf : float
-        The variational free energy :math:`F[\sigma]={\rm Tr}[\sigma(k+\ln\sigma)]`,
-        that is the mean of :math:`\hat{F}` under :math:`\sigma` without the
-        :math:`\ln Z` shift. It is never smaller than ``_f_exact``, so it is
-        useful as a sanity check.
+        The variational free energy :math:`F[\sigma]={\rm Tr}[\sigma(k+\ln\sigma)]`.
     var_f : float
         :math:`\operatorname{Var}_\sigma(\hat{F})`, the numerator of the
         T-score.
@@ -115,7 +114,7 @@ def compute_t_score(
     See Also
     --------
     compute_free_energy : Computes :math:`F[\sigma] = \mathrm{Tr}[\sigma(k + \log\sigma)]`.
-    variational_quadratic_mfa : Main variational solver.
+    variational_mfa : Main variational solver.
 
     Examples
     --------
@@ -133,37 +132,52 @@ def compute_t_score(
     approximation, and the T-score is positive:
 
     >>> from qalma.meanfield import variational_quadratic_mfa
-    >>> sigma_var = variational_quadratic_mfa(ham)
-    >>> tscore, mean_F, var_F = compute_t_score(sigma_var, ham)
+    >>> sigma_var = variational_quadratic_mfa(2.0 * ham)
+    >>> tscore, mean_F, var_F = compute_t_score(sigma_var, 2.0 * ham)
     >>> bool(tscore > 0)
     True
     """
+    if reference is None:
+        reference = "mixed" if _f_exact is None else "exact"
+    if reference not in ("mixed", "exact"):
+        raise ValueError(f"reference must be 'mixed' or 'exact', not {reference!r}")
+
     kappa = -sigma.logm()
     f_hat = (k - kappa).simplify()
     mean_f, mean_fsq = cast(np.ndarray, sigma.expect([f_hat, f_hat**2]))
     size = len(f_hat.acts_over())
-    var_f = mean_fsq - mean_f**2
-    # if not given, compute the exact free energy -log Z_k = -log Tr[e^{-k}]
-    if _f_exact is None:
-        _, log_z = safe_exp_and_normalize(-k.to_qutip(tuple()))
-        k_acts_over = k.acts_over()
-        log_z += sum(
-            np.log(dim)
-            for site, dim in k.system.dimensions.items()
-            if site not in k_acts_over
-        )
-        # ``f_mf`` is a free energy, ``-log Z`` is its lower bound
-        _f_exact = -log_z
+    var_f = float(np.real(mean_fsq - mean_f**2))
     f_mf = float(np.real(mean_f))
-    delta = f_mf - _f_exact
-    if abs(delta) < 1e-12:
+
+    if reference == "mixed":
+        # F_inf = F[1/d]: needs only the trace of k, no diagonalisation.
+        f_ref = compute_free_energy(None, k)
+    else:
+        if _f_exact is None:
+            # -log Z_k = -log Tr[e^{-k}], by dense diagonalisation
+            _, log_z = safe_exp_and_normalize(-k.to_qutip(tuple()))
+            k_acts_over = k.acts_over()
+            log_z += sum(
+                np.log(dim)
+                for site, dim in k.system.dimensions.items()
+                if site not in k_acts_over
+            )
+            f_ref = -log_z
+        else:
+            f_ref = _f_exact
+        # ``f_mf`` is a free energy, ``-log Z`` is its lower bound
+        assert f_mf - f_ref > -1e-9 * max(1.0, abs(f_ref)), (
+            f"T-score: F_mf={f_mf:.6g} < F_exact={f_ref:.6g}; "
+            "this should not happen — check units or numerical precision."
+        )
+
+    delta = f_mf - f_ref
+    scale = max(1.0, abs(f_ref))
+    if var_f < 1e-12 * scale**2:
         return 0.0, f_mf, var_f
-    assert delta > 0, (
-        f"T-score: F_mf={f_mf:.6g} < F_exact={_f_exact:.6g} by {-delta:.2e}; "
-        "this should not happen — check units or numerical precision."
-    )
-    tscore = size * var_f / delta**2
-    return tscore, f_mf, var_f
+    if abs(delta) < 1e-12 * scale:
+        return float("inf"), f_mf, var_f
+    return size * var_f / delta**2, f_mf, var_f
 
 
 def compute_variance(
@@ -822,7 +836,7 @@ def variational_quadratic_mfa(
     **kwargs,
 ) -> ProductDensityOperator:
     r"""
-    Build a variational meanfield approximation 2-body projections.
+    Build a variational meanfield approximation based on 2-body projections.
 
     Find the Mean field approximation for the exponential
     of an operator using a variational algorithm.
