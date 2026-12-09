@@ -14,6 +14,13 @@ qalma.projections.nbody
    :undoc-members:
    :show-inheritance:
 
+qalma.projections.su2_entropy
+------------------------------
+
+.. automodule:: qalma.projections.su2_entropy
+   :members:
+   :show-inheritance:
+
 qalma.projections.symmetries
 -----------------------------
 
