@@ -14,6 +14,7 @@ from qutip import Qobj  # type: ignore[import-untyped]
 from scipy.optimize import minimize as _minimize
 
 from qalma.operators import OneBodyOperator, Operator
+from qalma.operators.arithmetic import SumOperator
 from qalma.operators.quadratic import (
     QuadraticFormOperator,
     build_quadratic_form_from_operator,
@@ -237,8 +238,46 @@ def compute_variance(
     """
     kappa = -sigma.logm()
     f_hat = (k - kappa).simplify()
+    if isinstance(sigma, ProductDensityOperator):
+        return _local_variance(sigma, f_hat)
     mean_f, mean_fsq = cast(np.ndarray, sigma.expect([f_hat, f_hat**2]))
     return float(np.real(mean_fsq - mean_f**2))
+
+
+def _flatten_sum(operator: Operator) -> list:
+    """List of the non-sum terms of (possibly nested) sums, e.g. one-body operators split by site."""
+    if isinstance(operator, SumOperator):
+        return [leaf for term in operator.terms for leaf in _flatten_sum(term)]
+    return [operator]
+
+
+def _local_variance(sigma: ProductDensityOperator, f_hat: Operator) -> float:
+    r"""Variance of ``f_hat`` in a product state, using locality.
+
+    Writing :math:`\hat F=\sum_a t_a` as a sum of terms with supports
+    :math:`S_a`, the variance is
+    :math:`\sum_{a,b}\left(\langle t_a t_b\rangle-\langle t_a\rangle\langle t_b\rangle\right)`,
+    and the covariance vanishes exactly in a product state when
+    :math:`S_a\cap S_b=\emptyset`. Only the pairs of terms that share a
+    site are evaluated, so both the time and the memory scale linearly with
+    the number of sites for short-range ``f_hat`` (squaring the whole sum
+    scales quadratically).
+    """
+    terms = _flatten_sum(f_hat)
+    by_site: Dict[Any, list] = {}
+    for idx, term in enumerate(terms):
+        for site in term.acts_over():
+            by_site.setdefault(site, []).append(idx)
+    pairs = sorted(
+        {(i, j) for members in by_site.values() for i in members for j in members}
+    )
+    if not pairs:
+        return 0.0
+    means = [complex(sigma.expect(term)) for term in terms]
+    var = 0.0
+    for i, j in pairs:
+        var += complex(sigma.expect(terms[i] * terms[j])) - means[i] * means[j]
+    return float(np.real(var))
 
 
 def compute_free_energy(
