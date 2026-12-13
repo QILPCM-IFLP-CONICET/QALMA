@@ -98,7 +98,11 @@ from qalma.operators import (
 from qalma.operators.pauli import PauliStringOperator
 from qalma.operators.quadratic import QuadraticFormOperator
 from qalma.operators.quadratic.build import DEGENERACY_RTOL, count_with_degenerate
-from qalma.settings import QALMA_TOLERANCE, SPARSE_EIGENSOLVER_MIN_SIZE
+from qalma.settings import (
+    QALMA_TOLERANCE,
+    SPARSE_EIGENSOLVER_MAX_DENSITY,
+    SPARSE_EIGENSOLVER_MIN_SIZE,
+)
 
 __all__ = ["ProductStateKernel", "SearchState", "UnsupportedOperatorError"]
 
@@ -334,26 +338,36 @@ def _sparse_lowest_modes(matrix: np.ndarray, count: int):
     return None
 
 
-def _softest_modes(matrix: np.ndarray, count: Optional[int]):
+def _softest_modes(matrix, count: Optional[int]):
     """Eigenvalues and eigenvectors of the negative modes of a quadratic form.
 
-    Returns the negative eigenvalues in ascending order with their eigenvectors
-    as columns. When ``matrix`` is large (``SPARSE_EIGENSOLVER_MIN_SIZE``) and
-    only a few modes are required, a sparse eigensolver is used and only the
-    lowest modes needed (``count`` plus those degenerate with the last one) are
-    returned; otherwise the matrix is diagonalised.
+    ``matrix`` is a dense array or a :mod:`scipy.sparse` matrix. Returns the
+    negative eigenvalues in ascending order with their eigenvectors as columns.
+    When the matrix is large (``SPARSE_EIGENSOLVER_MIN_SIZE``), sparse (a
+    fraction of non-zero entries not larger than
+    ``SPARSE_EIGENSOLVER_MAX_DENSITY``) and only a few modes are required, a
+    sparse eigensolver is used and only the lowest modes needed (``count``
+    plus those degenerate with the last one) are returned; otherwise the
+    matrix is diagonalised.
     """
+    size = matrix.shape[0]
+    if _sparse.issparse(matrix):
+        density = matrix.nnz / max(size * size, 1)
+    else:
+        density = np.count_nonzero(matrix) / max(size * size, 1)
     if (
         count is not None
         and count > 0
-        and matrix.shape[0] >= SPARSE_EIGENSOLVER_MIN_SIZE
+        and size >= SPARSE_EIGENSOLVER_MIN_SIZE
+        and density <= SPARSE_EIGENSOLVER_MAX_DENSITY
     ):
         result = _sparse_lowest_modes(matrix, count)
         if result is not None:
             weights, vectors = result
             keep = weights < -0.5 * QALMA_TOLERANCE
             return weights[keep], vectors[:, keep]
-    weights, vectors = np.linalg.eigh(matrix)
+    dense = matrix.toarray() if _sparse.issparse(matrix) else matrix
+    weights, vectors = np.linalg.eigh(dense)
     keep = weights < -0.5 * QALMA_TOLERANCE
     return weights[keep], vectors[:, keep]
 
@@ -1269,17 +1283,33 @@ class ProductStateKernel:
         Returns
         -------
         matrix : numpy.ndarray
-            The real symmetric matrix :math:`M`.
+            The real symmetric matrix :math:`M` (dense; see
+            :meth:`quadratic_form_sparse` to avoid storing the zeros).
         linear : numpy.ndarray
             The coefficients :math:`\ell`.
         offsets : numpy.ndarray
             The first index of each site in ``matrix`` and ``linear``.
         """
+        matrix, linear, offsets = self.quadratic_form_sparse(rhos)
+        return matrix.toarray(), linear, offsets
+
+    def quadratic_form_sparse(
+        self, rhos: Sequence[np.ndarray]
+    ) -> Tuple[_sparse.csr_matrix, np.ndarray, np.ndarray]:
+        r"""Sparse version of :meth:`quadratic_form`.
+
+        Returns the same quadratic form, with ``matrix`` as a
+        :class:`scipy.sparse.csr_matrix`. The matrix is assembled from the
+        non-zero entries of each block of :math:`H`, so that a sparse coupling
+        (short range) never allocates the :math:`O(N^2)` dense array.
+        """
         dims = self._dims
         bases = {d: _hs_basis(d) for d in set(dims)}
         offsets = np.concatenate([[0], np.cumsum([d * d - 1 for d in dims])])
         total = int(offsets[-1])
-        matrix = np.zeros((total, total))
+        row_chunks: List[np.ndarray] = []
+        col_chunks: List[np.ndarray] = []
+        val_chunks: List[np.ndarray] = []
         linear = np.zeros(total)
         avg = [
             np.einsum("ij,mji->m", np.asarray(rhos[i]), bases[dims[i]])[1:].real
@@ -1318,10 +1348,22 @@ class ProductStateKernel:
             for leg_a in range(legs):
                 for leg_b in range(leg_a + 1, legs):
                     value = 0.5 * _entries((leg_a, leg_b))
-                    rows = _rows(leg_a)[:, :, None]
-                    cols = _rows(leg_b)[:, None, :]
-                    np.add.at(matrix, (rows, cols), value)
-                    np.add.at(matrix, (cols, rows), value)
+                    rows = np.broadcast_to(_rows(leg_a)[:, :, None], value.shape)
+                    cols = np.broadcast_to(_rows(leg_b)[:, None, :], value.shape)
+                    keep = value != 0.0
+                    row_chunks += [rows[keep], cols[keep]]
+                    col_chunks += [cols[keep], rows[keep]]
+                    val_chunks += [value[keep], value[keep]]
+        if val_chunks:
+            matrix = _sparse.coo_matrix(
+                (
+                    np.concatenate(val_chunks),
+                    (np.concatenate(row_chunks), np.concatenate(col_chunks)),
+                ),
+                shape=(total, total),
+            ).tocsr()  # duplicated entries are added
+        else:
+            matrix = _sparse.csr_matrix((total, total))
         return matrix, linear, offsets
 
     def reference_generators(
@@ -1353,7 +1395,7 @@ class ProductStateKernel:
         linear : dict
             The matrices of the linear term, per site.
         """
-        matrix, linear, offsets = self.quadratic_form(rhos)
+        matrix, linear, offsets = self.quadratic_form_sparse(rhos)
         bases = {d: _hs_basis(d) for d in set(self._dims)}
         weights, vectors = _softest_modes(matrix, count)
         # The weights are negative and in ascending order: the most negative first.

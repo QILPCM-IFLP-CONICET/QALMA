@@ -35,3 +35,7 @@ MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE = 8
 # Size of the quadratic form from which the softest modes are found with a sparse
 # eigensolver instead of a dense diagonalisation.
 SPARSE_EIGENSOLVER_MIN_SIZE = 600
+# Largest fraction of non-zero entries of the quadratic form for which the sparse
+# eigensolver is used. Denser matrices (e.g. all-to-all couplings) are diagonalised
+# densely: factorising them costs as much as a full diagonalisation.
+SPARSE_EIGENSOLVER_MAX_DENSITY = 0.05
