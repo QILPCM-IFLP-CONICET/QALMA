@@ -120,9 +120,9 @@ class ProductOperator(Operator):
         self.system = system
         if system is not None:
             self.size = len(system.sites)
-            self.dimensions = {
-                name: site["dimension"] for name, site in system.sites.items()
-            }
+            # Shared with the system: copying it would cost O(N) memory for
+            # each operator.
+            self.dimensions = system.dimensions
         self._to_qutip_cache = {}
 
     @cached_property
