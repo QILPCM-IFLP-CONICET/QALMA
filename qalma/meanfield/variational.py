@@ -145,9 +145,14 @@ def compute_t_score(
 
     kappa = -sigma.logm()
     f_hat = (k - kappa).simplify()
-    mean_f, mean_fsq = cast(np.ndarray, sigma.expect([f_hat, f_hat**2]))
+    if isinstance(sigma, ProductDensityOperator):
+        # locality: avoids squaring the whole sum (O(N^2) terms)
+        mean_f = cast(complex, sigma.expect(f_hat))
+        var_f = _local_variance(sigma, f_hat)
+    else:
+        mean_f, mean_fsq = cast(np.ndarray, sigma.expect([f_hat, f_hat**2]))
+        var_f = float(np.real(mean_fsq - mean_f**2))
     size = len(f_hat.acts_over())
-    var_f = float(np.real(mean_fsq - mean_f**2))
     f_mf = float(np.real(mean_f))
 
     if reference == "mixed":
