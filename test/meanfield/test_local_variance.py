@@ -5,8 +5,8 @@ from typing import cast
 import numpy as np
 import pytest
 
-from qalma.meanfield import variational_mfa
-from qalma.meanfield.variational import compute_variance
+from qalma.meanfield import compute_free_energy, variational_mfa
+from qalma.meanfield.variational import compute_t_score, compute_variance
 from qalma.model import build_system
 
 
@@ -47,3 +47,14 @@ def test_local_variance_is_extensive_and_fast():
         sigma = variational_mfa(k, system=system, numfields=6, seed=0)
         values[size] = compute_variance(sigma, k)
     assert values[64] == pytest.approx(2 * values[32], rel=1e-3)
+
+
+@pytest.mark.parametrize("geometry,model,params,beta", CASES)
+def test_t_score_uses_local_variance(geometry, model, params, beta):
+    """The variance returned by ``compute_t_score`` is the direct one."""
+    system = build_system(geometry, model, **params)
+    k = beta * system.global_operator("Hamiltonian")
+    sigma = variational_mfa(k, system=system, numfields=4, n_attempts=2, seed=1)
+    _, f_mf, var_f = compute_t_score(sigma, k)
+    assert var_f == pytest.approx(_direct_variance(sigma, k), rel=1e-8, abs=1e-10)
+    assert f_mf == pytest.approx(compute_free_energy(sigma, k), rel=1e-8)
