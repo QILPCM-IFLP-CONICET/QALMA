@@ -267,16 +267,39 @@ def _sparse_lowest_modes(matrix: np.ndarray, count: int):
     including all the negative eigenvalues that are not larger than the
     ``count``-th one plus the degeneracy tolerance of
     :func:`~qalma.operators.quadratic.build.count_with_degenerate`, or ``None``
-    if the solver fails. Lanczos may miss some copies of a degenerate eigenvalue,
-    so the result is checked by deflation: the lowest eigenvalue of the matrix
-    projected out of the vectors found must not fall in that window.
+    if the solver fails.
+
+    The softest modes of a coupling matrix are typically a dense band of
+    nearly degenerate eigenvalues, where plain Lanczos iteration converges
+    slowly. The solver uses instead the shift-and-invert mode, with a shift
+    slightly below the lowest eigenvalue (estimated with a few Lanczos steps):
+    the matrix is sparse and almost banded, so its factorisation is cheap, and
+    the lowest eigenvalues are then well separated. Lanczos may miss some
+    copies of a degenerate eigenvalue, so the result is checked by deflation:
+    the lowest eigenvalue left, once the vectors found are projected out, must
+    not fall in the degeneracy window of the last mode kept.
     """
     size = matrix.shape[0]
     threshold = -0.5 * QALMA_TOLERANCE
     sparse = _sparse.csr_matrix(matrix)
     num = min(count + 8, size - 2)
     try:
-        weights, vectors = _sparse_linalg.eigsh(sparse, k=num, which="SA")
+        scale = float(abs(sparse).max()) if sparse.nnz else 1.0
+        lowest = _sparse_linalg.eigsh(
+            sparse, k=1, which="SA", tol=1e-2, return_eigenvectors=False
+        )[0]
+        # A Ritz value lies above the lowest eigenvalue, and within 1% of it (tol),
+        # so the shift is below the lowest eigenvalue.
+        shift = float(lowest) - 0.05 * abs(lowest) - 0.02 * scale
+        shifted = (sparse - shift * _sparse.identity(size, format="csr")).tocsc()
+        lu = _sparse_linalg.splu(shifted)
+        inverse = _sparse_linalg.LinearOperator(
+            shifted.shape, matvec=lu.solve, dtype=shifted.dtype
+        )
+        mus, vectors = _sparse_linalg.eigsh(
+            sparse, k=num, sigma=shift, which="LM", OPinv=inverse
+        )
+        weights = np.asarray(mus)
         for _ in range(10):
             order = np.argsort(weights)
             weights, vectors = weights[order], vectors[:, order]
@@ -288,20 +311,25 @@ def _sparse_lowest_modes(matrix: np.ndarray, count: int):
 
             def deflated(x, basis=basis):
                 x = x - basis @ (basis.T @ x)
-                y = sparse @ x
+                y = lu.solve(x)
                 return y - basis @ (basis.T @ y)
 
             operator = _sparse_linalg.LinearOperator(
                 sparse.shape, matvec=deflated, dtype=sparse.dtype
             )
-            extra_w, extra_v = _sparse_linalg.eigsh(operator, k=1, which="SA")
+            mu_extra, extra_v = _sparse_linalg.eigsh(operator, k=1, which="LA")
+            extra_w = shift + 1.0 / mu_extra
             if extra_w[0] >= limit:
                 return weights, vectors
             extra = extra_v - vectors @ (vectors.T @ extra_v)
             extra /= np.linalg.norm(extra, axis=0)
             weights = np.concatenate([weights, extra_w])
             vectors = np.concatenate([vectors, extra], axis=1)
-    except (_sparse_linalg.ArpackError, _sparse_linalg.ArpackNoConvergence):
+    except (
+        _sparse_linalg.ArpackError,
+        _sparse_linalg.ArpackNoConvergence,
+        RuntimeError,
+    ):
         return None
     return None
 
