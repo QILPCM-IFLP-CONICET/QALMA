@@ -81,6 +81,8 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple, cast
 
 import numpy as np
+import scipy.sparse as _sparse
+import scipy.sparse.linalg as _sparse_linalg
 
 from qalma.operators import (
     BlockOperator,
@@ -95,8 +97,8 @@ from qalma.operators import (
 )
 from qalma.operators.pauli import PauliStringOperator
 from qalma.operators.quadratic import QuadraticFormOperator
-from qalma.operators.quadratic.build import count_with_degenerate
-from qalma.settings import QALMA_TOLERANCE
+from qalma.operators.quadratic.build import DEGENERACY_RTOL, count_with_degenerate
+from qalma.settings import QALMA_TOLERANCE, SPARSE_EIGENSOLVER_MIN_SIZE
 
 __all__ = ["ProductStateKernel", "SearchState", "UnsupportedOperatorError"]
 
@@ -256,6 +258,70 @@ class _Evaluation:
     groups: Dict[int, _LocalState]
     energy: float
     covariance: Optional[np.ndarray] = None
+
+
+def _sparse_lowest_modes(matrix: np.ndarray, count: int):
+    """The lowest eigenpairs of a symmetric matrix with a sparse eigensolver.
+
+    Returns the eigenvalues in ascending order and the eigenvectors (columns),
+    including all the negative eigenvalues that are not larger than the
+    ``count``-th one plus the degeneracy tolerance of
+    :func:`~qalma.operators.quadratic.build.count_with_degenerate`, or ``None``
+    if the solver fails. Lanczos may miss some copies of a degenerate eigenvalue,
+    so the result is checked by deflation: the lowest eigenvalue of the matrix
+    projected out of the vectors found must not fall in that window.
+    """
+    size = matrix.shape[0]
+    threshold = -0.5 * QALMA_TOLERANCE
+    sparse = _sparse.csr_matrix(matrix)
+    num = min(count + 8, size - 2)
+    try:
+        weights, vectors = _sparse_linalg.eigsh(sparse, k=num, which="SA")
+        for _ in range(10):
+            order = np.argsort(weights)
+            weights, vectors = weights[order], vectors[:, order]
+            ref = weights[min(count, len(weights)) - 1]
+            limit = min(ref + max(QALMA_TOLERANCE, DEGENERACY_RTOL * abs(ref)), threshold)
+            basis = vectors
+
+            def deflated(x, basis=basis):
+                x = x - basis @ (basis.T @ x)
+                y = sparse @ x
+                return y - basis @ (basis.T @ y)
+
+            operator = _sparse_linalg.LinearOperator(
+                sparse.shape, matvec=deflated, dtype=sparse.dtype
+            )
+            extra_w, extra_v = _sparse_linalg.eigsh(operator, k=1, which="SA")
+            if extra_w[0] >= limit:
+                return weights, vectors
+            extra = extra_v - vectors @ (vectors.T @ extra_v)
+            extra /= np.linalg.norm(extra, axis=0)
+            weights = np.concatenate([weights, extra_w])
+            vectors = np.concatenate([vectors, extra], axis=1)
+    except (_sparse_linalg.ArpackError, _sparse_linalg.ArpackNoConvergence):
+        return None
+    return None
+
+
+def _softest_modes(matrix: np.ndarray, count: Optional[int]):
+    """Eigenvalues and eigenvectors of the negative modes of a quadratic form.
+
+    Returns the negative eigenvalues in ascending order with their eigenvectors
+    as columns. When ``matrix`` is large (``SPARSE_EIGENSOLVER_MIN_SIZE``) and
+    only a few modes are required, a sparse eigensolver is used and only the
+    lowest modes needed (``count`` plus those degenerate with the last one) are
+    returned; otherwise the matrix is diagonalised.
+    """
+    if count is not None and count > 0 and matrix.shape[0] >= SPARSE_EIGENSOLVER_MIN_SIZE:
+        result = _sparse_lowest_modes(matrix, count)
+        if result is not None:
+            weights, vectors = result
+            keep = weights < -0.5 * QALMA_TOLERANCE
+            return weights[keep], vectors[:, keep]
+    weights, vectors = np.linalg.eigh(matrix)
+    keep = weights < -0.5 * QALMA_TOLERANCE
+    return weights[keep], vectors[:, keep]
 
 
 def _gibbs_state(kmat: np.ndarray) -> _LocalState:
@@ -1255,13 +1321,12 @@ class ProductStateKernel:
         """
         matrix, linear, offsets = self.quadratic_form(rhos)
         bases = {d: _hs_basis(d) for d in set(self._dims)}
-        weights, vectors = np.linalg.eigh(matrix)
-        chosen = [a for a in range(len(weights)) if weights[a] < -0.5 * QALMA_TOLERANCE]
-        # ``eigh`` sorts the weights in ascending order: the most negative first.
+        weights, vectors = _softest_modes(matrix, count)
+        # The weights are negative and in ascending order: the most negative first.
         # The modes that are degenerate with the last one kept are also kept.
-        num_modes = count_with_degenerate([weights[a] for a in chosen], count)
+        num_modes = count_with_degenerate(list(weights), count)
         generators: List[Dict[int, np.ndarray]] = []
-        for a in chosen[:num_modes]:
+        for a in range(len(weights))[:num_modes]:
             gen: Dict[int, np.ndarray] = {}
             for site, dim in enumerate(self._dims):
                 coef = vectors[offsets[site] : offsets[site + 1], a] * np.sqrt(

@@ -1,0 +1,91 @@
+"""The sparse eigensolver of ``reference_generators`` selects the same modes as ``eigh``."""
+
+import numpy as np
+import pytest
+
+import qalma.meanfield.product_kernel as pk
+from qalma.operators.quadratic.build import count_with_degenerate
+
+
+def _dense_modes(matrix):
+    weights, vectors = np.linalg.eigh(matrix)
+    keep = weights < -0.5 * pk.QALMA_TOLERANCE
+    return weights[keep], vectors[:, keep]
+
+
+def _check(matrix, count):
+    w_d, v_d = _dense_modes(matrix)
+    w_s, v_s = pk._softest_modes(matrix, count)
+    n_d = count_with_degenerate(list(w_d), count)
+    n_s = count_with_degenerate(list(w_s), count)
+    assert n_d == n_s
+    assert np.allclose(w_d[:n_d], w_s[:n_s], atol=1e-9)
+    proj_d = v_d[:, :n_d] @ v_d[:, :n_d].T
+    proj_s = v_s[:, :n_s] @ v_s[:, :n_s].T
+    assert np.abs(proj_d - proj_s).max() < 1e-8
+
+
+@pytest.fixture
+def force_sparse(monkeypatch):
+    monkeypatch.setattr(pk, "SPARSE_EIGENSOLVER_MIN_SIZE", 1)
+
+
+@pytest.mark.parametrize("multiplicity", [1, 3, 6])
+@pytest.mark.parametrize("count", [1, 2, 3, 4, 6])
+def test_degenerate_multiplets(force_sparse, multiplicity, count):
+    """Exact multiplets that straddle ``count`` are completed."""
+    rng = np.random.default_rng(7)
+    size = 90
+    levels = -np.repeat(np.arange(8, 0, -1) * 0.5, multiplicity)
+    spectrum = np.concatenate([levels, rng.uniform(0.0, 1.0, size - len(levels))])
+    basis, _ = np.linalg.qr(rng.normal(size=(size, size)))
+    matrix = (basis * spectrum) @ basis.T
+    matrix = 0.5 * (matrix + matrix.T)
+    _check(matrix, count)
+
+
+def test_threshold_uses_dense(monkeypatch):
+    """Below the threshold the dense path is used."""
+    monkeypatch.setattr(pk, "SPARSE_EIGENSOLVER_MIN_SIZE", 10**9)
+    called = []
+    monkeypatch.setattr(pk, "_sparse_lowest_modes", lambda *a: called.append(1))
+    matrix = -np.eye(10)
+    pk._softest_modes(matrix, 2)
+    assert not called
+
+
+def test_no_negative_modes(force_sparse):
+    weights, vectors = pk._softest_modes(np.eye(30), 3)
+    assert len(weights) == 0 and vectors.shape == (30, 0)
+
+
+def _chain_system(name, parms):
+    from qalma import graph_from_alps_xml, model_from_alps_xml
+    from qalma.model import SystemDescriptor
+
+    graph = graph_from_alps_xml(name=name, parms={"L": 12, "a": 1})
+    return SystemDescriptor(graph, model_from_alps_xml(name="spin"), parms)
+
+
+@pytest.mark.parametrize(
+    "name,parms",
+    [
+        ("open chain lattice", {"Jz": 1.0, "Jxy": 1.0}),
+        (
+            "nnn open chain lattice",
+            {"L": 12, "a": 1, "Gamma": 0.0, "J": 1, "Jz0": 1.0, "Jxy0": 1.0, "Jz1": 0.5, "Jxy1": 0.5},
+        ),
+    ],
+)
+def test_reference_generators_xxx_j1j2(monkeypatch, name, parms):
+    """Same free energy with the sparse path as with the dense one (XXX, J1-J2)."""
+    from qalma.meanfield import variational_mfa
+    from qalma.meanfield.variational import compute_free_energy
+
+    system = _chain_system(name, parms)
+    k = 3.0 * system.global_operator("Hamiltonian")
+    monkeypatch.setattr(pk, "SPARSE_EIGENSOLVER_MIN_SIZE", 10**9)
+    f_dense = compute_free_energy(variational_mfa(k, system=system, numfields=6, seed=1), k)
+    monkeypatch.setattr(pk, "SPARSE_EIGENSOLVER_MIN_SIZE", 1)
+    f_sparse = compute_free_energy(variational_mfa(k, system=system, numfields=6, seed=1), k)
+    assert f_sparse == pytest.approx(f_dense, abs=1e-3)
