@@ -41,6 +41,31 @@ __all__ = [
 ]
 
 
+def _reduce_parameters(parms: dict) -> dict:
+    """Evaluate the parameters that can be evaluated without any operator.
+
+    ``eval_expr`` re-evaluates every parameter of the dictionary on each call.
+    When the same parameters are used for all the edges (or sites, or loops) of
+    a type, reducing them once avoids repeating that work for each one. The
+    parameters that cannot be evaluated yet (because they depend on operators)
+    are kept as they are.
+    """
+    reduced = dict(parms)
+    pending = [key for key, val in reduced.items() if isinstance(val, str)]
+    while pending:
+        remaining = []
+        for key in pending:
+            value = eval_expr(reduced[key], reduced)
+            if value is None or isinstance(value, str):
+                remaining.append(key)
+            else:
+                reduced[key] = value
+        if len(remaining) == len(pending):
+            break
+        pending = remaining
+    return reduced
+
+
 class FermionicSignWarning(UserWarning):
     """Warn that a model with fermionic operators is treated as bosonic.
 
@@ -1007,9 +1032,27 @@ class SystemDescriptor:
             terms.insert(0, pauli_dict_to_operator(pauli_coefficients, self))
         return self.combine_split_terms(terms)
 
+    def _reduced_spec_parms(self) -> dict:
+        """The parameters of the system, with the evaluable ones reduced.
+
+        The reduction is done once, and repeated if the parameters change.
+        """
+        parms = self.spec["parms"]
+        if not parms:
+            return parms
+        cache = getattr(self, "_reduced_parms_cache", None)
+        if cache is None or cache[0] != parms:
+            cache = (dict(parms), _reduce_parameters(parms))
+            self._reduced_parms_cache = cache
+        return cache[1]
+
     def bond_operator(self, name: str, src: str, dst: str, skip=None):  # -> "Operator":
         """Return a bond operator by name and sites."""
         result_op = dict.get(self.operators["global_operators"], (name, src, dst))
+        if result_op is not None:
+            return result_op
+        # Bond operators already built are kept in the cache.
+        result_op = self.operators["bond_operators"].get((name, src, dst))
         if result_op is not None:
             return result_op
         # Try to build the bond operator from the descriptors.
@@ -1038,7 +1081,7 @@ class SystemDescriptor:
                 for name_dst in dst_operators
             }
         )
-        self_parms = self.spec["parms"]
+        self_parms = self._reduced_spec_parms()
         if self_parms:
             parms_and_ops.update(self_parms)
 
@@ -1203,12 +1246,7 @@ class SystemDescriptor:
         def process_edge(e_expr, bond, model, t_parm):
             """Evaluate the bond expression ``e_expr`` on the edge ``bond``."""
             edge_type, src, dst = bond
-            e_parms = {
-                replace_variable_type(key, edge_type): replace_variable_type(
-                    val, edge_type
-                )
-                for key, val in t_parm.items()
-            }
+            e_parms = dict(t_parm)
             for op_idx in ([src, "src"], [dst, "dst"]):
                 e_parms.update(
                     {
@@ -1232,14 +1270,14 @@ class SystemDescriptor:
                 # system is split into qubits (see ``FermionicSignWarning``).
                 self.bond_operator(name_bop, dst, src)
 
-            for src_idx, dst_idx in ((1, 2), (2, 1)):
-                e_parms.update(
-                    {
-                        f"{key[0]}__src_dst": val
-                        for key, val in self.operators["bond_operators"].items()
-                        if key[src_idx] == src and key[dst_idx] == dst
-                    }
-                )
+            # The bond operators of this edge: those built from ``src`` to
+            # ``dst`` and, with precedence, those built from ``dst`` to ``src``.
+            bond_cache = self.operators["bond_operators"]
+            for name_bop in model.bond_ops:
+                for key in ((name_bop, src, dst), (name_bop, dst, src)):
+                    val = bond_cache.get(key)
+                    if val is not None:
+                        e_parms[f"{name_bop}__src_dst"] = val
 
             return eval_expr(e_expr, e_parms)
 
@@ -1257,8 +1295,17 @@ class SystemDescriptor:
             e_expr = expr.replace("#", edge_type)
             operator_names = set(re.findall(r"\b([a-zA-Z_]+)\b@", e_expr))
             e_expr = e_expr.replace("@", "__")
+            # The parameters are the same for all the edges of the type.
+            edge_parm = _reduce_parameters(
+                {
+                    replace_variable_type(key, edge_type): replace_variable_type(
+                        val, edge_type
+                    )
+                    for key, val in t_parm.items()
+                }
+            )
             for src, dst in edges:
-                term_op = process_edge(e_expr, (edge_type, src, dst), model, t_parm)
+                term_op = process_edge(e_expr, (edge_type, src, dst), model, edge_parm)
                 if isinstance(term_op, str):
                     raise ValueError(
                         f"   Bond term <<{term_op}>> could not be evaluated for {operator_names}."
