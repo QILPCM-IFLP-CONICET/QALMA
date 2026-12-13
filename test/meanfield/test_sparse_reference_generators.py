@@ -102,3 +102,17 @@ def test_reference_generators_xxx_j1j2(monkeypatch, name, parms):
         variational_mfa(k, system=system, numfields=6, seed=1), k
     )
     assert f_sparse == pytest.approx(f_dense, abs=1e-3)
+
+
+@pytest.mark.parametrize("count", [1, 3, 6, 7, 12])
+def test_banded_ring_with_clustered_band(force_sparse, count):
+    """A J1-J2-like ring (three copies): a dense band of sextet multiplets."""
+    sites = 150
+    j1, j2 = 1.0, 0.5
+    ring = np.zeros((sites, sites))
+    for i in range(sites):
+        for dist, coupling in ((1, j1), (2, j2)):
+            ring[i, (i + dist) % sites] += 0.5 * coupling
+            ring[(i + dist) % sites, i] += 0.5 * coupling
+    matrix = np.kron(np.eye(3), ring)
+    _check(matrix, count)
