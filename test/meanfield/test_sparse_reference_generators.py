@@ -73,7 +73,16 @@ def _chain_system(name, parms):
         ("open chain lattice", {"Jz": 1.0, "Jxy": 1.0}),
         (
             "nnn open chain lattice",
-            {"L": 12, "a": 1, "Gamma": 0.0, "J": 1, "Jz0": 1.0, "Jxy0": 1.0, "Jz1": 0.5, "Jxy1": 0.5},
+            {
+                "L": 12,
+                "a": 1,
+                "Gamma": 0.0,
+                "J": 1,
+                "Jz0": 1.0,
+                "Jxy0": 1.0,
+                "Jz1": 0.5,
+                "Jxy1": 0.5,
+            },
         ),
     ],
 )
@@ -85,7 +94,11 @@ def test_reference_generators_xxx_j1j2(monkeypatch, name, parms):
     system = _chain_system(name, parms)
     k = 3.0 * system.global_operator("Hamiltonian")
     monkeypatch.setattr(pk, "SPARSE_EIGENSOLVER_MIN_SIZE", 10**9)
-    f_dense = compute_free_energy(variational_mfa(k, system=system, numfields=6, seed=1), k)
+    f_dense = compute_free_energy(
+        variational_mfa(k, system=system, numfields=6, seed=1), k
+    )
     monkeypatch.setattr(pk, "SPARSE_EIGENSOLVER_MIN_SIZE", 1)
-    f_sparse = compute_free_energy(variational_mfa(k, system=system, numfields=6, seed=1), k)
+    f_sparse = compute_free_energy(
+        variational_mfa(k, system=system, numfields=6, seed=1), k
+    )
     assert f_sparse == pytest.approx(f_dense, abs=1e-3)

@@ -281,7 +281,9 @@ def _sparse_lowest_modes(matrix: np.ndarray, count: int):
             order = np.argsort(weights)
             weights, vectors = weights[order], vectors[:, order]
             ref = weights[min(count, len(weights)) - 1]
-            limit = min(ref + max(QALMA_TOLERANCE, DEGENERACY_RTOL * abs(ref)), threshold)
+            limit = min(
+                ref + max(QALMA_TOLERANCE, DEGENERACY_RTOL * abs(ref)), threshold
+            )
             basis = vectors
 
             def deflated(x, basis=basis):
@@ -313,7 +315,11 @@ def _softest_modes(matrix: np.ndarray, count: Optional[int]):
     lowest modes needed (``count`` plus those degenerate with the last one) are
     returned; otherwise the matrix is diagonalised.
     """
-    if count is not None and count > 0 and matrix.shape[0] >= SPARSE_EIGENSOLVER_MIN_SIZE:
+    if (
+        count is not None
+        and count > 0
+        and matrix.shape[0] >= SPARSE_EIGENSOLVER_MIN_SIZE
+    ):
         result = _sparse_lowest_modes(matrix, count)
         if result is not None:
             weights, vectors = result
