@@ -1243,8 +1243,12 @@ class SystemDescriptor:
         # pylint: disable=import-outside-toplevel
         from qalma.operators import ScalarOperator, SumOperator
 
-        def process_edge(e_expr, bond, model, t_parm):
-            """Evaluate the bond expression ``e_expr`` on the edge ``bond``."""
+        def process_edge(e_expr, bond, model, t_parm, bond_names):
+            """Evaluate the bond expression ``e_expr`` on the edge ``bond``.
+
+            ``bond_names`` are the names of the bond operators used by the
+            expression: the other ones of the model are not evaluated.
+            """
             edge_type, src, dst = bond
             e_parms = dict(t_parm)
             for op_idx in ([src, "src"], [dst, "dst"]):
@@ -1264,7 +1268,7 @@ class SystemDescriptor:
                 return term_op
 
             # Try now adding the bond operators
-            for name_bop in model.bond_ops:
+            for name_bop in bond_names:
                 self.bond_operator(name_bop, src, dst)
                 # Fermionic signs come from the Jordan-Wigner mapping when the
                 # system is split into qubits (see ``FermionicSignWarning``).
@@ -1294,6 +1298,8 @@ class SystemDescriptor:
 
             e_expr = expr.replace("#", edge_type)
             operator_names = set(re.findall(r"\b([a-zA-Z_]+)\b@", e_expr))
+            used_names = set(re.findall(r"\b([A-Za-z_]\w*)@", e_expr))
+            bond_names = [name for name in model.bond_ops if name in used_names]
             e_expr = e_expr.replace("@", "__")
             # The parameters are the same for all the edges of the type.
             edge_parm = _reduce_parameters(
@@ -1305,7 +1311,9 @@ class SystemDescriptor:
                 }
             )
             for src, dst in edges:
-                term_op = process_edge(e_expr, (edge_type, src, dst), model, edge_parm)
+                term_op = process_edge(
+                    e_expr, (edge_type, src, dst), model, edge_parm, bond_names
+                )
                 if isinstance(term_op, str):
                     raise ValueError(
                         f"   Bond term <<{term_op}>> could not be evaluated for {operator_names}."

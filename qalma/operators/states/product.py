@@ -18,6 +18,7 @@ from qalma.operators.arithmetic import OneBodyOperator, SumOperator
 from qalma.operators.basic import (
     LocalOperator,
 )
+from qalma.operators.block import BlockOperator
 from qalma.operators.product import (
     ProductOperator,
     ScalarOperator,
@@ -171,6 +172,9 @@ class ProductDensityOperator(DensityOperatorMixin, ProductOperator):
 
             return result
 
+        if isinstance(obs_objs, BlockOperator):
+            return self._expect_block(obs_objs)
+
         expect_product = getattr(obs_objs, "expect_product", None)
         if expect_product is not None:
             # e.g. PauliSumOperator: vectorized over the terms
@@ -204,6 +208,31 @@ class ProductDensityOperator(DensityOperatorMixin, ProductOperator):
         # _qutip_factors mechanism in __init__.
         _ = self.site_factors_qutip
         return super().expect(obs_objs, _local_states=_local_states)
+
+    def _expect_block(self, block: BlockOperator) -> complex:
+        r"""Expectation value of a :class:`BlockOperator` in a product state.
+
+        For :math:`\rho=\bigotimes_m\rho_m` and an operator :math:`B` over the
+        sites of the block, :math:`\mathrm{Tr}[\rho B]=\sum
+        \prod_m(\rho_m)_{c_m r_m}B_{r_1\ldots r_k,c_1\ldots c_k}`, which is
+        contracted directly with the local states, without building the
+        reduced state of the block as a ``Qobj``.
+        """
+        operator = block.operator
+        if operator is None:
+            return complex(block.prefactor)
+        names = block.site_names
+        order = sorted(names, key=names.__getitem__)
+        num_sites = len(order)
+        dims = tuple(operator.dims[0])
+        dense = np.asarray(operator.full()).reshape(dims + dims)
+        rows = list(range(num_sites))
+        cols = [num_sites + pos for pos in rows]
+        args: list = [dense, rows + cols]
+        for pos, name in enumerate(order):
+            args += [np.asarray(self.site_factors[name]), [cols[pos], rows[pos]]]
+        args.append([])
+        return complex(block.prefactor) * complex(np.einsum(*args))
 
     def logm(self):
         r"""Return the matrix logarithm :math:`\log\rho`.
