@@ -174,6 +174,12 @@ States
 Operators
 +++++++++
 
+* ``ProductOperator`` shares the ``dimensions`` of the system instead of
+  storing a copy for each operator: the memory of the construction no longer
+  grows as ``N^2`` (0.82 GB to 0.18 GB for an Ising chain of 1024 sites).
+  ``build_system`` evaluates the parameter expressions once per bond type and
+  only builds the bond operators named in the expression of each term.
+
 * ``simplify`` of sums of products groups the products that act on the same
   small block (fewer than 6 sites) with Kronecker products of dense matrices,
   instead of building a ``BlockOperator`` and a ``Qobj`` for each product.
@@ -290,6 +296,29 @@ Mean field
   (operators that the kernel does not support, or blocks of more than six
   sites): that implementation takes full steps, and the free energy is not
   guaranteed to decrease at every step.
+
+* The scores and the optimisation scale linearly with the number of sites for
+  short-range Hamiltonians (open Ising and J1-J2 chains at 1024 sites: about
+  1-3 s each). The changes are:
+
+  * ``compute_t_score``: the variance in a product state only evaluates the
+    pairs of terms with overlapping supports (the covariance of the others
+    vanishes), instead of squaring the whole operator.
+  * ``reference_generators`` selects the softest modes of the coupling with a
+    sparse eigensolver in shift-and-invert mode when the quadratic form has
+    at least ``qalma.settings.SPARSE_EIGENSOLVER_MIN_SIZE`` rows and a density
+    at most ``SPARSE_EIGENSOLVER_MAX_DENSITY``. Degenerate multiplets are
+    checked to be complete, with a fall-back to the dense solver. Dense
+    couplings (e.g. Lipkin) keep using the dense solver.
+  * ``ProductStateKernel.quadratic_form_sparse`` assembles the quadratic form
+    as a ``scipy.sparse.csr_matrix``; ``quadratic_form`` returns the same
+    matrix as a dense array.
+  * ``ProductDensityOperator`` computes the expectation value of a
+    ``BlockOperator`` by contracting it directly with the local states.
+
+* Known limit: for all-to-all couplings (Lipkin) the number of terms grows as
+  ``N^2``, so the construction and the memory grow as ``N^2`` (8.7 GB at
+  1024 sites) and ``compute_t_score`` as ``N^3`` (94 s at 128 sites).
 
 Gaussian states
 +++++++++++++++
