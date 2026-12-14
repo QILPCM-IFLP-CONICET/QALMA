@@ -2,14 +2,30 @@ r"""Matrix-product operators built from sums of few-body terms.
 
 The Hamiltonians of QALMA are sums of terms, each acting on a small set of
 sites. Given the position of every site along the chain, each term is split
-by successive SVDs (an *operator-Schmidt decomposition*) into a small chain of
-local factors, and all the terms are assembled in a single MPO with the usual
-finite-state-machine structure: every term that spans a bond contributes its
-own set of channels to that bond.
+into local factors, and all of them are assembled in a finite-state-machine MPO.
 
-The resulting bond dimension is ``2 + sum of the operator-Schmidt ranks of the
-terms that cross the bond``. It is not minimal for Hamiltonians with many
-long-range terms, but it is exact and needs no assumption about the terms.
+The terms on two sites are compressed together. Written on a basis
+:math:`e_{i\mu}` of traceless operators of each site,
+
+.. math::
+
+    \sum_{i<j} \sum_{\mu\nu} M_{i\mu,j\nu} e_{i\mu} e_{j\nu},
+
+the number of channels that they need on a bond is the rank of the block of
+:math:`M` with the sites on the left of the bond as rows and those on its right
+as columns :cite:p:`Pirvu2010`. A singular value decomposition of these blocks,
+built site by site, gives the channels. The one-body parts of the terms are
+added to the local terms.
+
+The terms on three or more sites are split by successive SVDs (an
+*operator-Schmidt decomposition*) into a chain of local factors, and each one
+adds its own channels to the bonds that it spans.
+
+The bond dimension is then ``2 + rank of the two-body couplings across the
+bond + sum of the operator-Schmidt ranks of the longer terms that cross it``.
+For two-body interactions between all the pairs of sites it grows at most
+linearly with the length of the chain, and it stays bounded when the couplings
+are uniform or decay as an exponential.
 
 Convention: ``W[p]`` has indices ``(left, right, row, column)``, with
 ``<s| O |t> = W[..., s, t]``. The first tensor has ``left = 1`` and the last
@@ -66,10 +82,142 @@ def term_to_factors(
     return factors
 
 
+class _TwoBodyTerms:
+    """Couplings between pairs of sites, on bases of traceless operators.
+
+    The basis of each site spans only the operators that appear in the terms.
+    It is orthonormal for the Hilbert-Schmidt product.
+    """
+
+    def __init__(self, dims: Sequence[int]):
+        self.dims = dims
+        self.basis = [np.zeros((0, d * d), dtype=complex) for d in dims]
+        # couplings[i][j], i < j, has shape (size of basis i, size of basis j),
+        # or smaller if the bases grew after it was last updated
+        self.couplings: List[Dict[int, np.ndarray]] = [{} for _ in dims]
+        self.local = [np.zeros((d, d), dtype=complex) for d in dims]
+        self.scale = 0.0
+
+    def _coefficients(self, site: int, vector: np.ndarray) -> np.ndarray:
+        """Coefficients of ``vector`` on the basis of ``site``, extending it."""
+        norm = np.linalg.norm(vector)
+        if norm == 0:
+            return np.zeros(0, dtype=complex)
+        residual = vector / norm
+        basis = self.basis[site]
+        coeffs = basis.conj() @ residual
+        residual = residual - coeffs @ basis
+        # orthogonalize twice, to keep the basis orthonormal to machine precision
+        correction = basis.conj() @ residual
+        residual = residual - correction @ basis
+        coeffs = coeffs + correction
+        size = np.linalg.norm(residual)
+        if size > 1e-12:
+            self.basis[site] = np.vstack([basis, residual / size])
+            coeffs = np.append(coeffs, size)
+        return norm * coeffs
+
+    def _couple(self, i: int, j: int, left: np.ndarray, right: np.ndarray) -> None:
+        """Add the product ``left (x) right`` of traceless operators."""
+        c_i = self._coefficients(i, left.reshape(-1))
+        c_j = self._coefficients(j, right.reshape(-1))
+        if not c_i.size or not c_j.size:
+            return
+        block = np.outer(c_i, c_j)
+        self.scale = max(self.scale, float(np.abs(block).max()))
+        old = self.couplings[i].get(j)
+        if old is not None:
+            block[: old.shape[0], : old.shape[1]] += old
+        self.couplings[i][j] = block
+
+    def add_product(self, i: int, j: int, op_i: np.ndarray, op_j: np.ndarray):
+        """Add the term ``op_i (x) op_j``."""
+        d_i, d_j = self.dims[i], self.dims[j]
+        mean_i, mean_j = np.trace(op_i) / d_i, np.trace(op_j) / d_j
+        traceless_i = op_i - mean_i * np.eye(d_i)
+        traceless_j = op_j - mean_j * np.eye(d_j)
+        self.local[i] += mean_j * traceless_i
+        self.local[j] += mean_i * traceless_j
+        # the constant goes to the first site of the chain
+        self.local[0] += mean_i * mean_j * np.eye(self.dims[0])
+        self._couple(i, j, traceless_i, traceless_j)
+
+    def add_matrix(self, i: int, j: int, matrix: np.ndarray):
+        """Add a term given as a dense matrix over the sites ``i`` and ``j``."""
+        d_i, d_j = self.dims[i], self.dims[j]
+        block = matrix.reshape(d_i, d_j, d_i, d_j)
+        mean = np.einsum("abab->", block) / (d_i * d_j)
+        part_i = np.einsum("abcb->ac", block) / d_j - mean * np.eye(d_i)
+        part_j = np.einsum("abad->bd", block) / d_i - mean * np.eye(d_j)
+        self.local[i] += part_i
+        self.local[j] += part_j
+        self.local[0] += mean * np.eye(self.dims[0])
+        rest = block.transpose(0, 2, 1, 3).reshape(d_i**2, d_j**2)
+        rest = (
+            rest
+            - mean * np.outer(np.eye(d_i), np.eye(d_j))
+            - np.outer(part_i, np.eye(d_j))
+            - np.outer(np.eye(d_i), part_j)
+        )
+        u_mat, s_vals, vh_mat = np.linalg.svd(rest, full_matrices=False)
+        threshold = 1e-14 * np.linalg.norm(matrix)
+        for k in np.flatnonzero(s_vals > threshold):
+            self._couple(
+                i,
+                j,
+                (s_vals[k] * u_mat[:, k]).reshape(d_i, d_i),
+                vh_mat[k].reshape(d_j, d_j),
+            )
+
+    def channels(
+        self, tol: float
+    ) -> Tuple[List[int], List[Tuple[np.ndarray, np.ndarray, np.ndarray]]]:
+        r"""Compress the couplings.
+
+        Returns
+        -------
+        ranks : list of int
+            Number of channels on every bond, ``ranks[b]`` for the bond
+            between the sites ``b-1`` and ``b``.
+        blocks : list of (opening, passing, closing)
+            For each site, the coefficients that open a channel
+            (``(size of basis, rank on the right)``), that carry one through
+            the site (``(rank on the left, rank on the right)``) and that
+            close one (``(rank on the left, size of basis)``).
+        """
+        sizes = [len(basis) for basis in self.basis]
+        offsets = np.concatenate([[0], np.cumsum(sizes)]).astype(int)
+        ranks = [0]
+        blocks = []
+        # The couplings across the bond are C R, where the rows of R are
+        # orthonormal and the columns of C have norms s.
+        right = np.zeros((0, offsets[-1]), dtype=complex)
+        weights = np.zeros(0)
+        for site, size in enumerate(sizes):
+            start = offsets[site + 1]
+            row = np.zeros((size, offsets[-1] - start), dtype=complex)
+            for other, block in self.couplings[site].items():
+                first = offsets[other] - start
+                row[: block.shape[0], first : first + block.shape[1]] = block
+            closing, ahead = right[:, :size], right[:, size:]
+            stacked = np.vstack([weights[:, None] * ahead, row])
+            u_mat, s_vals, vh_mat = np.linalg.svd(stacked, full_matrices=False)
+            rank = 0
+            if s_vals.size:
+                threshold = max(tol * s_vals[0], 1e-15 * self.scale)
+                rank = int(np.sum(s_vals > threshold))
+            opening = u_mat[len(weights) :, :rank] * s_vals[:rank]
+            right, weights = vh_mat[:rank], s_vals[:rank]
+            blocks.append((opening, ahead @ right.conj().T, closing))
+            ranks.append(rank)
+        return ranks, blocks
+
+
 def build_mpo(
     terms: Sequence[Tuple[Sequence[int], np.ndarray]],
     dims: Sequence[int],
     zero_tol: float = 1e-14,
+    tol: float = 1e-12,
 ) -> List[np.ndarray]:
     """Assemble the MPO of a sum of few-body terms.
 
@@ -87,6 +235,11 @@ def build_mpo(
         Local dimension at every position.
     zero_tol : float, optional
         Terms whose matrix has all its entries below this value are skipped.
+    tol : float, optional
+        Relative threshold of the singular values of the two-body couplings
+        kept on every bond. The default keeps the operator exact up to rounding
+        errors; larger values give an approximate MPO with a smaller bond
+        dimension.
 
     Returns
     -------
@@ -96,7 +249,8 @@ def build_mpo(
     dims = [int(d) for d in dims]
     n_sites = len(dims)
 
-    # Decompose terms and find the channels crossing every bond.
+    # Collect the two-body terms, and decompose the others.
+    two_body = _TwoBodyTerms(dims)
     decomposed = []
     # channels[b]: keys of the channels present in bond b (between b-1 and b)
     channels: List[List[object]] = [[] for _ in range(n_sites + 1)]
@@ -104,6 +258,7 @@ def build_mpo(
     channels[n_sites] = [_END]
     for bond in range(1, n_sites):
         channels[bond] = [_START, _END]
+    long_channels: List[List[object]] = [[] for _ in range(n_sites + 1)]
 
     for t_idx, (positions, matrix) in enumerate(terms):
         positions = tuple(int(p) for p in positions)
@@ -118,17 +273,28 @@ def build_mpo(
                     raise ValueError(f"the factor at position {pos} has a wrong shape")
             if any(np.max(np.abs(op), initial=0.0) < zero_tol for op in local_ops):
                 continue
+            if len(positions) == 2:
+                two_body.add_product(*positions, *local_ops)
+                continue
             factors = [op.reshape(1, *op.shape, 1) for op in local_ops]
         else:
             matrix = np.asarray(matrix, dtype=complex)
             if np.max(np.abs(matrix), initial=0.0) < zero_tol:
+                continue
+            if len(positions) == 2:
+                two_body.add_matrix(*positions, matrix)
                 continue
             factors = term_to_factors(matrix, [dims[p] for p in positions])
         decomposed.append((t_idx, positions, factors))
         for j in range(len(positions) - 1):
             rank = factors[j].shape[3]
             for bond in range(positions[j] + 1, positions[j + 1] + 1):
-                channels[bond].extend((t_idx, j, alpha) for alpha in range(rank))
+                long_channels[bond].extend((t_idx, j, alpha) for alpha in range(rank))
+
+    ranks, blocks = two_body.channels(tol)
+    for bond in range(1, n_sites):
+        channels[bond].extend(("2", a) for a in range(ranks[bond]))
+        channels[bond].extend(long_channels[bond])
 
     index: List[Dict[object, int]] = [
         {key: i for i, key in enumerate(keys)} for keys in channels
@@ -147,7 +313,31 @@ def build_mpo(
             if key in index[pos] and key in index[pos + 1]:
                 mpo[pos][index[pos][key], index[pos + 1][key]] = ident
 
-    # Terms
+    # Two-body terms. Their channels are contiguous, after START and END.
+    for pos, (opening, passing, closing) in enumerate(blocks):
+        elements = two_body.basis[pos].reshape(-1, dims[pos], dims[pos])
+        if _START in index[pos]:
+            start = index[pos][_START]
+            if _END in index[pos + 1]:
+                mpo[pos][start, index[pos + 1][_END]] += two_body.local[pos]
+            if ranks[pos + 1]:
+                first = index[pos + 1][("2", 0)]
+                mpo[pos][start, first : first + ranks[pos + 1]] = np.tensordot(
+                    opening.T, elements, axes=1
+                )
+        if ranks[pos]:
+            first = index[pos][("2", 0)]
+            rows = slice(first, first + ranks[pos])
+            mpo[pos][rows, index[pos + 1][_END]] = np.tensordot(
+                closing, elements, axes=1
+            )
+            if ranks[pos + 1]:
+                nxt = index[pos + 1][("2", 0)]
+                mpo[pos][rows, nxt : nxt + ranks[pos + 1]] = passing[
+                    :, :, None, None
+                ] * np.eye(dims[pos])
+
+    # Longer terms
     for t_idx, positions, factors in decomposed:
         k = len(positions)
         if k == 1:

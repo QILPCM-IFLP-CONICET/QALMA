@@ -330,7 +330,9 @@ Matrix product states (experimental)
 * ``MPSGSOperator``: ground state of a Hamiltonian stored as a matrix
   product state, computed with a built-in two-site DMRG that needs only
   NumPy and SciPy. It assumes a non-degenerate ground state, and accepts
-  an explicit ordering of the sites along the chain.
+  an explicit ordering of the sites along the chain. The two-body terms of
+  the Hamiltonian are compressed together in the MPO, so that its bond
+  dimension stays moderate also for long-range interactions.
 
 Input and output
 ++++++++++++++++

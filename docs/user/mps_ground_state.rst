@@ -137,7 +137,7 @@ with a truncation error of :math:`3\times10^{-8}`. With the lexicographic
 order it does not converge in 10 sweeps (about 45 s), with a truncation error
 of :math:`5\times10^{-4}`, and the energy is wrong in the second decimal.
 The reason is that terms between sites that are neighbours in the lattice but
-far apart in the chain add channels to every bond of the MPO between them, and
+far apart in the chain increase the bond dimension of the MPO between them, and
 that the entanglement across the cuts of the chain is larger.
 
 For lattices in two dimensions, the order should minimize the number of
@@ -174,6 +174,9 @@ keyword arguments of ``solve``:
 ``mps0``
    Initial state, as an :class:`~qalma.mps.mps.MPS`.
 
+``mpo_tol`` (``1e-12``)
+   Accuracy of the MPO of the Hamiltonian, see :ref:`mps_long_range`.
+
 After the DMRG runs, ``rho.energy`` is the energy of the state and
 ``rho.dmrg_info`` is a dictionary with ``energies`` (one per sweep),
 ``converged``, ``sweeps``, ``max_truncation`` (the largest discarded weight in
@@ -195,6 +198,31 @@ energy in a state that did not converge. As a reference, with
 :math:`10^{-4}` and a truncation of :math:`2\times10^{-5}`; with
 ``chi_max=64``, which is exact for 12 spins, the error is of the order of
 the round-off.
+
+.. _mps_long_range:
+
+Long-range interactions
+-----------------------
+
+The bond dimension of the MPO is what limits the cost of the DMRG for
+Hamiltonians that couple many pairs of sites, like the ones built with
+``<PAIRTERM>``. The two-body terms are compressed together: the number of
+channels on a bond is the rank of the couplings between the sites on its two
+sides (see :func:`~qalma.mps.mpo.build_mpo`). It stays small for uniform or
+exponentially decaying couplings, and grows slowly with the length of the chain
+for smooth ones: for the dipolar model on an open chain of 40 spins it is 35.
+
+Small singular values can also be dropped, which gives an approximate MPO with a
+smaller bond dimension. ``mpo_tol`` is the threshold relative to the largest
+singular value of each bond. For that dipolar chain, ``mpo_tol=1e-5`` reduces
+the bond dimension to 17 and changes the ground state energy by about
+:math:`6\times10^{-6}`:
+
+.. code-block:: python
+
+   rho = MPSGSOperator(H, chi_max=32, dmrg_options={"mpo_tol": 1e-5})
+
+Terms on three or more sites are not compressed.
 
 Bringing your own MPS
 ---------------------
@@ -265,7 +293,7 @@ Some points to keep in mind:
   dimension.** Terms that are products of local operators are never written as
   dense matrices over their support: the MPO is built from their local
   factors and the expectation values are contracted with the MPS. But every
-  string that crosses a cut adds a channel to the MPO. The hopping between the
+  string on three or more sites that crosses a cut adds a channel to the MPO. The hopping between the
   ends of a periodic ring is a string over the whole ring, and in two
   dimensions the bonds between sites that are not neighbours in the
   Jordan-Wigner order are strings as long as their distance in that order.
