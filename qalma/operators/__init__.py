@@ -26,6 +26,7 @@ from .basic import (
     Operator,
 )
 from .block import BlockOperator
+from .coupling import CouplingOperator
 from .pauli import PauliStringOperator, to_pauli_sum
 from .pauli_sum import PauliSumOperator
 from .product import (
@@ -53,6 +54,7 @@ __all__ = [
     "ProductOperator",
     "QuadraticFormOperator",
     "BlockOperator",
+    "CouplingOperator",
     "ScalarOperator",
     "SumOperator",
     "TensorProductOperator",

@@ -180,6 +180,9 @@ the positions of the sites of the subsystem.
      - ``TensorProductOperator``
      - attr ``prefactor``; dataset ``code (W,)``; local factors as in
        ``product``
+   * - ``coupling``
+     - ``CouplingOperator``
+     - datasets ``sites`` and ``matrix (R, R)``; group ``basis/NNNNNN``, the local operators ``(rank, d, d)`` of each site
    * - ``quadratic``
      - ``QuadraticFormOperator``
      - dataset ``weights``; groups ``basis/NNNNNN``, ``linear_term`` and ``offset`` (optional)

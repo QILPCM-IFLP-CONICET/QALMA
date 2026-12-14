@@ -416,6 +416,13 @@ def coupling_data(
     offset_terms : list[Operator]
         Remainder terms on three or more sites.
     """
+    # pylint: disable=import-outside-toplevel
+    from qalma.operators.coupling import split_coupling
+
+    split = split_coupling(operator)
+    if split is not None:
+        return _compact_coupling_data(*split, sigma_ref)
+
     data = two_body_data(operator, sigma_ref)
     if data is None:
         terms_by_block, linear_terms, offset_terms = classify_terms(operator, sigma_ref)
@@ -426,9 +433,15 @@ def coupling_data(
     system = operator.system
     local_basis, qf_array = coupling_matrix(data, system.dimensions)
     positions = build_positions_and_full_size(local_basis)[0]
-    linear_terms = []
-    if data.local:
-        linear_terms.append(
+    linear_terms = _linear_terms(data.local, data.constant - data.pair_means, system)
+    return local_basis, qf_array, positions, linear_terms, []
+
+
+def _linear_terms(local, constant, system) -> List[Operator]:
+    """Operators for the one-site matrices ``local`` and the ``constant``."""
+    terms: List[Operator] = []
+    if local:
+        terms.append(
             OneBodyOperator(
                 tuple(
                     LocalOperator(
@@ -436,15 +449,38 @@ def coupling_data(
                         Qobj(matrix, dims=[[len(matrix)], [len(matrix)]]),
                         system,
                     )
-                    for site, matrix in data.local.items()
+                    for site, matrix in local.items()
                 ),
                 system,
             )
         )
-    constant = data.constant - data.pair_means
     if constant:
-        linear_terms.append(ScalarOperator(constant, system))
-    return local_basis, qf_array, positions, linear_terms, []
+        terms.append(ScalarOperator(constant, system))
+    return terms
+
+
+def _compact_coupling_data(coupling, one_body_terms, sigma_ref):
+    """:func:`coupling_data` for a coupling operator plus one-body terms."""
+    system = coupling.system
+    means = coupling.local_means(sigma_ref)
+    local: Dict[str, np.ndarray] = {}
+    constant: complex = -0.5 * means @ coupling.matrix @ means
+    if one_body_terms:
+        data = two_body_data(SumOperator(tuple(one_body_terms), system), sigma_ref)
+        local, constant = dict(data.local), constant + data.constant
+    if sigma_ref is not None:
+        for site, matrix in coupling.mean_field(means).items():
+            local[site] = local[site] + matrix if site in local else matrix
+    local_basis: Dict[str, List[Qobj]] = {}
+    for site, elements in coupling.local_basis.items():
+        qobjs = []
+        for element in elements:
+            qobj = Qobj(element, dims=[[len(element)], [len(element)]])
+            qobj.isherm = True
+            qobjs.append(qobj)
+        local_basis[site] = qobjs
+    linear_terms = _linear_terms(local, constant, system)
+    return local_basis, coupling.matrix, dict(coupling.positions), linear_terms, []
 
 
 def build_quadratic_form_matrix(

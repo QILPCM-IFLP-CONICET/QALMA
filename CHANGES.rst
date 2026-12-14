@@ -17,6 +17,10 @@ New features
   library adds the ``dipolar``, ``coulomb density`` and ``yukawa density``
   terms and the models ``dipolar spin``, ``coulomb boson Hubbard`` and
   ``yukawa boson Hubbard``. Only open boundary conditions for now.
+* ``SystemDescriptor.global_operator(name, compact=True)`` stores the two-body
+  terms as a coupling matrix, in the new ``CouplingOperator``. It takes less
+  memory for highly connected systems, and the t-score and the RPA are much
+  faster. HDF5 files store it with the tag ``coupling``.
 * The variance used by ``compute_t_score`` and ``compute_variance`` in product
   states takes a time linear in the number of terms for one and two-body
   operators (it grew as :math:`N^3` for all-to-all interactions).

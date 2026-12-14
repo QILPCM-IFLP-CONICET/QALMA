@@ -1356,8 +1356,54 @@ class SystemDescriptor:
 
         return eval_expr(e_expr, e_parms)
 
-    def pair_term_from_descriptor(self, term_spec, graph, model, parms):
+    def _compact_operator(self, terms, builder=None):
+        """Collect the two-body part of ``terms`` in a coupling operator.
+
+        Terms already added to ``builder`` are not part of ``terms``.
+        """
+        # pylint: disable=import-outside-toplevel
+        from qalma.operators import LocalOperator, ScalarOperator, SumOperator
+        from qalma.operators.coupling import CouplingBuilder, dense_block
+
+        if builder is None:
+            builder = CouplingBuilder(self)
+        rest = []
+        pending = list(terms)
+        while pending:
+            term = pending.pop()
+            if isinstance(term, SumOperator):
+                pending.extend(term.terms)
+                continue
+            acts_over = term.acts_over()
+            if len(acts_over) == 2:
+                first, second = sorted(acts_over)
+                pair = (first, second)
+                builder.add(first, second, dense_block(term, pair, self.dimensions))
+            else:
+                rest.append(term)
+
+        coupling = builder.build()
+        rest.extend(
+            LocalOperator(
+                site, qutip.Qobj(matrix, dims=[[len(matrix)], [len(matrix)]]), self
+            )
+            for site, matrix in builder.local.items()
+            if np.any(np.abs(matrix) > 0)
+        )
+        if builder.constant:
+            rest.append(ScalarOperator(builder.constant, self))
+        if not rest:
+            return coupling if coupling is not None else ScalarOperator(0.0, self)
+        result = SumOperator(tuple(rest), self, True).simplify()
+        if coupling is None:
+            return result
+        return result + coupling
+
+    def pair_term_from_descriptor(self, term_spec, graph, model, parms, builder=None):
         """Build a long-range term, which couples pairs of sites by their type.
+
+        If a ``CouplingBuilder`` is given, the two-body operators are added to
+        it instead of being returned.
 
         The expression is evaluated once for each unordered pair of sites of
         the required types, with the variables ``r``, ``dx``, ``dy``, ``dz``,
@@ -1375,6 +1421,7 @@ class SystemDescriptor:
         """
         # pylint: disable=import-outside-toplevel
         from qalma.operators import ScalarOperator, SumOperator
+        from qalma.operators.coupling import dense_block
 
         positions = _site_positions(graph)
         t_parm = dict(term_spec.get("parms", {}))
@@ -1489,6 +1536,11 @@ class SystemDescriptor:
             if rmax is not None and np.linalg.norm(delta) > rmax * (1 + 1e-10):
                 continue
             term = evaluate(src, dst, delta, site_values(src), site_values(dst))
+            if builder is not None and len(term.acts_over()) == 2:
+                first, second = sorted((src, dst))
+                matrix = dense_block(term, (first, second), self.dimensions)
+                builder.add(first, second, matrix)
+                continue
             if term:
                 terms.append(term)
 
@@ -1563,8 +1615,14 @@ class SystemDescriptor:
             return result_terms[0]
         return SumOperator(tuple(result_terms), self, True)
 
-    def global_operator(self, name):
-        """Return a global operator by its name."""
+    def global_operator(self, name, compact: bool = False):
+        """Return a global operator by its name.
+
+        With ``compact=True``, the two-body terms are collected in a single
+        :class:`~qalma.operators.CouplingOperator`, which stores only their
+        coupling matrix. This saves memory when most pairs of sites are
+        coupled; the result is not cached.
+        """
         # pylint: disable=import-outside-toplevel
         from qalma.operators import OneBodyOperator, SumOperator
 
@@ -1574,10 +1632,12 @@ class SystemDescriptor:
 
         if name in self._unavailable_global_ops:
             return None
+        if compact and self.qubit_representation:
+            raise NotImplementedError("compact operators for split site types.")
         result = dict.get(self.operators["global_operators"], name)
         if result is not None:
             logger.info("%s already defined. Return from cache.", name)
-            return result
+            return self._compact_operator((result,)) if compact else result
         # Build the global_operator from the descriptor
         op_descr = self.spec["model"].global_ops.get(name, None)
         if op_descr is None:
@@ -1592,11 +1652,11 @@ class SystemDescriptor:
 
         # Process site terms
         try:
-            site_terms = (
+            candidates = (
                 self.site_term_from_descriptor(term_spec, graph, parms)
                 for term_spec in op_descr["site terms"]
             )
-            site_terms = tuple(term for term in site_terms if term)
+            site_terms = tuple(term for term in candidates if term)
         except ValueError as exc:
             logger.debug("%s aborting evaluation of %s.", exc.args, name)
             self._unavailable_global_ops.add(name)
@@ -1630,13 +1690,21 @@ class SystemDescriptor:
 
         # Long-range terms. Their errors are not caught: an operator without
         # them would be silently wrong.
+        builder = None
+        if compact:
+            # pylint: disable=import-outside-toplevel
+            from qalma.operators.coupling import CouplingBuilder
+
+            builder = CouplingBuilder(self)
         pair_terms = tuple(
-            self.pair_term_from_descriptor(term_spec, graph, model, parms)
+            self.pair_term_from_descriptor(term_spec, graph, model, parms, builder)
             for term_spec in op_descr.get("pair terms", ())
         )
         pair_terms = tuple(term for term in pair_terms if term)
 
         interaction_terms = bond_terms + loop_terms + pair_terms
+        if compact:
+            return self._compact_operator(site_terms + interaction_terms, builder)
         if self.qubit_representation:
             result = self.combine_split_terms(site_terms + interaction_terms)
             self.operators["global_operators"][name] = result

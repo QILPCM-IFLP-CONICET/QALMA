@@ -114,3 +114,17 @@ conditions are implemented. Versions of QALMA without this extension ignore
 
 Since the number of pairs grows as :math:`N^2`, so do the size of the
 operators and, faster, the cost of the MPS methods.
+
+For large systems in which most pairs of sites are coupled, the two-body terms
+(long-range or bond terms) can be stored as a single coupling matrix::
+
+    ham = system.global_operator("Hamiltonian", compact=True)
+
+The result is the same operator, a
+:class:`~qalma.operators.CouplingOperator` plus the one-body terms. Averages
+and variances in product states, the variational mean field, the t-score and
+the RPA work directly with the couplings or with their two-site blocks. Other
+operations, like products, commutators or ``to_qutip``, first expand it as a
+sum of two-site operators, so they save nothing. The mean field still builds
+the block of each pair while it runs. Site types split in qubits are not
+supported.

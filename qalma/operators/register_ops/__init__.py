@@ -19,6 +19,7 @@ Import order:
 """
 
 from . import block_op  # noqa: F401
+from . import coupling  # noqa: F401
 from . import local  # noqa: F401
 from . import onebody  # noqa: F401
 from . import pauli  # noqa: F401

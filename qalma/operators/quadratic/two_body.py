@@ -65,7 +65,15 @@ def two_body_data(operator: Operator, sigma_ref) -> Optional[TwoBodyData]:
     terms = operator.terms if isinstance(operator, SumOperator) else (operator,)
     by_support: Dict[tuple, List[Operator]] = {}
     constant: complex = 0.0
+    # pylint: disable=import-outside-toplevel
+    from qalma.operators.coupling import CouplingOperator
+
+    blocks: Dict[tuple, np.ndarray] = {}
     for term in terms:
+        if isinstance(term, CouplingOperator):
+            for pair, matrix in term.pair_blocks():
+                blocks[pair] = blocks[pair] + matrix if pair in blocks else matrix
+            continue
         acts_over = term.acts_over()
         if acts_over is None or len(acts_over) > 2:
             return None
@@ -93,8 +101,11 @@ def two_body_data(operator: Operator, sigma_ref) -> Optional[TwoBodyData]:
     def add_local(site, matrix):
         local[site] = local[site] + matrix if site in local else matrix
 
-    for support, members in by_support.items():
-        matrix = sum(term.to_qutip(support).full() for term in members)
+    for support in {**by_support, **blocks}:
+        matrix = sum(
+            term.to_qutip(support).full() for term in by_support.get(support, [])
+        )
+        matrix = matrix + blocks.get(support, 0)
         if len(support) == 1:
             add_local(support[0], matrix)
             continue
