@@ -332,3 +332,122 @@ def test_dmrg_function_and_mps_utilities():
     rdm = state.reduced_density_matrix([1, 4])
     assert np.trace(rdm) == pytest.approx(1.0)
     assert np.allclose(rdm, rdm.conj().T)
+
+
+def _dense_sum(terms, dims):
+    """Dense matrix of a sum of terms, built term by term."""
+    total = 0
+    for positions, matrix in terms:
+        if isinstance(matrix, list):
+            factors = dict(zip(positions, matrix))
+            term = np.ones((1, 1))
+            for pos, dim in enumerate(dims):
+                term = np.kron(term, factors.get(pos, np.eye(dim)))
+        else:
+            rest = [p for p in range(len(dims)) if p not in positions]
+            order = list(positions) + rest
+            shape = [dims[p] for p in order]
+            term = np.kron(matrix, np.eye(int(np.prod([dims[p] for p in rest]))))
+            axes = [order.index(p) for p in range(len(dims))]
+            axes += [len(dims) + axis for axis in axes]
+            term = term.reshape(shape * 2).transpose(axes).reshape(term.shape)
+        total = total + term
+    return total
+
+
+def _random_terms(dims, seed):
+    """Terms on one, two and three sites, not necessarily Hermitian."""
+    rng = np.random.default_rng(seed)
+
+    def matrix(size):
+        return rng.normal(size=(size, size)) + 1j * rng.normal(size=(size, size))
+
+    terms = []
+    for i, j in itertools.combinations(range(len(dims)), 2):
+        terms.append(((i, j), [matrix(dims[i]), matrix(dims[j])]))
+        if (i + j) % 2:
+            terms.append(((i, j), matrix(dims[i] * dims[j])))
+    terms.append(((1,), matrix(dims[1])))
+    terms.append(((0, 2, 4), [matrix(dims[p]) for p in (0, 2, 4)]))
+    terms.append(((1, 2, 3), matrix(dims[1] * dims[2] * dims[3])))
+    return terms
+
+
+@pytest.mark.parametrize("dims", [(2, 2, 2, 2, 2), (3, 2, 4, 2, 3)])
+def test_mpo_of_random_terms(dims):
+    terms = _random_terms(dims, seed=7)
+    expected = _dense_sum(terms, dims)
+    assert np.allclose(mpo_to_dense(build_mpo(terms, dims)), expected)
+
+
+@pytest.mark.parametrize(
+    "coupling,channels",
+    [
+        (lambda i, j: 1.0, 1),
+        (lambda i, j: 0.5 ** (j - i), 1),
+        (lambda i, j: float(j - i == 1), 1),
+    ],
+)
+def test_mpo_bond_dimension_of_two_body_terms(coupling, channels):
+    n_sites = 10
+    spin_z = np.diag([0.5, -0.5])
+    terms = [
+        ((i, j), [coupling(i, j) * spin_z, spin_z])
+        for i, j in itertools.combinations(range(n_sites), 2)
+    ]
+    mpo = build_mpo(terms, [2] * n_sites)
+    assert max(w.shape[1] for w in mpo) == 2 + channels
+    assert np.allclose(mpo_to_dense(mpo), _dense_sum(terms, [2] * n_sites))
+
+
+def test_mpo_truncation():
+    n_sites = 10
+    spins = [np.array([[0, 0.5], [0.5, 0]]), np.diag([0.5, -0.5])]
+    terms = [
+        ((i, j), [op / (j - i) ** 3, op])
+        for i, j in itertools.combinations(range(n_sites), 2)
+        for op in spins
+    ]
+    exact, rough = (build_mpo(terms, [2] * n_sites, tol=tol) for tol in (1e-12, 1e-3))
+    dimension = [max(w.shape[1] for w in mpo) for mpo in (exact, rough)]
+    assert dimension[1] < dimension[0] <= 2 + 2 * n_sites // 2
+    error = np.abs(mpo_to_dense(rough) - mpo_to_dense(exact)).max()
+    assert 0 < error < 1e-2
+
+
+def test_mpo_of_product_strings():
+    """Words with common factors, repeated, rescaled or partly trivial."""
+    rng = np.random.default_rng(11)
+    identity = np.eye(2)
+    parity = np.diag([1.0, -1.0])
+    raising = np.array([[0.0, 1.0], [0.0, 0.0]])
+    operators = [identity, parity, raising, raising.T, 2j * parity, -raising]
+    n_sites = 7
+    terms = []
+    for _ in range(80):
+        size = int(rng.integers(3, n_sites + 1))
+        positions = tuple(sorted(rng.choice(n_sites, size=size, replace=False)))
+        factors = [operators[k] for k in rng.integers(len(operators), size=size)]
+        factors[0] = rng.normal() * factors[0]
+        terms.append((positions, factors))
+    mpo = build_mpo(terms, [2] * n_sites)
+    assert np.allclose(mpo_to_dense(mpo), _dense_sum(terms, [2] * n_sites))
+
+
+@pytest.mark.parametrize(
+    "lattice,parms,largest",
+    [
+        ("chain lattice", {"L": 4}, 13),
+        ("open square lattice", {"L": 3, "W": 2}, 18),
+    ],
+)
+def test_mpo_of_fermions(lattice, parms, largest):
+    system = build_system(lattice, "fermion Hubbard", t=1, U=4, mu=2, **parms)
+    hamiltonian = system.global_operator("Hamiltonian")
+    order = sorted(system.sites)
+    terms, offset = hamiltonian_terms(hamiltonian, order)
+    dims = [system.dimensions[site] for site in order]
+    mpo = build_mpo(terms, dims)
+    dense = mpo_to_dense(mpo) + offset * np.eye(int(np.prod(dims)))
+    assert np.allclose(dense, hamiltonian.to_qutip(tuple(order)).full())
+    assert max(w.shape[1] for w in mpo) <= largest

@@ -190,7 +190,9 @@ class MPSGSOperator(DensityOperatorMixin, Operator):
     prefactor : float, optional
         Positive weight, relevant only when mixing states. Default 1.
     dmrg_options : dict, optional
-        Extra keyword arguments for :func:`qalma.mps.dmrg.dmrg`.
+        Extra keyword arguments for :func:`qalma.mps.dmrg.dmrg`, and
+        ``mpo_tol``, the ``tol`` of :func:`qalma.mps.mpo.build_mpo` (default
+        ``1e-12``).
 
     Attributes
     ----------
@@ -280,7 +282,8 @@ class MPSGSOperator(DensityOperatorMixin, Operator):
         settings["chi_max"] = self.chi_max
         terms, offset = hamiltonian_terms(self.hamiltonian, self.order)
         dims = [self.system.dimensions[site] for site in self.order]
-        mpo = build_mpo(terms, dims)
+        mpo_tol = settings.pop("mpo_tol", 1e-12)
+        mpo = build_mpo(terms, dims, tol=mpo_tol)
         mps, info = dmrg(mpo, **settings)
         if not info["converged"]:
             LOGGER.warning(
