@@ -22,6 +22,7 @@ from qalma.operators.quadratic import (
 from qalma.operators.quadratic.build import DEGENERACY_RTOL
 from qalma.operators.states import ProductDensityOperator
 from qalma.operators.states.gibbs import GibbsProductDensityOperator
+from qalma.operators.states.quadratic_expect import quadratic_form_variance
 from qalma.projections import n_body_projection
 from qalma.qutip_tools.tools import safe_exp_and_normalize
 from qalma.settings import DEFAULT_MAX_NUMBER_OF_FIELDS, QALMA_TOLERANCE
@@ -143,15 +144,7 @@ def compute_t_score(
     if reference not in ("mixed", "exact"):
         raise ValueError(f"reference must be 'mixed' or 'exact', not {reference!r}")
 
-    kappa = -sigma.logm()
-    f_hat = (k - kappa).simplify()
-    if isinstance(sigma, ProductDensityOperator):
-        # locality: avoids squaring the whole sum (O(N^2) terms)
-        mean_f = cast(complex, sigma.expect(f_hat))
-        var_f = _local_variance(sigma, f_hat)
-    else:
-        mean_f, mean_fsq = cast(np.ndarray, sigma.expect([f_hat, f_hat**2]))
-        var_f = float(np.real(mean_fsq - mean_f**2))
+    f_hat, mean_f, var_f = _log_ratio_moments(sigma, k)
     size = len(f_hat.acts_over())
     f_mf = float(np.real(mean_f))
 
@@ -241,12 +234,27 @@ def compute_variance(
     >>> bool(abs(compute_variance(sigma, k)) < 1e-12)
     True
     """
-    kappa = -sigma.logm()
-    f_hat = (k - kappa).simplify()
+    return _log_ratio_moments(sigma, k)[2]
+
+
+def _log_ratio_moments(
+    sigma: "GibbsProductDensityOperator | ProductDensityOperator",
+    k: "Operator",
+) -> Tuple[Operator, complex, float]:
+    r"""Return :math:`\hat F = k + \ln\sigma`, its average and its variance."""
+    f_hat = k + sigma.logm()
+    if not isinstance(f_hat, QuadraticFormOperator):
+        # simplifying a quadratic form would rebuild its modes
+        f_hat = f_hat.simplify()
+    if isinstance(sigma, GibbsProductDensityOperator):
+        sigma = sigma.to_product_state()
     if isinstance(sigma, ProductDensityOperator):
-        return _local_variance(sigma, f_hat)
-    mean_f, mean_fsq = cast(np.ndarray, sigma.expect([f_hat, f_hat**2]))
-    return float(np.real(mean_fsq - mean_f**2))
+        mean_f = cast(complex, sigma.expect(f_hat))
+        var_f = _local_variance(sigma, f_hat)
+    else:
+        mean_f, mean_fsq = cast(np.ndarray, sigma.expect([f_hat, f_hat**2]))
+        var_f = float(np.real(mean_fsq - mean_f**2))
+    return f_hat, mean_f, var_f
 
 
 def _flatten_sum(operator: Operator) -> list:
@@ -268,6 +276,11 @@ def _local_variance(sigma: ProductDensityOperator, f_hat: Operator) -> float:
     the number of sites for short-range ``f_hat`` (squaring the whole sum
     scales quadratically).
     """
+    if isinstance(f_hat, QuadraticFormOperator):
+        variance = quadratic_form_variance(sigma, f_hat)
+        if variance is not None:
+            return variance
+        f_hat = f_hat.as_sum_of_products()
     terms = _flatten_sum(f_hat)
     by_site: Dict[Any, list] = {}
     for idx, term in enumerate(terms):

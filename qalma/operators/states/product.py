@@ -23,7 +23,9 @@ from qalma.operators.product import (
     ProductOperator,
     ScalarOperator,
 )
+from qalma.operators.quadratic import QuadraticFormOperator
 from qalma.operators.states.basic import DensityOperatorMixin, DensityOperatorProtocol
+from qalma.operators.states.quadratic_expect import quadratic_form_expect
 from qalma.operators.utils import check_block_sites
 from qalma.qutip_tools.tools import (
     _to_array,
@@ -134,6 +136,8 @@ class ProductDensityOperator(DensityOperatorMixin, ProductOperator):
         * ProductOperator, homogeneous system -> batched einsum over a
           stacked (N, d, d) tensor
         * ProductOperator, heterogeneous system -> per-site _trace2 loop
+        * QuadraticFormOperator -> one-site averages for each mode, without
+          expanding the squares
         * Everything else -> delegate to the parent DensityOperatorMixin
         """
         if isinstance(obs_objs, LocalOperator):
@@ -174,6 +178,11 @@ class ProductDensityOperator(DensityOperatorMixin, ProductOperator):
 
         if isinstance(obs_objs, BlockOperator):
             return self._expect_block(obs_objs)
+
+        if isinstance(obs_objs, QuadraticFormOperator):
+            value = quadratic_form_expect(self, obs_objs)
+            if value is not None:
+                return value
 
         expect_product = getattr(obs_objs, "expect_product", None)
         if expect_product is not None:
