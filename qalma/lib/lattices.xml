@@ -711,7 +711,7 @@
 
 
 
-<UNITCELL name="NaTS" dimension="1" vertices="5">
+<UNITCELL name="NaTS" dimension="1" vertices="10">
   <VERTEX><COORDINATE>-.125   0</COORDINATE></VERTEX>
   <VERTEX><COORDINATE> 0     0.125</COORDINATE></VERTEX>
   <VERTEX><COORDINATE> 0.0   0.0</COORDINATE></VERTEX>

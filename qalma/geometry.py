@@ -782,6 +782,8 @@ class GraphDescriptor:
         """
         nodes = self.nodes
         lattice = self.lattice
+        if lattice is None:
+            return
         basis = [np.asarray(b, dtype=float) for b in lattice["basis"]]
         dim = len(basis)
         missing = [name for name, attr in nodes.items() if attr.get("coords") is None]
