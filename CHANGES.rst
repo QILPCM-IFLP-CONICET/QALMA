@@ -20,6 +20,10 @@ New features
 * The variance used by ``compute_t_score`` and ``compute_variance`` in product
   states takes a time linear in the number of terms for one and two-body
   operators (it grew as :math:`N^3` for all-to-all interactions).
+* ``build_quadratic_form_from_operator`` and the setup of the RPA project each
+  two-site block of a one and two-body operator directly on the local bases,
+  instead of decomposing it first as a sum of products. The local mean-field
+  spectra of the RPA are obtained from the same blocks.
 * Expectation values of a ``QuadraticFormOperator`` in product states, and the
   variance used by ``compute_t_score`` and ``compute_variance``, are computed
   from one-site averages, without expanding the squares. The cost of the

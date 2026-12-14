@@ -64,6 +64,7 @@ from qalma.operators.product import (
     ProductOperator,
     ScalarOperator,
 )
+from qalma.operators.quadratic.two_body import coupling_matrix, two_body_data
 from qalma.settings import QALMA_TOLERANCE
 
 if TYPE_CHECKING:
@@ -386,6 +387,66 @@ def classify_terms(
     raise ValueError(f"operator of type {type(operator)} cannot be processed.")
 
 
+def coupling_data(
+    operator: Operator, sigma_ref
+) -> Tuple[LocalBasisDict, np.ndarray, Dict[str, int], List[Operator], List[Operator]]:
+    r"""Local bases, coupling matrix and lower-order terms of ``operator``.
+
+    Sums of one and two-body terms are projected block by block (see
+    :mod:`qalma.operators.quadratic.two_body`). Operators with terms on more
+    sites go through :func:`classify_terms`.
+
+    Parameters
+    ----------
+    operator : Operator
+        The operator to decompose. Must be already simplified.
+    sigma_ref : ProductDensityOperator or None
+        Reference product state.
+
+    Returns
+    -------
+    local_basis : dict[str, list[Qobj]]
+        Orthonormal traceless basis of each coupled site.
+    qf_array : np.ndarray
+        Real symmetric coupling matrix.
+    positions : dict[str, int]
+        Offset of each site in ``qf_array``.
+    linear_terms : list[Operator]
+        One-body contributions.
+    offset_terms : list[Operator]
+        Remainder terms on three or more sites.
+    """
+    data = two_body_data(operator, sigma_ref)
+    if data is None:
+        terms_by_block, linear_terms, offset_terms = classify_terms(operator, sigma_ref)
+        local_basis = build_local_basis(terms_by_block)
+        qf_array, positions = build_quadratic_form_matrix(terms_by_block, local_basis)
+        return local_basis, qf_array, positions, linear_terms, offset_terms
+
+    system = operator.system
+    local_basis, qf_array = coupling_matrix(data, system.dimensions)
+    positions = build_positions_and_full_size(local_basis)[0]
+    linear_terms = []
+    if data.local:
+        linear_terms.append(
+            OneBodyOperator(
+                tuple(
+                    LocalOperator(
+                        site,
+                        Qobj(matrix, dims=[[len(matrix)], [len(matrix)]]),
+                        system,
+                    )
+                    for site, matrix in data.local.items()
+                ),
+                system,
+            )
+        )
+    constant = data.constant - data.pair_means
+    if constant:
+        linear_terms.append(ScalarOperator(constant, system))
+    return local_basis, qf_array, positions, linear_terms, []
+
+
 def build_quadratic_form_matrix(
     terms_by_block: BlockTermsDict, local_basis: LocalBasisDict
 ) -> Tuple[np.ndarray, Dict[str, int]]:
@@ -602,8 +663,8 @@ def build_quadratic_form_from_operator(
     # Process hermitian operators
     # Classify terms
     system = operator.system
-    terms_by_2body_block, linear_terms, offset_terms = classify_terms(
-        operator, sigma_ref
+    local_basis, qf_array, local_basis_offsets, linear_terms, offset_terms = (
+        coupling_data(operator, sigma_ref)
     )
     linear_term = cast(Operator, sum(linear_terms)).simplify() if linear_terms else None
     offset = cast(Operator, sum(offset_terms)).simplify() if offset_terms else None
@@ -612,12 +673,6 @@ def build_quadratic_form_from_operator(
         linear_term = force_hermitic_t(linear_term)
         offset = force_hermitic_t(offset)
 
-    # Build the basis
-    local_basis: Dict[str, List[Qobj]] = build_local_basis(terms_by_2body_block)
-    # Build the matrix of the quadratic form
-    qf_array, local_basis_offsets = build_quadratic_form_matrix(
-        terms_by_2body_block, local_basis
-    )
     if sigma_ref is not None:
         local_basis = zero_expectation_value_basis(local_basis, sigma_ref)
 
