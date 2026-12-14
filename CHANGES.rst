@@ -11,6 +11,13 @@ Unreleased
 New features
 ++++++++++++
 
+* Long-range interactions: the ``<PAIRTERM>`` element (an extension of the ALPS
+  format) couples pairs of sites chosen by their type, with expressions that
+  depend on the displacement between the sites and on site parameters. The
+  library adds the ``dipolar``, ``coulomb density`` and ``yukawa density``
+  terms and the models ``dipolar spin``, ``coulomb boson Hubbard`` and
+  ``yukawa boson Hubbard``. Only open boundary conditions for now.
+
 * ``qalma.meanfield.variational_mfa``: the default entry point of the
   variational mean-field approximation. It wraps ``symmetry_breaking_mfa``
   (random local perturbation at the start of the self-consistent loop, needed
@@ -113,6 +120,9 @@ API changes and removals
 
 Bug fixes
 +++++++++
+
+* A basis with two site types referring to the same ``<SITEBASIS>`` could not be
+  loaded.
 
 * Coordinates of the sites of lattices: the ``<COORDINATE>`` of the vertices of
   a unit cell are now read in the basis of the lattice, as in ALPS, instead of

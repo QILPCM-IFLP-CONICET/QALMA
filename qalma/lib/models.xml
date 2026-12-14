@@ -347,6 +347,70 @@
   </BONDTERM>
 </GLOBALOPERATOR>
 
+<!--
+  Long-range interactions (QALMA extension of the ALPS format). A <PAIRTERM>
+  couples every pair of sites, chosen by their type. The expression can use
+  the displacement from i to j (r, dx, dy, dz, nx, ny, nz) and the parameters
+  of each site, declared by <SITEPARAMETER>, as q(i).
+-->
+<PAIRTERM name="dipolar" source="i" target="j">
+  <PARAMETER name="Jdip" default="0"/>
+  <SITEPARAMETER name="g" default="1"/>
+  Jdip*g(i)*g(j)/r**3*(
+    Sx(i)*Sx(j)+Sy(i)*Sy(j)+Sz(i)*Sz(j)
+    -3*(nx*Sx(i)+ny*Sy(i)+nz*Sz(i))*(nx*Sx(j)+ny*Sy(j)+nz*Sz(j)))
+</PAIRTERM>
+
+<PAIRTERM name="coulomb density" source="i" target="j">
+  <PARAMETER name="Vc" default="0"/>
+  <SITEPARAMETER name="q" default="1"/>
+  Vc*q(i)*q(j)/r*n(i)*n(j)
+</PAIRTERM>
+
+<PAIRTERM name="yukawa density" source="i" target="j">
+  <PARAMETER name="Vy" default="0"/>
+  <PARAMETER name="xi" default="1"/>
+  <SITEPARAMETER name="q" default="1"/>
+  Vy*q(i)*q(j)*exp(-r/xi)/r*n(i)*n(j)
+</PAIRTERM>
+
+<HAMILTONIAN name="dipolar spin">
+  <PARAMETER name="h" default="0"/>
+  <BASIS ref="spin"/>
+  <SITETERM site="i">
+    -h*Sz(i)
+  </SITETERM>
+  <PAIRTERM ref="dipolar"/>
+</HAMILTONIAN>
+
+<HAMILTONIAN name="coulomb boson Hubbard">
+  <PARAMETER name="mu" default="0"/>
+  <PARAMETER name="t" default="1"/>
+  <PARAMETER name="U" default="0"/>
+  <BASIS ref="boson"/>
+  <SITETERM site="i">
+    -mu*n(i)+U*n(i)*(n(i)-1)/2
+  </SITETERM>
+  <BONDTERM source="i" target="j">
+    -t*(bdag(i)*b(j)+bdag(j)*b(i))
+  </BONDTERM>
+  <PAIRTERM ref="coulomb density"/>
+</HAMILTONIAN>
+
+<HAMILTONIAN name="yukawa boson Hubbard">
+  <PARAMETER name="mu" default="0"/>
+  <PARAMETER name="t" default="1"/>
+  <PARAMETER name="U" default="0"/>
+  <BASIS ref="boson"/>
+  <SITETERM site="i">
+    -mu*n(i)+U*n(i)*(n(i)-1)/2
+  </SITETERM>
+  <BONDTERM source="i" target="j">
+    -t*(bdag(i)*b(j)+bdag(j)*b(i))
+  </BONDTERM>
+  <PAIRTERM ref="yukawa density"/>
+</HAMILTONIAN>
+
 <HAMILTONIAN name="spin">
   <PARAMETER name="J0" default="0"/>
   <PARAMETER name="J" default="J0"/>
