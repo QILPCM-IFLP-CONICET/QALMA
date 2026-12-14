@@ -7,7 +7,7 @@ import pytest
 
 from qalma import graph_from_alps_xml, model_from_alps_xml
 from qalma.geometry import GraphDescriptor
-from qalma.model import SystemDescriptor
+from qalma.model import SystemDescriptor, _minimal_images
 from qalma.settings import MODEL_LIB_FILE
 
 # Three sites out of a line, so that the unit vectors have several components
@@ -120,10 +120,104 @@ def test_subsystem_keeps_the_distances():
     )
 
 
-def test_periodic_boundaries_are_rejected():
+def _periodic_pairs(system):
+    """Terms of the Hamiltonian, as {pair of sites: matrix}."""
+    term = system.global_operator("Hamiltonian")
+    terms = getattr(term.flat(), "terms", (term,))
+    matrices = {}
+    for t in terms:
+        block = tuple(sorted(t.acts_over()))
+        matrices[block] = matrices.get(block, 0) + t.to_qutip(block).full()
+    return matrices
+
+
+@pytest.mark.parametrize(
+    "lattice,parms",
+    [
+        ("chain lattice", {"L": 4}),
+        ("square lattice", {"L": 3, "W": 4}),
+        ("triangular lattice", {"L": 4, "W": 3}),
+        ("honeycomb lattice", {"L": 3, "W": 3}),
+        ("Kagome lattice", {"L": 3, "W": 3}),
+        ("ladder", {"L": 4, "W": 3}),
+    ],
+)
+def test_pairs_in_range_are_the_bonds(tmp_path, lattice, parms):
+    """A short range pair term couples the bonds, also through the boundary."""
+    graph = graph_from_alps_xml(name=lattice, parms={**parms, "a": 1, "b": 1})
+    bonds = {tuple(sorted(edge)) for edges in graph.edges.values() for edge in edges}
+    # In these lattices the bonds are all the pairs up to this distance
+    length = 2**0.5 if lattice == "ladder" else 1.0
+    if lattice == "honeycomb lattice":
+        length = 3**-0.5
+    elif lattice == "Kagome lattice":
+        length = 0.5
+    model = _library(tmp_path, f'<PAIRTERM rmax="{length}">Sz(i)*Sz(j)</PAIRTERM>')
+    matrices = _periodic_pairs(SystemDescriptor(graph, model))
+    assert set(matrices) == bonds
+    sz = np.diag([0.25, -0.25, -0.25, 0.25])
+    for matrix in matrices.values():
+        assert np.allclose(matrix, sz)
+
+
+def test_periodic_chain_distances(tmp_path):
+    graph = graph_from_alps_xml(name="chain lattice", parms={"L": 5, "a": 1})
+    model = _library(tmp_path, "<PAIRTERM>1/r*Sz(i)*Sz(j)</PAIRTERM>")
+    system = SystemDescriptor(graph, model)
+    sz = np.diag([0.25, -0.25, -0.25, 0.25])
+    matrices = _periodic_pairs(system)
+    assert len(matrices) == 10
+    for (i, j), matrix in matrices.items():
+        separation = abs(int(i[-2]) - int(j[-2]))
+        assert np.allclose(matrix, sz / min(separation, 5 - separation))
+
+
+def test_periodic_antipodal_images_are_averaged():
+    graph = graph_from_alps_xml(name="square lattice", parms={"L": 4, "a": 1})
+    system = _system("dipolar spin", graph, Jdip=1)
+    matrices = _periodic_pairs(system)
+    spins = [
+        _system("dipolar spin", graph, Jdip=1).site_operator(f"S{axis}", "1[0, 0]")
+        for axis in "xyz"
+    ]
+    sx, sy, sz = (op.to_qutip(("1[0, 0]",)).full() for op in spins)
+    xx, yy, zz = (np.kron(s, s) for s in (sx, sy, sz))
+    # Four images at distance 2 sqrt(2): the averages of nx ny vanish
+    expected = (xx + yy + zz - 1.5 * (xx + yy)) / 8**1.5
+    assert np.allclose(matrices[("1[0, 0]", "1[2, 2]")], expected)
+
+
+def test_periodic_translation_invariance():
+    graph = graph_from_alps_xml(name="triangular lattice", parms={"L": 4, "W": 3})
+    matrices = _periodic_pairs(_system("dipolar spin", graph, Jdip=1))
+
+    def shifted(name, dx, dy):
+        x, y = (int(v) for v in name[2:-1].split(","))
+        return f"1[{(x + dx) % 4}, {(y + dy) % 3}]"
+
+    for (i, j), matrix in matrices.items():
+        for dx, dy in ((1, 0), (0, 1), (2, 2)):
+            block = (shifted(i, dx, dy), shifted(j, dx, dy))
+            # both sites carry the same operators: the order does not matter
+            assert np.allclose(matrices[tuple(sorted(block))], matrix)
+
+
+def test_unknown_periodic_convention(tmp_path):
+    model = _library(tmp_path, '<PAIRTERM periodic="ewald">Sz(i)*Sz(j)</PAIRTERM>')
     graph = graph_from_alps_xml(name="chain lattice", parms={"L": 3, "a": 1})
-    with pytest.raises(NotImplementedError):
-        _system("dipolar spin", graph, Jdip=1).global_operator("Hamiltonian")
+    with pytest.raises(ValueError, match="periodic"):
+        SystemDescriptor(graph, model).global_operator("Hamiltonian")
+
+
+def test_minimal_images_on_oblique_cells():
+    rng = np.random.default_rng(3)
+    # A very skewed cell: rounding the fractional coordinates is not enough
+    periods = np.array([[12.0, 0.0, 0.0], [1.5, 1.5 * 3**0.5, 0.0]])
+    shifts = np.array(list(itertools.product(range(-20, 21), repeat=2))) @ periods
+    for delta in rng.uniform(-12, 12, size=(50, 3)):
+        best = np.linalg.norm(delta + shifts, axis=1).min()
+        for image in _minimal_images(delta, periods):
+            assert np.isclose(np.linalg.norm(image), best)
 
 
 def test_automatic_layout_is_rejected():

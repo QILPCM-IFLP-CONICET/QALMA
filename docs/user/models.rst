@@ -108,9 +108,24 @@ sites, and ``rmax`` the distance between them. If two sites can play both
 roles, the term must be invariant under their exchange. The sum has no factor
 :math:`1/2`, and adds to the bond terms.
 
-The positions of the sites must be given by the graph, and only open boundary
-conditions are implemented. Versions of QALMA without this extension ignore
-``<PAIRTERM>`` elements.
+The positions of the sites must be given by the graph. Versions of QALMA without
+this extension ignore ``<PAIRTERM>`` elements.
+
+Periodic boundary conditions
+++++++++++++++++++++++++++++
+
+Along the periodic directions of a lattice, the sample is repeated in flat
+space (a flat torus: a periodic chain is a straight line, not a ring), and each
+pair interacts through the closest copy of the target. This *minimum image*
+convention is the default, and the only one implemented; it can be written as
+the attribute ``periodic="minimum-image"``. Then ``r``, ``dx``, ``nx``, etc.
+refer to that copy, and ``rmax`` applies to its distance. When several copies
+are at the same distance, as for antipodal sites, the term is the average over
+them, which keeps the symmetries of the lattice.
+
+The interaction is truncated at about half the size of the sample, so slowly
+decaying couplings have finite-size corrections. A site does not interact with
+its own copies.
 
 Since the number of pairs grows as :math:`N^2`, so do the size of the
 operators and, faster, the cost of the MPS methods.

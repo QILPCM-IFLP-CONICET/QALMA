@@ -72,19 +72,52 @@ _RESERVED_NAMES = frozenset(
 )
 
 
-def _site_positions(graph: GraphDescriptor) -> Dict[str, np.ndarray]:
-    """Positions of the sites as 3D vectors, to evaluate long-range terms."""
+def _period_vectors(graph: GraphDescriptor) -> np.ndarray:
+    """Translations, as rows of 3D vectors, that leave a periodic graph invariant."""
     lattice = graph.lattice
+    periods = []
     if lattice is not None:
         if "boundary" not in lattice:
             raise ValueError(
                 "The graph does not record its boundary conditions: build it again."
             )
-        if "periodic" in lattice["boundary"]:
-            raise NotImplementedError(
-                "Long-range terms are not implemented for periodic boundary "
-                "conditions."
-            )
+        for vector, extent, boundary in zip(
+            lattice.get("basis", ()), lattice["extents"], lattice["boundary"]
+        ):
+            if boundary == "periodic":
+                period = np.zeros(3)
+                period[: len(vector)] = vector
+                periods.append(extent * period)
+        if len(periods) != lattice["boundary"].count("periodic"):
+            raise ValueError("The periodic directions of the lattice have no basis.")
+    return np.array(periods).reshape(-1, 3)
+
+
+def _minimal_images(delta: np.ndarray, periods: np.ndarray) -> List[np.ndarray]:
+    """The shortest displacements among ``delta`` plus integer combinations of periods.
+
+    There is more than one when several periodic images are at the same distance.
+    """
+    if not periods.size:
+        return [delta]
+    dual = np.linalg.pinv(periods)
+    delta = delta - np.round(delta @ dual) @ periods
+    # An image n not longer than delta satisfies |n . periods| <= 2 |delta|,
+    # which bounds each component of n, also for oblique cells.
+    bounds = np.floor(
+        2 * np.linalg.norm(delta) * np.linalg.norm(dual, axis=0) + 1e-8
+    ).astype(int)
+    images = [
+        delta + np.array(shift) @ periods
+        for shift in itertools.product(*(range(-b, b + 1) for b in bounds))
+    ]
+    lengths = [np.linalg.norm(image) for image in images]
+    limit = min(lengths) * (1 + 1e-8)
+    return [image for image, length in zip(images, lengths) if length <= limit]
+
+
+def _site_positions(graph: GraphDescriptor) -> Dict[str, np.ndarray]:
+    """Positions of the sites as 3D vectors, to evaluate long-range terms."""
     positions = {}
     for name, attr in graph.nodes.items():
         coords = attr.get("coords")
@@ -1362,12 +1395,12 @@ class SystemDescriptor:
         The expression is evaluated once for each unordered pair of sites of
         the required types, with the variables ``r``, ``dx``, ``dy``, ``dz``,
         ``nx``, ``ny`` and ``nz`` of the displacement from the source to the
-        target, and the site parameters of both.
+        target, and the site parameters of both. Along periodic directions the
+        displacement is the one to the closest image of the target (flat torus);
+        if several images are at the same distance, the term is their average.
 
         Raises
         ------
-        NotImplementedError
-            If the lattice has periodic boundary conditions.
         ValueError
             If the positions of the sites are not defined, the expression
             cannot be evaluated, or it is not invariant under the exchange of
@@ -1376,7 +1409,11 @@ class SystemDescriptor:
         # pylint: disable=import-outside-toplevel
         from qalma.operators import ScalarOperator, SumOperator
 
+        convention = term_spec.get("periodic") or "minimum-image"
+        if convention != "minimum-image":
+            raise ValueError(f"Unknown periodic convention <<{convention}>>.")
         positions = _site_positions(graph)
+        periods = _period_vectors(graph)
         t_parm = dict(term_spec.get("parms", {}))
         t_parm.update(parms or {})
         t_parm = _reduce_parameters(t_parm)
@@ -1485,10 +1522,15 @@ class SystemDescriptor:
                 if types not in checked:
                     check_exchange_symmetry(src, dst)
                     checked.add(types)
-            delta = positions[dst] - positions[src]
-            if rmax is not None and np.linalg.norm(delta) > rmax * (1 + 1e-10):
+            deltas = _minimal_images(positions[dst] - positions[src], periods)
+            if rmax is not None and np.linalg.norm(deltas[0]) > rmax * (1 + 1e-10):
                 continue
-            term = evaluate(src, dst, delta, site_values(src), site_values(dst))
+            src_values, dst_values = site_values(src), site_values(dst)
+            term = evaluate(src, dst, deltas[0], src_values, dst_values)
+            if len(deltas) > 1:
+                for delta in deltas[1:]:
+                    term = term + evaluate(src, dst, delta, src_values, dst_values)
+                term = (term * (1 / len(deltas))).simplify()
             if term:
                 terms.append(term)
 

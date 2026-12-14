@@ -16,7 +16,7 @@ New features
   depend on the displacement between the sites and on site parameters. The
   library adds the ``dipolar``, ``coulomb density`` and ``yukawa density``
   terms and the models ``dipolar spin``, ``coulomb boson Hubbard`` and
-  ``yukawa boson Hubbard``. Only open boundary conditions for now.
+  ``yukawa boson Hubbard``. Periodic lattices use the minimum image convention.
 * The variance used by ``compute_t_score`` and ``compute_variance`` in product
   states takes a time linear in the number of terms for one and two-body
   operators (it grew as :math:`N^3` for all-to-all interactions).
