@@ -17,7 +17,11 @@ New features
   library adds the ``dipolar``, ``coulomb density`` and ``yukawa density``
   terms and the models ``dipolar spin``, ``coulomb boson Hubbard`` and
   ``yukawa boson Hubbard``. Only open boundary conditions for now.
-
+* Expectation values of a ``QuadraticFormOperator`` in product states, and the
+  variance used by ``compute_t_score`` and ``compute_variance``, are computed
+  from one-site averages, without expanding the squares. The cost of the
+  variance is linear in the number of sites. ``compute_t_score`` and
+  ``compute_variance`` also use the locality of Gibbs product states.
 * ``qalma.meanfield.variational_mfa``: the default entry point of the
   variational mean-field approximation. It wraps ``symmetry_breaking_mfa``
   (random local perturbation at the start of the self-consistent loop, needed
