@@ -22,11 +22,10 @@ from qalma.model import SystemDescriptor
 from qalma.operators import Operator
 from qalma.operators.arithmetic import SumOperator, iterable_to_operator
 from qalma.operators.quadratic.build import (
-    build_local_basis,
-    build_quadratic_form_matrix,
-    classify_terms,
+    coupling_data,
     zero_expectation_value_basis,
 )
+from qalma.operators.quadratic.two_body import two_body_data
 from qalma.operators.states import ProductDensityOperator
 
 from .utils import (
@@ -68,6 +67,9 @@ def _local_spectra(
     underflows (a gap ``beta * Delta`` above ``~745``).
     """
     system = generator.system
+    data = two_body_data(generator, sigma_mf)
+    if data is not None:
+        return {site: _spectrum(matrix) for site, matrix in data.local.items()}
     terms = generator.terms if isinstance(generator, SumOperator) else [generator]
     contributions: Dict[str, List[Operator]] = {}
     for term in terms:
@@ -82,12 +84,16 @@ def _local_spectra(
     spectra = {}
     for site, local_terms in contributions.items():
         k_loc = iterable_to_operator(local_terms, system, isherm=True)
-        k_mat = k_loc.to_qutip((site,)).full()
-        eps, vecs = np.linalg.eigh(0.5 * (k_mat + k_mat.conj().T))
-        log_weights = -(eps - eps.min())
-        log_populations = log_weights - np.log(np.sum(np.exp(log_weights)))
-        spectra[site] = (np.exp(log_populations), vecs, log_populations)
+        spectra[site] = _spectrum(k_loc.to_qutip((site,)).full())
     return spectra
+
+
+def _spectrum(k_mat: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Populations, eigenvectors and log-populations of ``exp(-k_mat)``."""
+    eps, vecs = np.linalg.eigh(0.5 * (k_mat + k_mat.conj().T))
+    log_weights = -(eps - eps.min())
+    log_populations = log_weights - np.log(np.sum(np.exp(log_weights)))
+    return np.exp(log_populations), vecs, log_populations
 
 
 # ### Coupling matrices ###
@@ -338,9 +344,7 @@ def build_rpa_structure(
         The structure.
     """
     generator = generator.flat().simplify()
-    blocks, _, _ = classify_terms(generator, sigma_mf)
-    local_basis = build_local_basis(blocks)
-    m_full, positions = build_quadratic_form_matrix(blocks, local_basis)
+    local_basis, m_full, positions, _, _ = coupling_data(generator, sigma_mf)
     local_basis = zero_expectation_value_basis(local_basis, sigma_mf)
     return RPAStructure(
         generator=generator,
