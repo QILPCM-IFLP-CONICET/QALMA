@@ -206,7 +206,7 @@ Long-range interactions
 
 The bond dimension of the MPO is what limits the cost of the DMRG for
 Hamiltonians that couple many pairs of sites, like the ones built with
-``<PAIRTERM>``. The two-body terms are compressed together: the number of
+``<PAIRTERM>``, or fermionic ones. The two-body terms are compressed together: the number of
 channels on a bond is the rank of the couplings between the sites on its two
 sides (see :func:`~qalma.mps.mpo.build_mpo`). It stays small for uniform or
 exponentially decaying couplings, and grows slowly with the length of the chain
@@ -222,7 +222,11 @@ the bond dimension to 17 and changes the ground state energy by about
 
    rho = MPSGSOperator(H, chi_max=32, dmrg_options={"mpo_tol": 1e-5})
 
-Terms on three or more sites are not compressed.
+Products of local operators on three or more sites, like the Jordan-Wigner
+strings of the fermions, are compressed too: terms that start or end alike
+share channels. For the Hubbard model on an open 10x4 lattice, the bond
+dimension is 33. Only the terms on three or more sites given as dense matrices
+keep their own channels.
 
 Bringing your own MPS
 ---------------------
@@ -293,9 +297,9 @@ Some points to keep in mind:
   dimension.** Terms that are products of local operators are never written as
   dense matrices over their support: the MPO is built from their local
   factors and the expectation values are contracted with the MPS. But every
-  string on three or more sites that crosses a cut adds a channel to the MPO. The hopping between the
-  ends of a periodic ring is a string over the whole ring, and in two
-  dimensions the bonds between sites that are not neighbours in the
+  independent string that crosses a cut adds a channel to the MPO. The hopping
+  between the ends of a periodic ring is a string over the whole ring, and in
+  two dimensions the bonds between sites that are not neighbours in the
   Jordan-Wigner order are strings as long as their distance in that order.
   This is one more reason to prefer open boundaries.
 * **The order of the sites does not change the result.** The signs of the

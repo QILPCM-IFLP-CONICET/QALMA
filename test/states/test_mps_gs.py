@@ -413,3 +413,41 @@ def test_mpo_truncation():
     assert dimension[1] < dimension[0] <= 2 + 2 * n_sites // 2
     error = np.abs(mpo_to_dense(rough) - mpo_to_dense(exact)).max()
     assert 0 < error < 1e-2
+
+
+def test_mpo_of_product_strings():
+    """Words with common factors, repeated, rescaled or partly trivial."""
+    rng = np.random.default_rng(11)
+    identity = np.eye(2)
+    parity = np.diag([1.0, -1.0])
+    raising = np.array([[0.0, 1.0], [0.0, 0.0]])
+    operators = [identity, parity, raising, raising.T, 2j * parity, -raising]
+    n_sites = 7
+    terms = []
+    for _ in range(80):
+        size = int(rng.integers(3, n_sites + 1))
+        positions = tuple(sorted(rng.choice(n_sites, size=size, replace=False)))
+        factors = [operators[k] for k in rng.integers(len(operators), size=size)]
+        factors[0] = rng.normal() * factors[0]
+        terms.append((positions, factors))
+    mpo = build_mpo(terms, [2] * n_sites)
+    assert np.allclose(mpo_to_dense(mpo), _dense_sum(terms, [2] * n_sites))
+
+
+@pytest.mark.parametrize(
+    "lattice,parms,largest",
+    [
+        ("chain lattice", {"L": 4}, 13),
+        ("open square lattice", {"L": 3, "W": 2}, 18),
+    ],
+)
+def test_mpo_of_fermions(lattice, parms, largest):
+    system = build_system(lattice, "fermion Hubbard", t=1, U=4, mu=2, **parms)
+    hamiltonian = system.global_operator("Hamiltonian")
+    order = sorted(system.sites)
+    terms, offset = hamiltonian_terms(hamiltonian, order)
+    dims = [system.dimensions[site] for site in order]
+    mpo = build_mpo(terms, dims)
+    dense = mpo_to_dense(mpo) + offset * np.eye(int(np.prod(dims)))
+    assert np.allclose(dense, hamiltonian.to_qutip(tuple(order)).full())
+    assert max(w.shape[1] for w in mpo) <= largest

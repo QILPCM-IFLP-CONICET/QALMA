@@ -17,12 +17,15 @@ as columns :cite:p:`Pirvu2010`. A singular value decomposition of these blocks,
 built site by site, gives the channels. The one-body parts of the terms are
 added to the local terms.
 
-The terms on three or more sites are split by successive SVDs (an
-*operator-Schmidt decomposition*) into a chain of local factors, and each one
-adds its own channels to the bonds that it spans.
+Products of local operators on three or more sites, like the Jordan-Wigner
+strings of the fermions, are compressed in the same way, taking as columns the
+different operators that the terms have on the right of the bond: terms that
+end alike, or start alike, share their channels.
 
-The bond dimension is then ``2 + rank of the two-body couplings across the
-bond + sum of the operator-Schmidt ranks of the longer terms that cross it``.
+The other terms on three or more sites, given as dense matrices, are split by
+successive SVDs (an *operator-Schmidt decomposition*) into a chain of local
+factors, and each one adds its own channels to the bonds that it spans.
+
 For two-body interactions between all the pairs of sites it grows at most
 linearly with the length of the chain, and it stays bounded when the couplings
 are uniform or decay as an exponential.
@@ -213,6 +216,137 @@ class _TwoBodyTerms:
         return ranks, blocks
 
 
+class _ProductStrings:
+    """Terms on three or more sites that are products of local operators.
+
+    Every term is a word: a local operator, taken from a list for each site,
+    on the sites from the first to the last one where it is not the identity.
+    Words that coincide up to the identities are added up.
+    """
+
+    def __init__(self, two_body: _TwoBodyTerms):
+        self.dims = two_body.dims
+        self.two_body = two_body
+        self.operators = [[np.eye(d, dtype=complex)] for d in self.dims]
+        self.words: Dict[Tuple[int, Tuple[int, ...]], complex] = {}
+
+    def _label(self, site: int, matrix: np.ndarray) -> Tuple[int, complex]:
+        """Index of ``matrix`` in the operators of ``site``, and its factor."""
+        absolute = np.abs(matrix)
+        factor = matrix.flat[np.argmax(absolute >= (1 - 1e-8) * absolute.max())]
+        matrix = matrix / factor
+        for label, operator in enumerate(self.operators[site]):
+            if np.allclose(operator, matrix, rtol=0, atol=1e-13):
+                return label, factor
+        self.operators[site].append(matrix)
+        return len(self.operators[site]) - 1, factor
+
+    def add(self, positions: Sequence[int], local_ops: Sequence[np.ndarray]):
+        """Add the product of ``local_ops``, which acts on ``positions``."""
+        coefficient: complex = 1.0
+        word = {}
+        for position, matrix in zip(positions, local_ops):
+            label, factor = self._label(position, matrix)
+            coefficient *= factor
+            if label:
+                word[position] = label
+        operators = [self.operators[p][label] for p, label in word.items()]
+        if not word:
+            self.two_body.local[0] += coefficient * np.eye(self.dims[0])
+        elif len(word) == 1:
+            (position,) = word
+            self.two_body.local[position] += coefficient * operators[0]
+        elif len(word) == 2:
+            first, second = word
+            self.two_body.add_product(
+                first, second, coefficient * operators[0], operators[1]
+            )
+        else:
+            first, last = min(word), max(word)
+            key = (first, tuple(word.get(p, 0) for p in range(first, last + 1)))
+            self.words[key] = self.words.get(key, 0.0) + coefficient
+
+    def channels(
+        self, tol: float
+    ) -> Tuple[List[int], List[Tuple[np.ndarray, np.ndarray, np.ndarray]]]:
+        """Compress the words.
+
+        Returns
+        -------
+        ranks : list of int
+            Number of channels on every bond.
+        blocks : list of (opening, passing, closing)
+            For each site, the coefficients of its operators that open a
+            channel (``(operators, rank on the right)``), that carry one
+            through the site (``(rank on the left, operators, rank on the
+            right)``) and that close one (``(rank on the left, operators)``).
+        """
+        n_sites = len(self.dims)
+        # A suffix is what a word still has to apply from a site on. Equal
+        # suffixes get the same number: suffixes[number] = (operator, rest),
+        # where rest is the number of the suffix from the next site, or -1.
+        numbers: Dict[Tuple[int, int], int] = {}
+        suffixes: List[Tuple[int, int]] = []
+        starting: List[list] = [[] for _ in range(n_sites)]
+        scale = 0.0
+        for (first, word), coefficient in self.words.items():
+            rest = -1
+            for label in reversed(word[1:]):
+                key = (label, rest)
+                rest = numbers.setdefault(key, len(suffixes))
+                if rest == len(suffixes):
+                    suffixes.append(key)
+            starting[first].append((word[0], rest, coefficient))
+            scale = max(scale, abs(coefficient))
+
+        ranks = [0]
+        blocks = []
+        # The channels of a bond are combinations of the suffixes that are
+        # pending there, with orthonormal rows ``right`` and norms ``weights``.
+        right = np.zeros((0, 0), dtype=complex)
+        weights = np.zeros(0)
+        pending: List[int] = []
+        for site, operators in enumerate(self.operators):
+            rank_left, n_ops = len(weights), len(operators)
+            columns: Dict[int, int] = {}
+            carried, ending = [], []
+            for index, number in enumerate(pending):
+                label, rest = suffixes[number]
+                if rest < 0:
+                    ending.append((index, label))
+                else:
+                    column = columns.setdefault(rest, len(columns))
+                    carried.append((index, label, column))
+            started = [
+                (label, columns.setdefault(rest, len(columns)), coefficient)
+                for label, rest, coefficient in starting[site]
+            ]
+            ahead = np.zeros((rank_left, n_ops, len(columns)), dtype=complex)
+            for index, label, column in carried:
+                ahead[:, label, column] += right[:, index]
+            closing = np.zeros((rank_left, n_ops), dtype=complex)
+            for index, label in ending:
+                closing[:, label] += right[:, index]
+            stacked = np.zeros(((rank_left + 1) * n_ops, len(columns)), dtype=complex)
+            stacked[: rank_left * n_ops] = (weights[:, None, None] * ahead).reshape(
+                rank_left * n_ops, len(columns)
+            )
+            for label, column, coefficient in started:
+                stacked[rank_left * n_ops + label, column] += coefficient
+
+            u_mat, s_vals, vh_mat = np.linalg.svd(stacked, full_matrices=False)
+            rank = 0
+            if s_vals.size:
+                rank = int(np.sum(s_vals > max(tol * s_vals[0], 1e-15 * scale)))
+            opening = u_mat[rank_left * n_ops :, :rank] * s_vals[:rank]
+            right, weights = vh_mat[:rank], s_vals[:rank]
+            passing = ahead @ right.conj().T
+            blocks.append((opening, passing, closing))
+            ranks.append(rank)
+            pending = list(columns)
+        return ranks, blocks
+
+
 def build_mpo(
     terms: Sequence[Tuple[Sequence[int], np.ndarray]],
     dims: Sequence[int],
@@ -236,8 +370,8 @@ def build_mpo(
     zero_tol : float, optional
         Terms whose matrix has all its entries below this value are skipped.
     tol : float, optional
-        Relative threshold of the singular values of the two-body couplings
-        kept on every bond. The default keeps the operator exact up to rounding
+        Relative threshold of the singular values kept on every bond, for the
+        couplings and products. The default keeps the operator exact up to rounding
         errors; larger values give an approximate MPO with a smaller bond
         dimension.
 
@@ -251,6 +385,7 @@ def build_mpo(
 
     # Collect the two-body terms, and decompose the others.
     two_body = _TwoBodyTerms(dims)
+    strings = _ProductStrings(two_body)
     decomposed = []
     # channels[b]: keys of the channels present in bond b (between b-1 and b)
     channels: List[List[object]] = [[] for _ in range(n_sites + 1)]
@@ -276,6 +411,9 @@ def build_mpo(
             if len(positions) == 2:
                 two_body.add_product(*positions, *local_ops)
                 continue
+            if len(positions) > 2:
+                strings.add(positions, local_ops)
+                continue
             factors = [op.reshape(1, *op.shape, 1) for op in local_ops]
         else:
             matrix = np.asarray(matrix, dtype=complex)
@@ -291,9 +429,12 @@ def build_mpo(
             for bond in range(positions[j] + 1, positions[j + 1] + 1):
                 long_channels[bond].extend((t_idx, j, alpha) for alpha in range(rank))
 
+    # the words go first: the short ones are added to the two-body terms
+    word_ranks, word_blocks = strings.channels(tol)
     ranks, blocks = two_body.channels(tol)
     for bond in range(1, n_sites):
         channels[bond].extend(("2", a) for a in range(ranks[bond]))
+        channels[bond].extend(("w", a) for a in range(word_ranks[bond]))
         channels[bond].extend(long_channels[bond])
 
     index: List[Dict[object, int]] = [
@@ -337,7 +478,27 @@ def build_mpo(
                     :, :, None, None
                 ] * np.eye(dims[pos])
 
-    # Longer terms
+    # Products on three or more sites, with contiguous channels too.
+    for pos, (opening, passing, closing) in enumerate(word_blocks):
+        elements = np.array(strings.operators[pos])
+        rank_left, rank_right = word_ranks[pos], word_ranks[pos + 1]
+        nxt = index[pos + 1][("w", 0)] if rank_right else 0
+        if rank_right and _START in index[pos]:
+            mpo[pos][index[pos][_START], nxt : nxt + rank_right] = np.tensordot(
+                opening.T, elements, axes=1
+            )
+        if rank_left:
+            first = index[pos][("w", 0)]
+            rows = slice(first, first + rank_left)
+            mpo[pos][rows, index[pos + 1][_END]] += np.tensordot(
+                closing, elements, axes=1
+            )
+            if rank_right:
+                mpo[pos][rows, nxt : nxt + rank_right] = np.einsum(
+                    "aob,oij->abij", passing, elements
+                )
+
+    # Longer terms given as dense matrices
     for t_idx, positions, factors in decomposed:
         k = len(positions)
         if k == 1:
