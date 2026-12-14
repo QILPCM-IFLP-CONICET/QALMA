@@ -21,6 +21,7 @@ from qalma.meanfield.gibbs_partial_trace import (
 from qalma.model import SystemDescriptor
 from qalma.operators import Operator
 from qalma.operators.arithmetic import SumOperator, iterable_to_operator
+from qalma.operators.coupling import split_coupling
 from qalma.operators.quadratic.build import (
     coupling_data,
     zero_expectation_value_basis,
@@ -67,6 +68,16 @@ def _local_spectra(
     underflows (a gap ``beta * Delta`` above ``~745``).
     """
     system = generator.system
+    split = split_coupling(generator)
+    if split is not None:
+        coupling, rest = split
+        local = dict(coupling.mean_field(coupling.local_means(sigma_mf)))
+        if rest:
+            data = two_body_data(SumOperator(tuple(rest), system), sigma_mf)
+            assert data is not None  # one-body terms
+            for site, matrix in data.local.items():
+                local[site] = local[site] + matrix if site in local else matrix
+        return {site: _spectrum(matrix) for site, matrix in local.items()}
     data = two_body_data(generator, sigma_mf)
     if data is not None:
         return {site: _spectrum(matrix) for site, matrix in data.local.items()}

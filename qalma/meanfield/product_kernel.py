@@ -86,6 +86,7 @@ import scipy.sparse.linalg as _sparse_linalg
 
 from qalma.operators import (
     BlockOperator,
+    CouplingOperator,
     LocalOperator,
     OneBodyOperator,
     Operator,
@@ -152,6 +153,11 @@ def _flatten(op: Operator, factor: complex, acc: _Extraction) -> None:
     """
     if type(op) is QuadraticFormOperator:
         _flatten(op.as_sum_of_products(), factor, acc)
+    elif type(op) is CouplingOperator:
+        for pair, matrix in op.pair_blocks():
+            positions = tuple(acc.index(name) for name in pair)
+            shape = [acc.dimensions[name] for name in pair] * 2
+            acc.blocks.append((positions, factor * matrix.reshape(shape)))
     elif type(op) in (SumOperator, OneBodyOperator, PauliSumOperator):
         factor = factor * complex(op.prefactor)
         for term in cast(SumOperator, op).terms:
