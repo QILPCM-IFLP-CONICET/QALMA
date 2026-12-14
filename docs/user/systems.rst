@@ -110,6 +110,22 @@ Custom parameters are passed via the ``parms`` dictionary::
     model = model_from_alps_xml(name="Heisenberg", parms={"S": "1", "Jz": 1.0})
     graph = graph_from_alps_xml(name="square lattice", parms={"L": 4, "W": 4})
 
+Site coordinates
++++++++++++++++++
+
+The position of each site is stored in ``graph.nodes[name]["coords"]``. As in
+ALPS, the ``<COORDINATE>`` of a vertex of a unit cell is given in the basis of
+the lattice: in a triangular lattice, ``1/3 1/3`` is one third of the sum of
+the two basis vectors. Components beyond the dimension of the lattice (such as
+the second leg of a strip built over a chain) are Cartesian components.
+``graph.lattice`` also records the number of cells along each direction
+(``"extents"``) and the boundary conditions (``"boundary"``), which are needed
+to evaluate distances in periodic systems.
+
+A unit cell with a single vertex does not need coordinates. If a cell has
+several vertices without them, QALMA places them at reproducible random
+positions, only to draw the graph, and logs a warning.
+
 Fermionic models and qubits
 ---------------------------
 
