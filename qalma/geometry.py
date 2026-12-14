@@ -19,7 +19,6 @@ import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
-from numpy.random import rand
 from scipy.optimize import minimize
 
 from qalma.settings import LATTICE_LIB_FILE
@@ -244,6 +243,10 @@ def graph_from_alps_xml(
             for lat_entry in fl_desc.findall("./LATTICE"):
                 lattice = process_lattice(find_ref(lat_entry, lattices), parms)
 
+        # Size and boundary conditions, needed to evaluate distances
+        lattice["extents"] = list(extents)
+        lattice["boundary"] = list(bcs)
+
         # Build a list of cells
         assert isinstance(
             bcs, (tuple, list)
@@ -259,9 +262,7 @@ def graph_from_alps_xml(
                 coords = v_attr.get("coords", None)
                 if coords is not None:
                     v_attr = v_attr.copy()
-                    v_attr["coords"] = (
-                        sum(c * b for c, b in zip(cell, lattice_basis)) + coords
-                    )
+                    v_attr["coords"] = _cell_position(cell, lattice_basis, coords)
 
                 vertices[f"{vertex}{list(cell)}"] = v_attr
 
@@ -531,6 +532,25 @@ def graph_from_alps_xml(
     )
 
 
+def _cell_position(cell, basis: list, coords) -> np.ndarray:
+    """Cartesian position of a vertex of the unit cell placed at ``cell``.
+
+    As in ALPS, the coordinates of a vertex are given in the basis of the
+    lattice: the position is ``sum_k (cell[k] + coords[k]) * basis[k]``. The
+    components of ``coords`` beyond the dimension of the lattice (e.g. the
+    second leg of a strip built over a chain) are Cartesian components,
+    taken as they are.
+    """
+    dim = len(basis)
+    size = max([len(coords)] + [len(vector) for vector in basis])
+    position = np.zeros(size)
+    for k, vector in enumerate(basis):
+        component = cell[k] + (coords[k] if k < len(coords) else 0.0)
+        position[: len(vector)] += component * np.asarray(vector, dtype=float)
+    position[dim : len(coords)] += np.asarray(coords[dim:], dtype=float)
+    return position
+
+
 def _bond_type_index(bond_type, position: int) -> int:
     """Return the integer index of a bond type, used to weigh its coupling.
 
@@ -658,8 +678,9 @@ class GraphDescriptor:
         r"""Add coordinates to nodes without specified coordinates.
 
         For nodes of a lattice, the missing coordinates are built from the
-        unit cell and the Bravais basis (the position inside the unit cell is
-        chosen at random). For graphs without a lattice, the missing
+        cell and the Bravais basis (see
+        :meth:`_complete_lattice_coordinates`). For graphs without a lattice,
+        the missing
         coordinates are chosen by minimizing the energy
 
         .. math::
@@ -690,24 +711,7 @@ class GraphDescriptor:
         nodes = self.nodes
         lattice = self.lattice
         if lattice is not None:
-            basis = [np.array(b) for b in lattice["basis"]]
-            dim = len(basis[0])
-            local_coords: dict[str, np.ndarray | int] = {}
-            for name, n_attr in nodes.items():
-                if n_attr.get("coords", None) is not None:
-                    continue
-                n_attr = n_attr.copy()
-                nodes[name] = n_attr
-                if "[" in name:
-                    v_name, cell_str = name.split("[")
-                    cell = [int(c) for c in cell_str[:-1].strip().split(",")]
-                    l_coords = local_coords.get(v_name, rand(dim))
-                    local_coords[v_name] = l_coords
-                    n_attr["coords"] = (
-                        sum(c * b for c, b in zip(cell, basis)) + l_coords
-                    )
-                else:
-                    n_attr["coords"] = rand(dim)
+            self._complete_lattice_coordinates(seed)
             return
 
         free_names = [
@@ -768,6 +772,47 @@ class GraphDescriptor:
             n_attr["coords"] = coords
             nodes[name] = n_attr
 
+    def _complete_lattice_coordinates(self, seed: int):
+        """Fill the missing coordinates of the nodes of a lattice.
+
+        A unit cell with a single vertex without coordinates places it at the
+        origin of the cell. If several vertices have no coordinates, their
+        positions inside the cell are unknown: they are chosen at random (with
+        a fixed ``seed``, to draw the graph) and a warning is issued.
+        """
+        nodes = self.nodes
+        lattice = self.lattice
+        if lattice is None:
+            return
+        basis = [np.asarray(b, dtype=float) for b in lattice["basis"]]
+        dim = len(basis)
+        missing = [name for name, attr in nodes.items() if attr.get("coords") is None]
+        if not missing:
+            return
+        vertices = {name.split("[")[0] for name in nodes if "[" in name}
+        undeclared = sorted(
+            {name.split("[")[0] for name in missing if "[" in name},
+        )
+        rng = np.random.default_rng(seed)
+        offsets = {v: np.zeros(dim) for v in undeclared}
+        if undeclared and len(vertices) > 1:
+            offsets = {v: rng.random(dim) for v in undeclared}
+            logger.warning(
+                "The vertices %s of %s have no coordinates: the distances "
+                "between sites are not meaningful.",
+                undeclared,
+                self.name,
+            )
+        for name in missing:
+            n_attr = nodes[name].copy()
+            nodes[name] = n_attr
+            if "[" in name:
+                v_name, cell_str = name.split("[")
+                cell = [int(c) for c in cell_str[:-1].strip().split(",")]
+                n_attr["coords"] = _cell_position(cell, basis, offsets[v_name])
+            else:
+                n_attr["coords"] = rng.random(dim)
+
     def __repr__(self):
         """Build repr str."""
         result = (
@@ -802,8 +847,9 @@ class GraphDescriptor:
         edges = self.edges
 
         if self.lattice and self.lattice["dimension"] > 2:
+            n_axes = 3 if getattr(ax_mpl, "name", "") == "3d" else 2
             for name in self.nodes:
-                coords[name] = nodes[name]["coords"][:3]
+                coords[name] = nodes[name]["coords"][:n_axes]
 
         elif self.lattice and self.lattice["dimension"] == 1:
             for name in self.nodes:
@@ -856,7 +902,9 @@ class GraphDescriptor:
             if all(all(v in nodes for v in v_lst) for v_lst in loop)
         }
 
-        subgraph = GraphDescriptor(name, nodes, edges, loops)
+        subgraph = GraphDescriptor(
+            name, nodes, edges, loops, lattice=self.lattice, parms=self.parms
+        )
         self.subgraphs[node_set] = subgraph
         return subgraph
 
@@ -902,7 +950,14 @@ class GraphDescriptor:
         edges.update(other.edges)
         loops = self.loops.copy()
         loops.update(other.loops)
-        result = GraphDescriptor(f"{self.name}+{other.name}", nodes, edges, loops)
+        result = GraphDescriptor(
+            f"{self.name}+{other.name}",
+            nodes,
+            edges,
+            loops,
+            lattice=self.lattice if self.lattice == other.lattice else None,
+            parms=self.parms if self.parms == other.parms else None,
+        )
         result.subgraphs[frozenset(self.nodes)] = self
         result.subgraphs[frozenset(other.nodes)] = other
         return result

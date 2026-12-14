@@ -217,8 +217,8 @@
 </UNITCELL>
 
 <UNITCELL name="2band1d" dimension="1">
-  <VERTEX type="0"/>
-  <VERTEX type="1"/>
+  <VERTEX type="0"><COORDINATE>0 0</COORDINATE></VERTEX>
+  <VERTEX type="1"><COORDINATE>0 1</COORDINATE></VERTEX>
   <EDGE type="0"><SOURCE vertex="1" offset="0"/><TARGET vertex="2" offset="0"/></EDGE>
   <EDGE type="1"><SOURCE vertex="1" offset="0"/><TARGET vertex="1" offset="1"/></EDGE>
   <EDGE type="2"><SOURCE vertex="2" offset="0"/><TARGET vertex="2" offset="1"/></EDGE>
@@ -239,7 +239,7 @@
 
 <UNITCELL name="honeycomb" dimension="2">
   <VERTEX><COORDINATE>0 0</COORDINATE></VERTEX>
-  <VERTEX><COORDINATE>-0.288665771484375 0.5773468017578125</COORDINATE></VERTEX>
+  <VERTEX><COORDINATE>-1/3 2/3</COORDINATE></VERTEX>
 
   <EDGE type="0"><SOURCE vertex="1"/><TARGET vertex="2"/></EDGE>
   <EDGE type="1"><SOURCE vertex="2"/><TARGET vertex="1" offset="0 1"/></EDGE>
@@ -247,8 +247,8 @@
 </UNITCELL>
 
 <UNITCELL name="coupled ladders" dimension="2">
-  <VERTEX type="0"/>
-  <VERTEX type="0"/>
+  <VERTEX type="0"><COORDINATE>0 0</COORDINATE></VERTEX>
+  <VERTEX type="0"><COORDINATE>0 -0.5</COORDINATE></VERTEX>
   <EDGE type="0"><SOURCE vertex="1"/><TARGET vertex="1" offset="1 0"/></EDGE>
   <EDGE type="0"><SOURCE vertex="2"/><TARGET vertex="2" offset="1 0"/></EDGE>
   <EDGE type="1"><SOURCE vertex="1"/><TARGET vertex="2"/></EDGE>
@@ -711,7 +711,7 @@
 
 
 
-<UNITCELL name="NaTS" dimension="1" vertices="5">
+<UNITCELL name="NaTS" dimension="1" vertices="10">
   <VERTEX><COORDINATE>-.125   0</COORDINATE></VERTEX>
   <VERTEX><COORDINATE> 0     0.125</COORDINATE></VERTEX>
   <VERTEX><COORDINATE> 0.0   0.0</COORDINATE></VERTEX>
@@ -790,7 +790,7 @@
 <UNITCELL name="triangular strip" dimension="1">
   <!-- Dos sitios por celda: leg 0 (abajo) y leg 1 (arriba) -->
   <VERTEX><COORDINATE>0   0</COORDINATE></VERTEX>
-  <VERTEX><COORDINATE>-.71   .71</COORDINATE></VERTEX>
+  <VERTEX><COORDINATE>-0.5   sqrt(3)/2</COORDINATE></VERTEX>
  
   <!-- NN bonds: horizontal inferior -->
   <EDGE type="0"><SOURCE vertex="1" offset="0"/><TARGET vertex="1" offset="1"/></EDGE>

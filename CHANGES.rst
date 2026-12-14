@@ -114,6 +114,17 @@ API changes and removals
 Bug fixes
 +++++++++
 
+* Coordinates of the sites of lattices: the ``<COORDINATE>`` of the vertices of
+  a unit cell are now read in the basis of the lattice, as in ALPS, instead of
+  as Cartesian vectors (**user libraries** that relied on the previous reading
+  change). Over a 1D lattice, the translation between cells no longer shifts
+  the transverse components of a cell. Cells without coordinates no longer get
+  different positions on each run. The library now declares geometrically
+  regular coordinates for the honeycomb, triangular strip, 2 band chain and
+  coupled ladders lattices. Hamiltonians do not change.
+* ``graph.lattice`` records ``extents`` and ``boundary``, and subgraphs keep the
+  lattice and the parameters of the graph.
+
 * Operators and states: ``ProductDensityOperator * ProductDensityOperator``
   modified its operand and multiplied element by element; ``GibbsDensityOperator
   * number`` and ``state + state`` assumed a normalized generator;
