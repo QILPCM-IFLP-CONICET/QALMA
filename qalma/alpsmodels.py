@@ -9,6 +9,7 @@ The module also provides some helper functions.
 """
 
 import logging
+import re
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, Iterable, Optional, Tuple
 
@@ -276,6 +277,60 @@ def model_from_alps_xml(
             operators[name] = expr
         return operators
 
+    def process_pairterm(node, parms):
+        """Parse a ``<PAIRTERM>`` node into a term descriptor.
+
+        A node with the attribute ``ref`` uses the template of that name, a
+        ``<PAIRTERM>`` at the root of the library. Its attributes, parameters
+        and expression are replaced by the ones given in the node.
+        """
+        attrs, children, expr = {}, [], ""
+        nodes = [node]
+        ref = node.attrib.get("ref")
+        if ref is not None:
+            template = next(
+                (t for t in models.findall("./PAIRTERM") if t.get("name") == ref),
+                None,
+            )
+            if template is None:
+                raise ValueError(f"There is no <PAIRTERM> called {ref!r}.")
+            nodes = [template, node]
+        for current in nodes:
+            attrs.update(current.attrib)
+            children.extend(current)
+            expr = "".join(line.strip() for line in current.itertext()) or expr
+
+        merged = ET.Element("PAIRTERM", attrs)
+        merged.extend(children)
+        local_parms = {
+            key: val
+            for key, val in process_parms(merged, parms).items()
+            if val != parms.get(key, None)
+        }
+        site_parms = {
+            child.attrib["name"]: child.attrib.get("default")
+            for child in merged.findall("./SITEPARAMETER")
+        }
+        src = attrs.get("source", "i")
+        dst = attrs.get("target", "j")
+        expr = expr.replace("'", "_prima")
+        for pattern, token in (
+            (rf"{src}\s*,\s*{dst}", "@src_dst"),
+            (rf"{dst}\s*,\s*{src}", "@dst_src"),
+            (src, "@src"),
+            (dst, "@dst"),
+        ):
+            expr = re.sub(rf"(?<=\w)\(\s*{pattern}\s*\)", token, expr)
+
+        return {
+            "expr": expr,
+            "parms": local_parms,
+            "site parms": site_parms,
+            "sourcetype": attrs.get("sourcetype"),
+            "targettype": attrs.get("targettype"),
+            "rmax": attrs.get("rmax"),
+        }
+
     def process_global_operators(operators: dict, parms: dict):
         """Populate ``operators`` with all ``<GLOBALOPERATOR>`` nodes.
 
@@ -316,6 +371,11 @@ def model_from_alps_xml(
                 "bond terms": bond_terms,
                 "loop terms": loop_terms,
             }
+            pair_terms = [
+                process_pairterm(op, parms) for op in node.findall("./PAIRTERM")
+            ]
+            if pair_terms:
+                operators[name]["pair terms"] = pair_terms
         return operators
 
     def process_site_term(node, parms):
@@ -469,7 +529,7 @@ def model_from_alps_xml(
             }
 
         for op_node in node.findall("./OPERATOR"):
-            op_attrib = op_node.attrib
+            op_attrib = dict(op_node.attrib)
             name = op_attrib.pop("name")
             changing = {}
             for op_change in op_node.findall("./CHANGE"):
@@ -592,6 +652,9 @@ def model_from_alps_xml(
             "bond terms": bond_terms,
             "loop terms": loop_terms,
         }
+        pair_terms = [process_pairterm(op, parms) for op in ham.findall("./PAIRTERM")]
+        if pair_terms:
+            basis.global_ops["Hamiltonian"]["pair terms"] = pair_terms
         basis.parms.update(parms)
         return basis
 

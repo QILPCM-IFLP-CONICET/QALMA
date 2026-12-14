@@ -76,3 +76,41 @@ subspaces; see their documentation, and the section on projections of the
 .. seealso::
 
    :doc:`/api/qalma`, :doc:`/api/projections`
+
+Long-range interactions
+-----------------------
+
+ALPS only couples the sites linked by a bond. QALMA adds the ``<PAIRTERM>``
+element, which couples every unordered pair of sites, chosen by their type::
+
+    <PAIRTERM name="coulomb density" source="i" target="j">
+      <PARAMETER name="Vc" default="0"/>
+      <SITEPARAMETER name="q" default="1"/>
+      Vc*q(i)*q(j)/r*n(i)*n(j)
+    </PAIRTERM>
+
+A term at the root of the library is a template, used in a ``<HAMILTONIAN>``
+or a ``<GLOBALOPERATOR>`` with ``<PAIRTERM ref="coulomb density"/>``. The
+library defines ``dipolar``, ``coulomb density`` and ``yukawa density``.
+
+The expression can use:
+
+* ``r``, ``dx``, ``dy``, ``dz``, ``nx``, ``ny``, ``nz``: distance,
+  displacement from the source to the target and its unit vector, along the
+  Cartesian axes (also the spin axes).
+* ``q(i)``: the value of the site parameter ``q`` on the site ``i``, taken from
+  the node of the graph (``graph.nodes[name]["q"]``, or a ``<PARAMETER>`` of
+  the ``<VERTEX>``), else from the parameter ``q0``, ``q1``, ... of its site
+  type, else from the parameter ``q``, else from the default.
+
+The attributes ``sourcetype`` and ``targettype`` restrict the types of the two
+sites, and ``rmax`` the distance between them. If two sites can play both
+roles, the term must be invariant under their exchange. The sum has no factor
+:math:`1/2`, and adds to the bond terms.
+
+The positions of the sites must be given by the graph, and only open boundary
+conditions are implemented. Versions of QALMA without this extension ignore
+``<PAIRTERM>`` elements.
+
+Since the number of pairs grows as :math:`N^2`, so do the size of the
+operators and, faster, the cost of the MPS methods.

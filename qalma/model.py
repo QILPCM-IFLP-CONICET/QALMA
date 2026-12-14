@@ -66,6 +66,39 @@ def _reduce_parameters(parms: dict) -> dict:
     return reduced
 
 
+# Names with a fixed meaning in the expressions of the pair terms.
+_RESERVED_NAMES = frozenset(
+    ("r", "dx", "dy", "dz", "nx", "ny", "nz", "e", "pi", "type", "coords")
+)
+
+
+def _site_positions(graph: GraphDescriptor) -> Dict[str, np.ndarray]:
+    """Positions of the sites as 3D vectors, to evaluate long-range terms."""
+    lattice = graph.lattice
+    if lattice is not None:
+        if "boundary" not in lattice:
+            raise ValueError(
+                "The graph does not record its boundary conditions: build it again."
+            )
+        if "periodic" in lattice["boundary"]:
+            raise NotImplementedError(
+                "Long-range terms are not implemented for periodic boundary "
+                "conditions."
+            )
+    positions = {}
+    for name, attr in graph.nodes.items():
+        coords = attr.get("coords")
+        if coords is None or attr.get("generated_coords"):
+            raise ValueError(
+                f"The position of the site {name} is not defined: give coordinates "
+                "to the vertices of the graph."
+            )
+        position = np.zeros(3)
+        position[: len(coords)] = coords
+        positions[name] = position
+    return positions
+
+
 class FermionicSignWarning(UserWarning):
     """Warn that a model with fermionic operators is treated as bosonic.
 
@@ -1243,48 +1276,6 @@ class SystemDescriptor:
         # pylint: disable=import-outside-toplevel
         from qalma.operators import ScalarOperator, SumOperator
 
-        def process_edge(e_expr, bond, model, t_parm, bond_names):
-            """Evaluate the bond expression ``e_expr`` on the edge ``bond``.
-
-            ``bond_names`` are the names of the bond operators used by the
-            expression: the other ones of the model are not evaluated.
-            """
-            edge_type, src, dst = bond
-            e_parms = dict(t_parm)
-            for op_idx in ([src, "src"], [dst, "dst"]):
-                e_parms.update(
-                    {
-                        f"{key}__{op_idx[1]}": val
-                        for key, val in self.operators["site_operators"][
-                            op_idx[0]
-                        ].items()
-                    }
-                )
-
-            # Try to compute using only site terms
-
-            term_op = eval_expr(e_expr, e_parms)
-            if not isinstance(term_op, str):
-                return term_op
-
-            # Try now adding the bond operators
-            for name_bop in bond_names:
-                self.bond_operator(name_bop, src, dst)
-                # Fermionic signs come from the Jordan-Wigner mapping when the
-                # system is split into qubits (see ``FermionicSignWarning``).
-                self.bond_operator(name_bop, dst, src)
-
-            # The bond operators of this edge: those built from ``src`` to
-            # ``dst`` and, with precedence, those built from ``dst`` to ``src``.
-            bond_cache = self.operators["bond_operators"]
-            for name_bop in model.bond_ops:
-                for key in ((name_bop, src, dst), (name_bop, dst, src)):
-                    val = bond_cache.get(key)
-                    if val is not None:
-                        e_parms[f"{name_bop}__src_dst"] = val
-
-            return eval_expr(e_expr, e_parms)
-
         expr = term_spec["expr"]
         term_type = term_spec.get("type", None)
         t_parm = {}
@@ -1311,8 +1302,8 @@ class SystemDescriptor:
                 }
             )
             for src, dst in edges:
-                term_op = process_edge(
-                    e_expr, (edge_type, src, dst), model, edge_parm, bond_names
+                term_op = self._evaluate_on_pair(
+                    e_expr, src, dst, model, edge_parm, bond_names
                 )
                 if isinstance(term_op, str):
                     raise ValueError(
@@ -1326,6 +1317,186 @@ class SystemDescriptor:
         if len(result_terms) == 1:
             return result_terms[0]
         return SumOperator(tuple(result_terms), self, True)
+
+    def _evaluate_on_pair(self, e_expr, src, dst, model, t_parm, bond_names):
+        """Evaluate the expression ``e_expr`` on the pair of sites ``src, dst``.
+
+        ``bond_names`` are the names of the bond operators used by the
+        expression: the other ones of the model are not evaluated.
+        """
+        e_parms = dict(t_parm)
+        for op_idx in ([src, "src"], [dst, "dst"]):
+            e_parms.update(
+                {
+                    f"{key}__{op_idx[1]}": val
+                    for key, val in self.operators["site_operators"][op_idx[0]].items()
+                }
+            )
+
+        # Try to compute using only site terms
+        term_op = eval_expr(e_expr, e_parms)
+        if not isinstance(term_op, str):
+            return term_op
+
+        # Try now adding the bond operators
+        for name_bop in bond_names:
+            self.bond_operator(name_bop, src, dst)
+            # Fermionic signs come from the Jordan-Wigner mapping when the
+            # system is split into qubits (see ``FermionicSignWarning``).
+            self.bond_operator(name_bop, dst, src)
+
+        # The bond operators of this pair: those built from ``src`` to
+        # ``dst`` and, with precedence, those built from ``dst`` to ``src``.
+        bond_cache = self.operators["bond_operators"]
+        for name_bop in model.bond_ops:
+            for key in ((name_bop, src, dst), (name_bop, dst, src)):
+                val = bond_cache.get(key)
+                if val is not None:
+                    e_parms[f"{name_bop}__src_dst"] = val
+
+        return eval_expr(e_expr, e_parms)
+
+    def pair_term_from_descriptor(self, term_spec, graph, model, parms):
+        """Build a long-range term, which couples pairs of sites by their type.
+
+        The expression is evaluated once for each unordered pair of sites of
+        the required types, with the variables ``r``, ``dx``, ``dy``, ``dz``,
+        ``nx``, ``ny`` and ``nz`` of the displacement from the source to the
+        target, and the site parameters of both.
+
+        Raises
+        ------
+        NotImplementedError
+            If the lattice has periodic boundary conditions.
+        ValueError
+            If the positions of the sites are not defined, the expression
+            cannot be evaluated, or it is not invariant under the exchange of
+            two sites that can play both roles.
+        """
+        # pylint: disable=import-outside-toplevel
+        from qalma.operators import ScalarOperator, SumOperator
+
+        positions = _site_positions(graph)
+        t_parm = dict(term_spec.get("parms", {}))
+        t_parm.update(parms or {})
+        t_parm = _reduce_parameters(t_parm)
+
+        site_parms = term_spec.get("site parms", {})
+        reserved = sorted(_RESERVED_NAMES.intersection(site_parms))
+        if reserved:
+            raise ValueError(f"{reserved} cannot be used as site parameters.")
+
+        expr = term_spec["expr"]
+        used_names = set(re.findall(r"\b([A-Za-z_]\w*)@", expr))
+        bond_names = [name for name in model.bond_ops if name in used_names]
+        e_expr = expr.replace("@", "__")
+
+        rmax = term_spec.get("rmax")
+        if rmax is not None:
+            rmax = eval_expr(rmax, t_parm)
+            if rmax is None or isinstance(rmax, str):
+                raise ValueError(f"The range <<{rmax}>> could not be evaluated.")
+
+        def site_values(node_name):
+            """The site parameters of the node ``node_name``."""
+            node = graph.nodes[node_name]
+            values = {}
+            for name, default in site_parms.items():
+                if name in self.operators["site_operators"][node_name]:
+                    raise ValueError(
+                        f"<<{name}>> is both a site operator and a site parameter."
+                    )
+                candidates = (
+                    node.get(name),
+                    (parms or {}).get(f"{name}{node['type']}"),
+                    (parms or {}).get(name),
+                    default,
+                )
+                value = next((v for v in candidates if v is not None), None)
+                value = eval_expr(value, t_parm)
+                if value is None or isinstance(value, str):
+                    raise ValueError(
+                        f"The site parameter <<{name}>> of {node_name} is not defined."
+                    )
+                values[name] = value
+            return values
+
+        def evaluate(src, dst, delta, src_values, dst_values):
+            """Evaluate the term for the source ``src`` and the target ``dst``."""
+            distance = float(np.linalg.norm(delta))
+            if distance == 0:
+                raise ValueError(f"The sites {src} and {dst} are at the same place.")
+            pair_parm = dict(t_parm)
+            pair_parm["r"] = distance
+            for axis, component in zip("xyz", delta):
+                pair_parm[f"d{axis}"] = float(component)
+                pair_parm[f"n{axis}"] = float(component) / distance
+            for suffix, values in (("src", src_values), ("dst", dst_values)):
+                pair_parm.update(
+                    {f"{name}__{suffix}": val for name, val in values.items()}
+                )
+            result = self._evaluate_on_pair(
+                e_expr, src, dst, model, pair_parm, bond_names
+            )
+            if result is None or isinstance(result, str):
+                raise ValueError(
+                    f"Pair term <<{expr}>> could not be evaluated on ({src}, {dst})."
+                )
+            if isinstance(result, (int, float, complex, np.number)):
+                return ScalarOperator(result, self)
+            return result
+
+        def check_exchange_symmetry(src, dst):
+            """Compare the term with the one with the two sites exchanged.
+
+            A generic displacement and generic site parameters are used.
+            """
+            delta = np.array([0.31, -0.57, 0.76])
+            first = {name: 1.3 for name in site_parms}
+            second = {name: 0.6 for name in site_parms}
+            direct = evaluate(src, dst, delta, first, second)
+            exchanged = evaluate(dst, src, -delta, second, first)
+            block = self.site_qubits[src] + self.site_qubits[dst]
+            matrix = direct.to_qutip(block).full()
+            error = np.abs(matrix - exchanged.to_qutip(block).full()).max()
+            if error > 1e-10 * max(1.0, np.abs(matrix).max()):
+                raise ValueError(
+                    f"Pair term <<{expr}>> is not invariant under the exchange of "
+                    "the two sites: restrict it with different sourcetype and "
+                    "targettype."
+                )
+
+        source_type = term_spec.get("sourcetype")
+        target_type = term_spec.get("targettype")
+
+        def allowed(node_name, node_type):
+            return node_type is None or graph.nodes[node_name]["type"] == node_type
+
+        checked = set()
+        terms = []
+        for site_a, site_b in itertools.combinations(graph.nodes, 2):
+            direct = allowed(site_a, source_type) and allowed(site_b, target_type)
+            reverse = allowed(site_b, source_type) and allowed(site_a, target_type)
+            if not (direct or reverse):
+                continue
+            src, dst = (site_a, site_b) if direct else (site_b, site_a)
+            if direct and reverse:
+                types = (graph.nodes[src]["type"], graph.nodes[dst]["type"])
+                if types not in checked:
+                    check_exchange_symmetry(src, dst)
+                    checked.add(types)
+            delta = positions[dst] - positions[src]
+            if rmax is not None and np.linalg.norm(delta) > rmax * (1 + 1e-10):
+                continue
+            term = evaluate(src, dst, delta, site_values(src), site_values(dst))
+            if term:
+                terms.append(term)
+
+        if not terms:
+            return ScalarOperator(0.0, self)
+        if len(terms) == 1:
+            return terms[0]
+        return SumOperator(tuple(terms), self, True)
 
     def loop_term_from_descriptor(self, term_spec, graph, model, parms):
         """Build loop term from aloop term specification."""
@@ -1457,7 +1628,15 @@ class SystemDescriptor:
             self._unavailable_global_ops.add(name)
             return None
 
-        interaction_terms = bond_terms + loop_terms
+        # Long-range terms. Their errors are not caught: an operator without
+        # them would be silently wrong.
+        pair_terms = tuple(
+            self.pair_term_from_descriptor(term_spec, graph, model, parms)
+            for term_spec in op_descr.get("pair terms", ())
+        )
+        pair_terms = tuple(term for term in pair_terms if term)
+
+        interaction_terms = bond_terms + loop_terms + pair_terms
         if self.qubit_representation:
             result = self.combine_split_terms(site_terms + interaction_terms)
             self.operators["global_operators"][name] = result

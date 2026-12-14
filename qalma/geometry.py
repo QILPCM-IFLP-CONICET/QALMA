@@ -512,6 +512,10 @@ def graph_from_alps_xml(
         v_attributes = node.attrib
         v_attributes["type"] = v_attributes.get("type", "0")
         v_attributes["coords"] = None
+        # Site parameters of the vertex, used by the long-range terms
+        for parameter in node.findall("./PARAMETER"):
+            name_parm = parameter.attrib["name"].replace("'", "_prima")
+            v_attributes[name_parm] = parameter.attrib["default"]
         for coord_desc in node.findall("./COORDINATE"):
             v_attributes["coords"] = process_coordinates(coord_desc.text, node_parms)
         return v_attributes
@@ -770,6 +774,8 @@ class GraphDescriptor:
         for name, coords in zip(free_names, start):
             n_attr = nodes[name].copy()
             n_attr["coords"] = coords
+            # A layout to draw the graph, not the physical positions
+            n_attr["generated_coords"] = True
             nodes[name] = n_attr
 
     def _complete_lattice_coordinates(self, seed: int):
@@ -795,7 +801,8 @@ class GraphDescriptor:
         )
         rng = np.random.default_rng(seed)
         offsets = {v: np.zeros(dim) for v in undeclared}
-        if undeclared and len(vertices) > 1:
+        unknown = bool(undeclared) and len(vertices) > 1
+        if unknown:
             offsets = {v: rng.random(dim) for v in undeclared}
             logger.warning(
                 "The vertices %s of %s have no coordinates: the distances "
@@ -810,8 +817,11 @@ class GraphDescriptor:
                 v_name, cell_str = name.split("[")
                 cell = [int(c) for c in cell_str[:-1].strip().split(",")]
                 n_attr["coords"] = _cell_position(cell, basis, offsets[v_name])
+                if unknown:
+                    n_attr["generated_coords"] = True
             else:
                 n_attr["coords"] = rng.random(dim)
+                n_attr["generated_coords"] = True
 
     def __repr__(self):
         """Build repr str."""

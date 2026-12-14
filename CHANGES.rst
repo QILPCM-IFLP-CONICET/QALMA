@@ -11,7 +11,13 @@ Unreleased
 New features
 ++++++++++++
 
-+* Expectation values of a ``QuadraticFormOperator`` in product states, and the
+* Long-range interactions: the ``<PAIRTERM>`` element (an extension of the ALPS
+  format) couples pairs of sites chosen by their type, with expressions that
+  depend on the displacement between the sites and on site parameters. The
+  library adds the ``dipolar``, ``coulomb density`` and ``yukawa density``
+  terms and the models ``dipolar spin``, ``coulomb boson Hubbard`` and
+  ``yukawa boson Hubbard``. Only open boundary conditions for now.
+* Expectation values of a ``QuadraticFormOperator`` in product states, and the
   variance used by ``compute_t_score`` and ``compute_variance``, are computed
   from one-site averages, without expanding the squares. The cost of the
   variance is linear in the number of sites. ``compute_t_score`` and
@@ -118,6 +124,9 @@ API changes and removals
 
 Bug fixes
 +++++++++
+
+* A basis with two site types referring to the same ``<SITEBASIS>`` could not be
+  loaded.
 
 * Coordinates of the sites of lattices: the ``<COORDINATE>`` of the vertices of
   a unit cell are now read in the basis of the lattice, as in ALPS, instead of
