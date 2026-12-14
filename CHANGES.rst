@@ -17,6 +17,9 @@ New features
   library adds the ``dipolar``, ``coulomb density`` and ``yukawa density``
   terms and the models ``dipolar spin``, ``coulomb boson Hubbard`` and
   ``yukawa boson Hubbard``. Only open boundary conditions for now.
+* The variance used by ``compute_t_score`` and ``compute_variance`` in product
+  states takes a time linear in the number of terms for one and two-body
+  operators (it grew as :math:`N^3` for all-to-all interactions).
 * Expectation values of a ``QuadraticFormOperator`` in product states, and the
   variance used by ``compute_t_score`` and ``compute_variance``, are computed
   from one-site averages, without expanding the squares. The cost of the

@@ -24,7 +24,7 @@ from qalma.operators.states import ProductDensityOperator
 from qalma.operators.states.gibbs import GibbsProductDensityOperator
 from qalma.operators.states.quadratic_expect import quadratic_form_variance
 from qalma.projections import n_body_projection
-from qalma.qutip_tools.tools import safe_exp_and_normalize
+from qalma.qutip_tools.tools import _to_array, safe_exp_and_normalize
 from qalma.settings import DEFAULT_MAX_NUMBER_OF_FIELDS, QALMA_TOLERANCE
 
 from .product_kernel import ProductStateKernel, SearchState, UnsupportedOperatorError
@@ -271,10 +271,11 @@ def _local_variance(sigma: ProductDensityOperator, f_hat: Operator) -> float:
     :math:`S_a`, the variance is
     :math:`\sum_{a,b}\left(\langle t_a t_b\rangle-\langle t_a\rangle\langle t_b\rangle\right)`,
     and the covariance vanishes exactly in a product state when
-    :math:`S_a\cap S_b=\emptyset`. Only the pairs of terms that share a
-    site are evaluated, so both the time and the memory scale linearly with
-    the number of sites for short-range ``f_hat`` (squaring the whole sum
-    scales quadratically).
+    :math:`S_a\cap S_b=\emptyset`. Sums of one and two-body terms are handled
+    by :func:`_two_body_variance`, at a cost linear in the number of terms.
+    Otherwise only the pairs of terms that share a site are evaluated, so both
+    the time and the memory scale linearly with the number of sites for
+    short-range ``f_hat`` (squaring the whole sum scales quadratically).
     """
     if isinstance(f_hat, QuadraticFormOperator):
         variance = quadratic_form_variance(sigma, f_hat)
@@ -282,6 +283,9 @@ def _local_variance(sigma: ProductDensityOperator, f_hat: Operator) -> float:
             return variance
         f_hat = f_hat.as_sum_of_products()
     terms = _flatten_sum(f_hat)
+    variance = _two_body_variance(sigma, terms)
+    if variance is not None:
+        return variance
     by_site: Dict[Any, list] = {}
     for idx, term in enumerate(terms):
         for site in term.acts_over():
@@ -296,6 +300,69 @@ def _local_variance(sigma: ProductDensityOperator, f_hat: Operator) -> float:
     for i, j in pairs:
         var += complex(sigma.expect(terms[i] * terms[j])) - means[i] * means[j]
     return float(np.real(var))
+
+
+def _two_body_variance(sigma: ProductDensityOperator, terms: list) -> Optional[float]:
+    r"""Variance in a product state of a sum of one and two-body terms.
+
+    The part of each two-site block ``h_ij`` which averages to zero on both
+    sites,
+
+    .. math::
+
+        B_{ij} = h_{ij} - a_i - a_j + \langle h_{ij}\rangle,
+        \qquad a_i={\rm Tr}_j[\sigma_j h_{ij}],
+
+    is uncorrelated with the one-site operators and with the other pairs, so
+    :math:`\operatorname{Var}=\sum_i {\rm Var}(h_i+\sum_j a_i)
+    +\sum_{i<j}\langle B_{ij}^2\rangle`.
+    The cost is linear in the number of terms, while evaluating the pairs of
+    terms that share a site grows as :math:`N^3` for all-to-all interactions.
+
+    Return ``None`` if some term acts on more than two sites.
+    """
+    by_support: Dict[tuple, list] = {}
+    for term in terms:
+        support = tuple(sorted(term.acts_over()))
+        if len(support) > 2:
+            return None
+        if support:
+            by_support.setdefault(support, []).append(term)
+
+    rhos: Dict[str, np.ndarray] = {}
+    local: Dict[str, np.ndarray] = {}
+
+    def rho(site):
+        if site not in rhos:
+            rhos[site] = _to_array(sigma.site_factors[site])
+        return rhos[site]
+
+    def add_local(site, matrix):
+        local[site] = local[site] + matrix if site in local else matrix
+
+    variance: complex = 0.0
+    for support, members in by_support.items():
+        matrix = sum(term.to_qutip(support).full() for term in members)
+        if len(support) == 1:
+            add_local(support[0], matrix)
+            continue
+        rho_i, rho_j = rho(support[0]), rho(support[1])
+        dim_i, dim_j = rho_i.shape[0], rho_j.shape[0]
+        block = matrix.reshape(dim_i, dim_j, dim_i, dim_j)
+        a_i = np.einsum("abcd,db->ac", block, rho_j)
+        a_j = np.einsum("abcd,ca->bd", block, rho_i)
+        add_local(support[0], a_i)
+        add_local(support[1], a_j)
+        mean = np.einsum("ab,ba->", rho_i, a_i)
+        fluct = matrix - np.kron(a_i, np.eye(dim_j)) - np.kron(np.eye(dim_i), a_j)
+        fluct += mean * np.eye(dim_i * dim_j)
+        variance += np.einsum("ij,ji->", np.kron(rho_i, rho_j) @ fluct, fluct)
+
+    for site, matrix in local.items():
+        rho_i = rho(site)
+        delta = matrix - np.einsum("ab,ba->", rho_i, matrix) * np.eye(len(rho_i))
+        variance += np.einsum("ij,ji->", rho_i @ delta, delta)
+    return float(np.real(variance))
 
 
 def compute_free_energy(
