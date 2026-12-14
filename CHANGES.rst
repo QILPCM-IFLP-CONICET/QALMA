@@ -11,6 +11,8 @@ Unreleased
 New features
 ++++++++++++
 
+* The lattice library adds the ``pyrochlore lattice`` (four sites per cell of
+  the face-centered cubic lattice, ``4 L^3`` sites).
 * Long-range interactions: the ``<PAIRTERM>`` element (an extension of the ALPS
   format) couples pairs of sites chosen by their type, with expressions that
   depend on the displacement between the sites and on site parameters. The
@@ -132,6 +134,12 @@ API changes and removals
 Bug fixes
 +++++++++
 
+* Lattices built over the face-centered cubic, body-centered cubic or
+  hexagonal Bravais lattices could not be loaded (``SyntaxError``) because of
+  repeated blanks in the lattice library.
+* The basis vectors of the ``oblique lattice`` and ``centered rectangular
+  lattice`` Bravais lattices were wrong (**lattices defined over them** get
+  new coordinates).
 * A basis with two site types referring to the same ``<SITEBASIS>`` could not be
   loaded.
 

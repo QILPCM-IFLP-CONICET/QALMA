@@ -1,11 +1,14 @@
 """Positions of the sites of the lattices of the library."""
 
 import itertools
+import xml.etree.ElementTree as ET
+from collections import Counter
 
 import numpy as np
 import pytest
 
 from qalma import graph_from_alps_xml
+from qalma.settings import LATTICE_LIB_FILE
 
 PARMS = {"L": 4, "W": 4, "H": 4, "a": 1, "b": 1, "c": 1}
 
@@ -37,6 +40,7 @@ def _distance(graph, src, dst):
         ("triangular lattice", {"0": 1}),
         ("simple cubic lattice", {"0": 1}),
         ("Kagome lattice", {"0": 0.5}),
+        ("pyrochlore lattice", {"0": np.sqrt(2) / 4}),
         ("honeycomb lattice", {t: 1 / np.sqrt(3) for t in "012"}),
         ("triangular strip open", {t: 1 for t in "0123"}),
         ("triangular strip periodic", {t: 1 for t in "0123"}),
@@ -84,3 +88,43 @@ def test_boundary_data_and_subgraph():
         assert np.array_equal(
             subgraph.nodes[site]["coords"], graph.nodes[site]["coords"]
         )
+
+
+def test_pyrochlore_connectivity():
+    graph = _build("pyrochlore lattice", L=3, W=3, H=3)
+    bonds = [bond for edges in graph.edges.values() for bond in edges]
+    assert len(graph.nodes) == 4 * 3**3
+    assert len({frozenset(bond) for bond in bonds}) == len(bonds) == 12 * 3**3
+    degrees = Counter(site for bond in bonds for site in bond)
+    assert set(degrees.values()) == {6}
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        lattice.get("name")
+        for lattice in ET.parse(LATTICE_LIB_FILE).getroot().findall("LATTICE")
+        if lattice.get("dimension") != "0"
+    ],
+)
+def test_reciprocal_basis(name, tmp_path):
+    """Every Bravais lattice of the library loads, with a_i . b_j = 2 pi delta_ij."""
+    root = ET.parse(LATTICE_LIB_FILE).getroot()
+    dim = int(root.find(f"LATTICE[@name='{name}']").get("dimension"))
+    extents = "".join(f'<EXTENT dimension="{d + 1}" size="2"/>' for d in range(dim))
+    cell = {1: "simple1d", 2: "simple2d", 3: "simple3d"}[dim]
+    root.append(
+        ET.fromstring(
+            f'<LATTICEGRAPH name="test"><FINITELATTICE><LATTICE ref="{name}"/>'
+            f'{extents}<BOUNDARY type="periodic"/></FINITELATTICE>'
+            f'<UNITCELL ref="{cell}"/></LATTICEGRAPH>'
+        )
+    )
+    path = tmp_path / "lattices.xml"
+    ET.ElementTree(root).write(path)
+    lattice = graph_from_alps_xml(
+        str(path), name="test", parms={"a": 1.0, "b": 2.0, "c": 3.0}
+    ).lattice
+    direct = np.array(lattice["basis"], dtype=float)[:, :dim]
+    reciprocal = np.array(lattice["reciprocal_basis"], dtype=float)[:, :dim]
+    assert np.allclose(direct @ reciprocal.T, 2 * np.pi * np.eye(dim))

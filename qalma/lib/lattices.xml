@@ -37,16 +37,16 @@
 <LATTICE name="centered rectangular lattice" dimension="2">
   <PARAMETER name="a" default="1"/>
   <PARAMETER name="b" default="1"/>
-  <BASIS><VECTOR>a 0</VECTOR><VECTOR>sqrt(b*b-a*a/4) a/2</VECTOR></BASIS>
-  <RECIPROCALBASIS><VECTOR>a 0</VECTOR><VECTOR>sqrt(b*b-a*a/4) a/2</VECTOR></RECIPROCALBASIS>
+  <BASIS><VECTOR>a 0</VECTOR><VECTOR>a/2 sqrt(b*b-a*a/4)</VECTOR></BASIS>
+  <RECIPROCALBASIS><VECTOR>2*pi/a -pi/sqrt(b*b-a*a/4)</VECTOR><VECTOR>0 2*pi/sqrt(b*b-a*a/4)</VECTOR></RECIPROCALBASIS>
 </LATTICE>
 
 <LATTICE name="oblique lattice" dimension="2">
   <PARAMETER name="a" default="1"/>
   <PARAMETER name="b" default="1"/>
-  <PARAMETER name="phi" default="Pi/2"/>
-  <BASIS><VECTOR>a 0</VECTOR><VECTOR>b*sin(phi) b*cos(phi)</VECTOR></BASIS>
-  <RECIPROCALBASIS><VECTOR>2*pi/a -2*pi/a/tan(phi)</VECTOR><VECTOR>0 2*pi/b/cos(phi)</VECTOR></RECIPROCALBASIS>
+  <PARAMETER name="phi" default="pi/2"/>
+  <BASIS><VECTOR>a 0</VECTOR><VECTOR>b*cos(phi) b*sin(phi)</VECTOR></BASIS>
+  <RECIPROCALBASIS><VECTOR>2*pi/a -2*pi/a/tan(phi)</VECTOR><VECTOR>0 2*pi/b/sin(phi)</VECTOR></RECIPROCALBASIS>
 </LATTICE>
 
 <LATTICE name="simple cubic lattice" dimension="3">
@@ -647,6 +647,40 @@
     <BOUNDARY type="periodic"/>
   </FINITELATTICE>
   <UNITCELL ref="Kagome"/>
+</LATTICEGRAPH>
+
+<UNITCELL name="pyrochlore" dimension="3" vertices="4">
+  <!-- Sites at the midpoints of the FCC primitive vectors. Each site belongs
+       to a tetrahedron inside the cell and to one shared between cells. -->
+  <VERTEX><COORDINATE>0 0 0</COORDINATE></VERTEX>
+  <VERTEX><COORDINATE>1/2 0 0</COORDINATE></VERTEX>
+  <VERTEX><COORDINATE>0 1/2 0</COORDINATE></VERTEX>
+  <VERTEX><COORDINATE>0 0 1/2</COORDINATE></VERTEX>
+  <EDGE type="0"><SOURCE vertex="1"/><TARGET vertex="2"/></EDGE>
+  <EDGE type="0"><SOURCE vertex="1"/><TARGET vertex="3"/></EDGE>
+  <EDGE type="0"><SOURCE vertex="1"/><TARGET vertex="4"/></EDGE>
+  <EDGE type="0"><SOURCE vertex="2"/><TARGET vertex="3"/></EDGE>
+  <EDGE type="0"><SOURCE vertex="2"/><TARGET vertex="4"/></EDGE>
+  <EDGE type="0"><SOURCE vertex="3"/><TARGET vertex="4"/></EDGE>
+  <EDGE type="0"><SOURCE vertex="1"/><TARGET vertex="2" offset="-1 0 0"/></EDGE>
+  <EDGE type="0"><SOURCE vertex="1"/><TARGET vertex="3" offset="0 -1 0"/></EDGE>
+  <EDGE type="0"><SOURCE vertex="1"/><TARGET vertex="4" offset="0 0 -1"/></EDGE>
+  <EDGE type="0"><SOURCE vertex="2"/><TARGET vertex="3" offset="1 -1 0"/></EDGE>
+  <EDGE type="0"><SOURCE vertex="2"/><TARGET vertex="4" offset="1 0 -1"/></EDGE>
+  <EDGE type="0"><SOURCE vertex="3"/><TARGET vertex="4" offset="0 1 -1"/></EDGE>
+</UNITCELL>
+
+<LATTICEGRAPH name="pyrochlore lattice">
+  <FINITELATTICE>
+    <LATTICE ref="face-centered cubic lattice"/>
+    <PARAMETER name="W" default="L"/>
+    <PARAMETER name="H" default="W"/>
+    <EXTENT dimension="1" size="L"/>
+    <EXTENT dimension="2" size="W"/>
+    <EXTENT dimension="3" size="H"/>
+    <BOUNDARY type="periodic"/>
+  </FINITELATTICE>
+  <UNITCELL ref="pyrochlore"/>
 </LATTICEGRAPH>
 
 <LATTICEGRAPH name = "honeycomb lattice">

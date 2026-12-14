@@ -133,7 +133,7 @@ def graph_from_alps_xml(
 
         """
         if text:
-            coords_expr = [c for c in text.split(" ") if c != ""]
+            coords_expr = text.split()
             try:
                 values = parms if node_parms is None else node_parms
                 return [eval_expr(c.strip(), values) for c in coords_expr]
@@ -195,9 +195,7 @@ def graph_from_alps_xml(
 
         for b_desc in node.findall("./RECIPROCALBASIS"):
             for vec in b_desc.findall("./VECTOR"):
-                coords = [
-                    eval_expr(coord.strip(), parms) for coord in vec.text.split(" ")
-                ]
+                coords = process_coordinates(vec.text, parms)
                 reciprocal_basis.append(coords)
 
         return lattice
@@ -376,8 +374,8 @@ def graph_from_alps_xml(
             e_tgt = tgt_items.get("vertex", e_tgt)
             e_offset_tgt = tgt_items.get("offset", e_offset_tgt)
 
-        e_offset_src = e_offset_src.split(" ") if e_offset_src else dimension * ["0"]
-        e_offset_tgt = e_offset_tgt.split(" ") if e_offset_tgt else dimension * ["0"]
+        e_offset_src = e_offset_src.split() if e_offset_src else dimension * ["0"]
+        e_offset_tgt = e_offset_tgt.split() if e_offset_tgt else dimension * ["0"]
         e_offset_src = [int(c) for c in e_offset_src]
         e_offset_tgt = [int(c) for c in e_offset_tgt]
 
@@ -450,9 +448,7 @@ def graph_from_alps_xml(
         for node in l_desc.findall("./NODE"):
             node_items = node.attrib
             l_src = node_items.get("vertex", "")
-            l_offset = [
-                int(c) for c in node_items.get("offset", "").split(" ") if c != ""
-            ]
+            l_offset = [int(c) for c in node_items.get("offset", "").split()]
             l_offset = l_offset + (dimension - len(l_offset)) * [0]
             nodes.append({"vertex": l_src, "offset": l_offset})
 
