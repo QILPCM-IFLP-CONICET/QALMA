@@ -118,7 +118,10 @@ the data layer of QuTiP used for the matrix in memory.
 In a system whose sites are split (fermionic models through the
 Jordan-Wigner transformation, see :doc:`systems`), the table of sites lists
 the subsites, like ``1[0]:Nup`` or ``1[0]:Sz``, and their local bases are
-the entries of ``extra_site_basis``. The nodes of the graph are the physical sites. If the
+the entries of ``extra_site_basis``. The nodes of the graph are the physical sites.
+They are listed in the order of the system, and ``graph`` has the key
+``chain_order`` (``true``) if that order was chosen with ``site_order`` (see
+:ref:`site_order`). If the
 split was forced or disabled when the system was built, ``spec`` has the key
 ``qubit_split`` (``true`` or ``false``); otherwise QALMA decides it again
 from the model when the system is loaded.

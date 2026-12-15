@@ -197,6 +197,44 @@ block.
 model whose sites are products of two-level quantum numbers (e.g. spin 1/2
 chains, as qubits without strings), and ``qubit_split=False`` disables it.
 
+.. _site_order:
+
+Order of the sites
+------------------
+
+The argument ``site_order`` of :func:`~qalma.model.build_system` sets the
+order of the nodes of the graph in ``system.sites``. This order fixes the
+Jordan-Wigner strings of the fermions, and the chain of the matrix product
+states (:doc:`mps_ground_state`). It takes the values:
+
+``"lattice"`` (default)
+   The order in which the lattice defines the nodes. The chain of the matrix
+   product states is then the natural order of the names.
+
+``"auto"``
+   An order in which the nodes linked by a bond are close to each other, also
+   used by default for the matrix product states.
+
+a list of node names
+   That order, also used by default for the matrix product states::
+
+      build_system("open square lattice", "fermion Hubbard", L=3, W=2,
+                   site_order=["1[0, 0]", "1[0, 1]", "1[1, 0]",
+                               "1[1, 1]", "1[2, 0]", "1[2, 1]"])
+
+The automatic order minimizes :math:`\sum_b c_b^2`, where :math:`c_b` is the
+number of bonds of the graph cut by the :math:`b`-th bond of the chain. The
+search starts from the spectral order of the graph and from the natural and
+lattice orders, and moves one node at a time while the cost decreases. It is a
+heuristic: the cost does not decide the accuracy of a DMRG, and the minimum
+is not warranted. It takes into account the bonds of the graph, but not the
+couplings of ``<PAIRTERM>``.
+
+The physics does not depend on the order. However, the Pauli strings that
+represent a fermionic operator do, and hence operators of two systems that
+order their fermionic sites differently cannot be combined: such an operation
+raises ``ValueError``.
+
 .. seealso::
 
    :mod:`qalma.model`, :mod:`qalma.geometry`, :mod:`qalma.alpsmodels`

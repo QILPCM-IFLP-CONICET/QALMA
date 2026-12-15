@@ -173,14 +173,15 @@ def test_expectation_values_of_non_local_operators():
 
 
 def test_lexicographic_order_is_not_the_chain_order():
-    """With 12 sites, "1[10]" sorts before "1[1]" and "1[2]" and the order must be fixed."""
+    """With 12 sites, "1[10]" sorts before "1[1]" and "1[2]": the default is natural."""
     n_sites = 12
     system, ham = chain(n_sites)
     natural = [f"1[{i}]" for i in range(n_sites)]
     e_0, gs = exact_ground_state(ham, system)
 
-    default = MPSGSOperator(ham, chi_max=64)
+    default = MPSGSOperator(ham, permutation=sorted(system.sites), chi_max=64)
     assert default.order[:4] == ("1[0]", "1[10]", "1[11]", "1[1]")
+    assert MPSGSOperator(ham).order == tuple(natural)
     fixed = MPSGSOperator(ham, permutation=natural, chi_max=64)
     assert fixed.order == tuple(natural)
     assert abs(default.energy - e_0) < ATOL

@@ -19,6 +19,7 @@ from typing import Any, Dict, Optional, Sequence, Tuple, Union
 import numpy as np
 from qutip import Qobj
 
+from qalma._site_order import natural_sort, optimal_order, term_weights
 from qalma.model import SystemDescriptor
 from qalma.mps.dmrg import dmrg
 from qalma.mps.mpo import build_mpo
@@ -39,18 +40,42 @@ LOGGER = logging.getLogger(__name__)
 __all__ = ["MPSGSOperator"]
 
 
+Permutation = Union[str, Sequence[Union[int, str]]]
+
+
+def _automatic_order(
+    hamiltonian: Operator, system: SystemDescriptor, default: Tuple[str, ...]
+) -> Tuple[str, ...]:
+    """Order in which the sites coupled by the Hamiltonian are close."""
+    if system.qubit_representation and system.jordan_wigner:
+        LOGGER.warning(
+            "The order of the MPS differs in general from the one of the "
+            "Jordan-Wigner strings, which makes the state more entangled. For "
+            "fermions, choose the order with build_system(site_order=...)."
+        )
+    names = natural_sort(system.sites)
+    terms, _ = hamiltonian_terms(hamiltonian, names)
+    position = {name: pos for pos, name in enumerate(names)}
+    candidates = ([position[name] for name in default], list(range(len(names))))
+    order = optimal_order(term_weights(len(names), terms), candidates)
+    return tuple(names[pos] for pos in order)
+
+
 def _resolve_order(
-    sites: Sequence[str], permutation: Optional[Sequence[Union[int, str]]]
+    sites: Sequence[str],
+    permutation: Optional[Sequence[Union[int, str]]],
+    default: Optional[Tuple[str, ...]] = None,
 ) -> Tuple[str, ...]:
     """Order of the sites along the chain.
 
     ``permutation[p] = i`` means that position ``p`` of the chain holds the
     ``i``-th site in lexicographic order. As a convenience, a sequence with the
-    site names themselves is also accepted.
+    site names themselves is also accepted. Without a ``permutation``, the order
+    is ``default``, or the natural order of the names.
     """
     lexicographic = tuple(sorted(sites))
     if permutation is None:
-        return lexicographic
+        return tuple(natural_sort(sites)) if default is None else default
     permutation = list(permutation)
     if len(permutation) != len(lexicographic):
         raise ValueError(
@@ -176,13 +201,21 @@ class MPSGSOperator(DensityOperatorMixin, Operator):
         The Hamiltonian. Required unless ``mps`` is given.
     system : SystemDescriptor, optional
         Defaults to ``hamiltonian.system``.
-    permutation : sequence of int, optional
-        Order of the sites along the MPS. ``permutation[p] = i`` puts the
-        ``i``-th site (in lexicographic order of the names) at position ``p``
-        of the chain. Notice that lexicographic order is not the natural
-        one for names such as ``"1[10]"`` and ``"1[2]"``. A sequence with the
-        site names in the desired order is also accepted. Default: the
-        lexicographic order.
+    permutation : str or sequence, optional
+        Order of the sites along the MPS. It can be
+
+        * a sequence with the site names in the desired order;
+        * a sequence of integers: ``permutation[p] = i`` puts the ``i``-th site
+          (in lexicographic order of the names) at position ``p`` of the chain;
+        * ``"auto"``: an order in which the sites coupled by the Hamiltonian
+          are close to each other. It requires ``hamiltonian`` and is meant for
+          spins and bosons: for fermions, use ``site_order`` in
+          :func:`~qalma.model.build_system`, which also orders the
+          Jordan-Wigner strings.
+
+        Default: the order of ``system.sites`` if it was chosen with
+        ``site_order``; otherwise, the natural order of the names (``"1[2]"``
+        before ``"1[10]"``).
     mps : MPS, optional
         An already computed state, whose positions follow the same order.
     chi_max : int, optional
@@ -213,7 +246,7 @@ class MPSGSOperator(DensityOperatorMixin, Operator):
         self,
         hamiltonian: Optional[Operator] = None,
         system: Optional[SystemDescriptor] = None,
-        permutation: Optional[Sequence[Union[int, str]]] = None,
+        permutation: Optional[Permutation] = None,
         *,
         mps: Optional[MPS] = None,
         chi_max: int = 64,
@@ -233,7 +266,24 @@ class MPSGSOperator(DensityOperatorMixin, Operator):
         self.hamiltonian = hamiltonian
         self.chi_max = chi_max
         self.dmrg_options = dict(dmrg_options or {})
-        self.order = _resolve_order(tuple(system.sites), permutation)
+        default = tuple(system.sites) if system.spec["graph"].chain_order else None
+        if isinstance(permutation, str):
+            if permutation != "auto":
+                raise ValueError(
+                    f"permutation must be 'auto' or a sequence. Got {permutation!r}."
+                )
+            if hamiltonian is None or mps is not None:
+                raise ValueError(
+                    "permutation='auto' needs a Hamiltonian, and cannot be used "
+                    "with an MPS whose order is already fixed."
+                )
+            self.order = _automatic_order(
+                hamiltonian,
+                system,
+                default or tuple(natural_sort(system.sites)),
+            )
+        else:
+            self.order = _resolve_order(tuple(system.sites), permutation, default)
         self._position = {site: pos for pos, site in enumerate(self.order)}
         # Results of the DMRG. The dict is shared with the copies made by the
         # arithmetic (``2 * rho``), so the DMRG runs at most once for all of them.
@@ -252,7 +302,7 @@ class MPSGSOperator(DensityOperatorMixin, Operator):
         cls,
         mps: MPS,
         system: SystemDescriptor,
-        permutation: Optional[Sequence[Union[int, str]]] = None,
+        permutation: Optional[Permutation] = None,
         hamiltonian: Optional[Operator] = None,
         prefactor: float = 1.0,
     ) -> "MPSGSOperator":
