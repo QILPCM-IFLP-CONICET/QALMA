@@ -101,6 +101,13 @@ API changes and removals
   lexicographic order.
 * Combining operators of systems that order their fermionic sites differently
   raises ``ValueError``, and such systems are not equal.
+* The parameters of a system, ``system.spec["parms"]``, are read-only:
+  modifying them raises ``TypeError``. The operators of the system are cached,
+  so a change in place left operators evaluated with the previous values.
+  ``SystemDescriptor.with_parms(**changes)`` returns a new system with other
+  values of the parameters, which is how to run a parameter sweep. It shares
+  the graph, the model and the sites with the original, so it is cheap. It
+  cannot change the parameters that define the graph or the local spaces.
 * ``build_system``: the parameter ``geometry_name`` was renamed to ``graph``
   (it also accepts a ``GraphDescriptor``). ``geometry_name`` still works, with a
   ``DeprecationWarning``.
