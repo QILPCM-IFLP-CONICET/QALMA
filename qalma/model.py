@@ -14,16 +14,18 @@ corresponding dimensions as values.
 ``build_spin_chain`` is a short-cut to build a spin chain lattice.
 """
 
+import copy
 import itertools
 import logging
 import pickle
 import re
 import warnings
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple, Union
 
 import numpy as np
 import qutip  # type: ignore[import-untyped]
 
+from qalma._site_order import graph_weights, natural_sort, optimal_order
 from qalma.alpsmodels import ModelDescriptor, qutip_model_from_dims
 from qalma.geometry import GraphDescriptor
 from qalma.settings import LATTICE_LIB_FILE, MODEL_LIB_FILE
@@ -409,6 +411,8 @@ class SystemDescriptor:
     _subsystems_cache: dict
     # Jordan-Wigner string of each qubit, as (code, sign); built on demand.
     _jw_strings: Optional[Dict[str, Tuple[int, float]]]
+    # Order of the sites of the system a subsystem was taken from.
+    _root_order: Tuple[str, ...]
     dimensions: dict
     name: str
     sites: dict
@@ -565,7 +569,24 @@ class SystemDescriptor:
             if descr != other.sites[site]:
                 return False
 
-        return True
+        return self._same_fermion_order(other)
+
+    def _same_fermion_order(self, other) -> bool:
+        """Check that the fermionic qubits of both systems have the same order.
+
+        The order fixes the Jordan-Wigner strings: operators defined with
+        different orders cannot be combined.
+        """
+        if not getattr(self, "qubit_representation", False):
+            return True
+        other_sites = other.sites
+        common = [
+            name
+            for name, basis in self.sites.items()
+            if basis.get("fermionic", False) and name in other_sites
+        ]
+        common_set = set(common)
+        return common == [name for name in other_sites if name in common_set]
 
     def __repr__(self):
         """Build repr str."""
@@ -662,11 +683,13 @@ class SystemDescriptor:
                 _load_operators=False,
                 qubit_split=self.qubit_split,
             )
+            result._root_order = self._root_sites
             return self._subsystems_cache.setdefault(sites, result)
         graph = self.spec["graph"].subgraph(sites)
         result = SystemDescriptor(
             graph, model, parms, _load_operators=False, qubit_split=self.qubit_split
         )
+        result._root_order = self._root_sites
         return self._subsystems_cache.setdefault(sites, result)
 
     def _load_site_operators(self):
@@ -772,10 +795,21 @@ class SystemDescriptor:
             )
         return False
 
+    @property
+    def _root_sites(self) -> Tuple[str, ...]:
+        """Sites of the system this one is a subsystem of (or its own)."""
+        return self.__dict__.get("_root_order") or tuple(self.sites)
+
     def union(self, system):
         """Return a SystemDescritor containing system and self."""
         if system is None or system is self:
             return self
+        if not self._same_fermion_order(system):
+            raise ValueError(
+                "The systems order their fermionic sites in different ways, so "
+                "their Jordan-Wigner strings are not compatible. Build both with "
+                "the same ``site_order``."
+            )
         if all(site in self.sites for site in system.sites):
             return self
         if all(site in system.sites for site in self.sites):
@@ -789,10 +823,26 @@ class SystemDescriptor:
         union_graph = self.spec["graph"] + system.spec["graph"]
         sites = self.sites.copy()
         sites.update(system.sites)
+        # Subsystems of the same system are joined in the order they have
+        # there, so the Jordan-Wigner strings are preserved.
+        root = self._root_sites
+        if root == system._root_sites:
+            sites = {name: sites[name] for name in root if name in sites}
+            parents = self.qubit_parent if self.qubit_representation else {}
+            parents = {
+                **parents,
+                **(system.qubit_parent if system.qubit_representation else {}),
+            }
+            union_graph.nodes = {
+                node: union_graph.nodes[node]
+                for node in dict.fromkeys(parents.get(name, name) for name in sites)
+            }
         # raise NotImplementedError("Union of disjoint systems are not implemented.")
         result = SystemDescriptor(
             union_graph, model, parms, sites, qubit_split=self.qubit_split
         )
+        if root == system._root_sites:
+            result._root_order = root
         result._subsystems_cache[frozenset(self.sites)] = self
         result._subsystems_cache[frozenset(system.sites)] = system
 
@@ -1713,6 +1763,7 @@ def build_system(
     lattice_lib_file: str = LATTICE_LIB_FILE,
     qubit_split: Optional[bool] = None,
     geometry_name: str | None = None,
+    site_order: Union[str, Sequence[str]] = "lattice",
     **kwargs,
 ) -> SystemDescriptor:
     """Build a SystemDescriptor from a model and a lattice geometry.
@@ -1758,6 +1809,21 @@ def build_system(
         If None, the default behavior of :class:`SystemDescriptor` is
         used. In particular, fermionic models whose local Hilbert spaces
         admit such a decomposition are represented using qubits.
+
+    site_order : str or sequence of str, default="lattice"
+        Order of the nodes of the graph, which fixes the order of the
+        Jordan-Wigner strings of the fermions.
+
+        * ``"lattice"``: the order in which the graph defines them. The chain
+          of the matrix product states uses, by default, the natural order of
+          the names.
+        * ``"auto"``: an order in which the nodes linked by a bond are close
+          to each other (spectral order of the graph, improved by moving one
+          node at a time).
+        * a sequence with all the node names, in the desired order.
+
+        With ``"auto"`` or an explicit sequence, the same order is used by
+        default for the chain of the matrix product states.
 
     **kwargs
         Additional model and geometry parameters. These are passed to
@@ -1805,7 +1871,41 @@ def build_system(
         raise ValueError(
             f"``graph`` attribute must be a str or a GraphDescriptor. Got {type(graph)}."
         )
+    graph_spec = _order_graph(graph_spec, site_order)
     return SystemDescriptor(graph_spec, model, parms, qubit_split=qubit_split)
+
+
+def _order_graph(
+    graph: GraphDescriptor, site_order: Union[str, Sequence[str]]
+) -> GraphDescriptor:
+    """Return ``graph`` with its nodes in the order given by ``site_order``."""
+    if isinstance(site_order, str) and site_order == "lattice":
+        return graph
+    nodes = list(graph.nodes)
+    if isinstance(site_order, str):
+        if site_order != "auto":
+            raise ValueError(
+                "site_order must be 'lattice', 'auto' or a sequence of node "
+                f"names. Got {site_order!r}."
+            )
+        weights = graph_weights(
+            nodes, (bond[:2] for bonds in graph.edges.values() for bond in bonds)
+        )
+        position = {node: pos for pos, node in enumerate(nodes)}
+        natural = [position[node] for node in natural_sort(nodes)]
+        order = optimal_order(weights, (natural, list(range(len(nodes)))))
+        names = [nodes[pos] for pos in order]
+    else:
+        names = list(site_order)
+        if len(names) != len(nodes) or set(names) != set(nodes):
+            raise ValueError(
+                "site_order must contain each node of the graph exactly once."
+            )
+    result = copy.copy(graph)
+    result.nodes = {name: graph.nodes[name] for name in names}
+    result.subgraphs = {}
+    result.chain_order = True
+    return result
 
 
 def build_system_from_dims(dims_by_name: Dict[str, int]) -> SystemDescriptor:

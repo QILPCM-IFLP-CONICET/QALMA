@@ -11,6 +11,12 @@ Unreleased
 New features
 ++++++++++++
 
+* ``build_system`` takes the argument ``site_order`` (``"lattice"``,
+  ``"auto"`` or a list of node names), which fixes the order of the
+  Jordan-Wigner strings and, by default, of the chain of the matrix product
+  states.
+* ``MPSGSOperator`` accepts ``permutation="auto"``, an order of the chain
+  computed from the couplings of the Hamiltonian.
 * The lattice library adds the ``pyrochlore lattice`` (four sites per cell of
   the face-centered cubic lattice, ``4 L^3`` sites).
 * Long-range interactions: the ``<PAIRTERM>`` element (an extension of the ALPS
@@ -81,6 +87,13 @@ New features
 API changes and removals
 ++++++++++++++++++++++++
 
+* The default order of the chain of ``MPSGSOperator`` is now the natural order
+  of the site names (``"1[2]"`` before ``"1[10]"``) instead of the
+  lexicographic one. This also applies to ``from_mps`` without
+  ``permutation``. The integers of ``permutation`` still refer to the
+  lexicographic order.
+* Combining operators of systems that order their fermionic sites differently
+  raises ``ValueError``, and such systems are not equal.
 * ``build_system``: the parameter ``geometry_name`` was renamed to ``graph``
   (it also accepts a ``GraphDescriptor``). ``geometry_name`` still works, with a
   ``DeprecationWarning``.
@@ -134,6 +147,11 @@ API changes and removals
 Bug fixes
 +++++++++
 
+* Comparing two ``GraphDescriptor`` (or ``SystemDescriptor``) objects built
+  separately raised ``ValueError`` when the nodes had coordinates.
+* ``GraphDescriptor.subgraph`` keeps the order of the nodes (it depended on the
+  hashes of their names), so the order of the sites of a subsystem is
+  reproducible.
 * Lattices built over the face-centered cubic, body-centered cubic or
   hexagonal Bravais lattices could not be loaded (``SyntaxError``) because of
   repeated blanks in the lattice library.

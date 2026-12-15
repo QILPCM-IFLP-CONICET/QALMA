@@ -592,6 +592,22 @@ def _layout_energy_and_gradient(free_coords, fixed_coords, n_free, pairs, trap):
     return energy, grad_free.ravel()
 
 
+def _same_nodes(nodes: dict, other: dict) -> bool:
+    """Compare the nodes of two graphs, whose coordinates can be arrays."""
+    if nodes.keys() != other.keys():
+        return False
+    return all(_same_node(attrs, other[name]) for name, attrs in nodes.items())
+
+
+def _same_node(attrs: Optional[dict], other: Optional[dict]) -> bool:
+    """Compare the attributes of two nodes."""
+    if attrs is None or other is None:
+        return attrs is other
+    return attrs.keys() == other.keys() and all(
+        np.array_equal(val, other[key]) for key, val in attrs.items()
+    )
+
+
 class GraphDescriptor:
     """A description of a Graph."""
 
@@ -600,6 +616,10 @@ class GraphDescriptor:
     edges: dict
     parms: dict
     subgraphs: dict
+    #: ``True`` if the order of the nodes was chosen to be the order of the
+    #: chain of the matrix product states (see ``site_order`` in
+    #: :func:`qalma.model.build_system`).
+    chain_order: bool = False
 
     def __init__(
         self,
@@ -662,7 +682,7 @@ class GraphDescriptor:
         assert isinstance(other, GraphDescriptor)
         if self.name != other.name:
             return False
-        if self.nodes != other.nodes:
+        if not _same_nodes(self.nodes, other.nodes):
             return False
         if self.edges != other.edges:
             return False
@@ -888,8 +908,11 @@ class GraphDescriptor:
         if subgraph is not None:
             return subgraph
 
-        nodes = self.nodes
-        nodes = {n: nodes[n] for n in node_set}
+        missing = node_set.difference(self.nodes)
+        if missing:
+            raise KeyError(sorted(missing)[0])
+        # Keep the nodes in the same order as in ``self``.
+        nodes = {n: attrs for n, attrs in self.nodes.items() if n in node_set}
         edges = {
             t: [
                 (
@@ -911,6 +934,7 @@ class GraphDescriptor:
         subgraph = GraphDescriptor(
             name, nodes, edges, loops, lattice=self.lattice, parms=self.parms
         )
+        subgraph.chain_order = self.chain_order
         self.subgraphs[node_set] = subgraph
         return subgraph
 
@@ -927,7 +951,9 @@ class GraphDescriptor:
         if self.subgraphs.get(node_set, None) is other:
             return True
         self_nodes = self.nodes
-        if all(self_nodes.get(node, None) == other_nodes[node] for node in node_set):
+        if all(
+            _same_node(self_nodes.get(node), other_nodes[node]) for node in node_set
+        ):
             self.subgraphs[node_set] = other
             return True
 
@@ -936,7 +962,7 @@ class GraphDescriptor:
             [
                 (self_nodes.get(node, None), other_nodes[node])
                 for node in node_set
-                if not self_nodes.get(node, None) == other_nodes[node]
+                if not _same_node(self_nodes.get(node), other_nodes[node])
             ],
         )
         return False
@@ -949,7 +975,7 @@ class GraphDescriptor:
         nodes = self.nodes.copy()
         intersection = [site for site in nodes if site in other.nodes]
         assert all(
-            nodes[site] == other_nodes[site] for site in intersection
+            _same_node(nodes[site], other_nodes[site]) for site in intersection
         ), "nodes in the intersection should be equal"
         nodes.update(other_nodes)
         edges = self.edges.copy()
@@ -964,6 +990,7 @@ class GraphDescriptor:
             lattice=self.lattice if self.lattice == other.lattice else None,
             parms=self.parms if self.parms == other.parms else None,
         )
+        result.chain_order = self.chain_order and other.chain_order
         result.subgraphs[frozenset(self.nodes)] = self
         result.subgraphs[frozenset(other.nodes)] = other
         return result
