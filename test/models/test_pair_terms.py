@@ -4,6 +4,7 @@ import itertools
 
 import numpy as np
 import pytest
+import qutip
 
 from qalma import graph_from_alps_xml, model_from_alps_xml
 from qalma.geometry import GraphDescriptor
@@ -203,7 +204,7 @@ def test_periodic_translation_invariance():
 
 
 def test_unknown_periodic_convention(tmp_path):
-    model = _library(tmp_path, '<PAIRTERM periodic="ewald">Sz(i)*Sz(j)</PAIRTERM>')
+    model = _library(tmp_path, '<PAIRTERM periodic="fft">Sz(i)*Sz(j)</PAIRTERM>')
     graph = graph_from_alps_xml(name="chain lattice", parms={"L": 3, "a": 1})
     with pytest.raises(ValueError, match="periodic"):
         SystemDescriptor(graph, model).global_operator("Hamiltonian")
@@ -276,3 +277,85 @@ def test_fermions(tmp_path):
         for i, j in itertools.combinations(POINTS, 2)
     )
     assert np.allclose(_hamiltonian(system).full(), expected.full())
+
+
+# ---------------------------------------------------------------- Ewald
+COULOMB_EWALD = (
+    '<PAIRTERM periodic="ewald" kernel="coulomb"><PARAMETER name="Vc" default="1"/>'
+    '<SITEPARAMETER name="q" default="1"/>Vc*q(i)*q(j)/r*n(i)*n(j)</PAIRTERM>'
+)
+CUBE = {"name": "simple cubic lattice", "parms": {"L": 2, "a": 1}}
+
+
+def _diagonal(system, state):
+    """Expectation of the Hamiltonian in a product state of basis vectors."""
+    sites = tuple(system.sites)
+    ham = system.global_operator("Hamiltonian").to_qutip(sites)
+    ket = qutip.tensor(
+        *(qutip.basis(dim, level) for dim, level in zip(ham.dims[0], state))
+    )
+    return float((ket.dag() * ham * ket).real)
+
+
+def test_ewald_madelung_constant(tmp_path):
+    """Rock salt: the energy per ion is -alpha/2 with alpha = 1.747565."""
+    graph = graph_from_alps_xml(**CUBE)
+    for name, node in graph.nodes.items():
+        node["q"] = (-1) ** int(sum(node["coords"]))
+    model = _library(tmp_path, COULOMB_EWALD, basis="boson")
+    system = SystemDescriptor(graph, model, {"Nmax": 1})
+    energy = _diagonal(system, [1] * len(graph.nodes))
+    assert np.isclose(energy / len(graph.nodes), -1.747565 / 2, atol=1e-5)
+
+
+def test_ewald_dipolar_surface_terms(tmp_path):
+    """Spins along z in a simple cubic cell: zero with vacuum outside, and
+    -(4 pi / 3 V) sum_ab <K_aa> with a metallic surrounding."""
+    graph = graph_from_alps_xml(**CUBE)
+    sites = len(graph.nodes)
+    volume = 8.0
+    energies = {}
+    for surface in ("vacuum", "tinfoil"):
+        term = (
+            f'<PAIRTERM ref="dipolar" periodic="ewald" kernel="dipolar" '
+            f'surface="{surface}"/>'
+        )
+        system = SystemDescriptor(graph, _library(tmp_path, term), {"Jdip": 1, "g": 1})
+        energies[surface] = _diagonal(system, [0] * sites)
+    pairs = sites * (sites - 1) / 2 * 0.25
+    selfs = sites * 0.75 / 2
+    assert abs(energies["vacuum"]) < 1e-8
+    expected = -4 * np.pi / (3 * volume) * (pairs + selfs)
+    assert np.isclose(energies["tinfoil"], expected)
+
+
+def test_ewald_requires_three_periodic_directions(tmp_path):
+    model = _library(tmp_path, COULOMB_EWALD, basis="boson")
+    graph = graph_from_alps_xml(name="square lattice", parms={"L": 3, "a": 1})
+    with pytest.raises(NotImplementedError, match="three periodic"):
+        SystemDescriptor(graph, model).global_operator("Hamiltonian")
+
+
+@pytest.mark.parametrize(
+    "attrs,expr,message",
+    [
+        ('kernel="yukawa"', "1/r*Sz(i)*Sz(j)", "kernel"),
+        ("", "1/r*Sz(i)*Sz(j)", "kernel"),
+        ('kernel="coulomb" rmax="1"', "1/r*Sz(i)*Sz(j)", "rmax"),
+        ('kernel="coulomb"', "1/r**2*Sz(i)*Sz(j)", "form"),
+        ('kernel="dipolar"', "1/r**3*Sz(i)*Sz(j)", "form"),
+        ('kernel="dipolar" surface="x"', "1/r**3*Sz(i)*Sz(j)", "surface"),
+    ],
+)
+def test_ewald_errors(tmp_path, attrs, expr, message):
+    model = _library(tmp_path, f'<PAIRTERM periodic="ewald" {attrs}>{expr}</PAIRTERM>')
+    graph = graph_from_alps_xml(**CUBE)
+    with pytest.raises(ValueError, match=message):
+        SystemDescriptor(graph, model).global_operator("Hamiltonian")
+
+
+def test_kernel_without_ewald(tmp_path):
+    model = _library(tmp_path, '<PAIRTERM kernel="coulomb">Sz(i)*Sz(j)/r</PAIRTERM>')
+    graph = graph_from_alps_xml(**CUBE)
+    with pytest.raises(ValueError, match="ewald"):
+        SystemDescriptor(graph, model).global_operator("Hamiltonian")
