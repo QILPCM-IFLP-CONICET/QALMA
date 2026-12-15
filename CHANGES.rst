@@ -25,6 +25,10 @@ New features
   library adds the ``dipolar``, ``coulomb density`` and ``yukawa density``
   terms and the models ``dipolar spin``, ``coulomb boson Hubbard`` and
   ``yukawa boson Hubbard``. Periodic lattices use the minimum image convention.
+* ``<PAIRTERM periodic="ewald" kernel="coulomb">`` and ``kernel="dipolar"``:
+  Ewald summation over all the periodic copies of the sample, for lattices
+  periodic in the three directions (oblique cells included). The dipolar sum
+  accepts ``surface="tinfoil"`` (default) or ``"vacuum"``.
 * The variance used by ``compute_t_score`` and ``compute_variance`` in product
   states takes a time linear in the number of terms for one and two-body
   operators (it grew as :math:`N^3` for all-to-all interactions).

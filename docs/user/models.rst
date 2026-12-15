@@ -127,5 +127,40 @@ The interaction is truncated at about half the size of the sample, so slowly
 decaying couplings have finite-size corrections. A site does not interact with
 its own copies.
 
+Ewald summation
+~~~~~~~~~~~~~~~
+
+For the Coulomb and the dipolar interactions, the sum over *all* the copies of
+the sample can be done exactly with the Ewald method. It is selected with
+``periodic="ewald"`` and the attribute ``kernel``::
+
+    <PAIRTERM periodic="ewald" kernel="coulomb" name="coulomb Ewald">
+      <PARAMETER name="Vc" default="0"/>
+      <SITEPARAMETER name="q" default="1"/>
+      Vc*q(i)*q(j)/r*n(i)*n(j)
+    </PAIRTERM>
+
+    <PAIRTERM ref="dipolar" periodic="ewald" kernel="dipolar" surface="vacuum"/>
+
+* ``kernel="coulomb"``: the expression must be ``c/r``, where ``c`` is any
+  operator. The lattice sum :math:`\sum_n 1/|\delta+n|` is conditionally
+  convergent: as usual, a uniform neutralizing background is assumed, which
+  fixes the sum. A site also interacts with its own copies, through a
+  one-body term.
+* ``kernel="dipolar"``: the expression must be of the form
+  :math:`(\mathrm{Tr}K - 3\, n\cdot K\cdot n)/r^3`, with :math:`K_{ab}` a
+  symmetric tensor of operators, as in the ``dipolar`` term. The attribute
+  ``surface`` selects the boundary term of the conditionally convergent sum:
+  ``"tinfoil"`` (the default) for a sample embedded in a perfect conductor,
+  and ``"vacuum"`` for the sum over growing spheres in vacuum, which adds the
+  depolarization term :math:`-\tfrac{4\pi}{3V}\delta_{ab}`.
+
+The three directions of the lattice must be periodic, and ``rmax`` cannot be
+used. The cell may be oblique. Other kernels (for example the Yukawa
+interaction, which decays exponentially and is well served by the minimum image
+convention) and slab geometries (two periodic directions) are not implemented.
+The cost is the same as for the minimum image convention: one coupling for
+each pair of sites of the sample.
+
 Since the number of pairs grows as :math:`N^2`, so do the size of the
 operators and, faster, the cost of the MPS methods.

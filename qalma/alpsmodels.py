@@ -330,6 +330,8 @@ def model_from_alps_xml(
             "targettype": attrs.get("targettype"),
             "rmax": attrs.get("rmax"),
             "periodic": attrs.get("periodic"),
+            "kernel": attrs.get("kernel"),
+            "surface": attrs.get("surface"),
         }
 
     def process_global_operators(operators: dict, parms: dict):

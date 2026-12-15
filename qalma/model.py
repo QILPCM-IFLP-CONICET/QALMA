@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple, Union
 import numpy as np
 import qutip  # type: ignore[import-untyped]
 
+from qalma._ewald import EwaldSummation
 from qalma._site_order import graph_weights, natural_sort, optimal_order
 from qalma.alpsmodels import ModelDescriptor, qutip_model_from_dims
 from qalma.geometry import GraphDescriptor
@@ -1460,8 +1461,25 @@ class SystemDescriptor:
         from qalma.operators import ScalarOperator, SumOperator
 
         convention = term_spec.get("periodic") or "minimum-image"
-        if convention != "minimum-image":
+        if convention not in ("minimum-image", "ewald"):
             raise ValueError(f"Unknown periodic convention <<{convention}>>.")
+        kernel = term_spec.get("kernel")
+        ewald = None
+        if convention == "ewald":
+            if kernel not in ("coulomb", "dipolar"):
+                raise ValueError(
+                    'periodic="ewald" requires kernel="coulomb" or kernel="dipolar".'
+                )
+            if term_spec.get("rmax") is not None:
+                raise ValueError('periodic="ewald" cannot be combined with rmax.')
+            surface = term_spec.get("surface")
+            if surface is not None and kernel != "dipolar":
+                raise ValueError(
+                    'The attribute surface only applies to kernel="dipolar".'
+                )
+            ewald = EwaldSummation(_period_vectors(graph), surface or "tinfoil")
+        elif kernel is not None or term_spec.get("surface") is not None:
+            raise ValueError('kernel and surface require periodic="ewald".')
         positions = _site_positions(graph)
         periods = _period_vectors(graph)
         t_parm = dict(term_spec.get("parms", {}))
@@ -1508,16 +1526,10 @@ class SystemDescriptor:
                 values[name] = value
             return values
 
-        def evaluate(src, dst, delta, src_values, dst_values):
-            """Evaluate the term for the source ``src`` and the target ``dst``."""
-            distance = float(np.linalg.norm(delta))
-            if distance == 0:
-                raise ValueError(f"The sites {src} and {dst} are at the same place.")
+        def evaluate_with(src, dst, variables, src_values, dst_values):
+            """Evaluate the expression with the given ``r``, ``d*`` and ``n*``."""
             pair_parm = dict(t_parm)
-            pair_parm["r"] = distance
-            for axis, component in zip("xyz", delta):
-                pair_parm[f"d{axis}"] = float(component)
-                pair_parm[f"n{axis}"] = float(component) / distance
+            pair_parm.update(variables)
             for suffix, values in (("src", src_values), ("dst", dst_values)):
                 pair_parm.update(
                     {f"{name}__{suffix}": val for name, val in values.items()}
@@ -1532,6 +1544,91 @@ class SystemDescriptor:
             if isinstance(result, (int, float, complex, np.number)):
                 return ScalarOperator(result, self)
             return result
+
+        def evaluate(src, dst, delta, src_values, dst_values):
+            """Evaluate the term for the source ``src`` and the target ``dst``."""
+            distance = float(np.linalg.norm(delta))
+            if distance == 0:
+                raise ValueError(f"The sites {src} and {dst} are at the same place.")
+            variables = {"r": distance}
+            for axis, component in zip("xyz", delta):
+                variables[f"d{axis}"] = float(component)
+                variables[f"n{axis}"] = float(component) / distance
+            return evaluate_with(src, dst, variables, src_values, dst_values)
+
+        def probe(src, dst, src_values, dst_values, distance, direction):
+            """Evaluate at ``r=distance`` with the vector ``n=direction``."""
+            variables = {"r": distance}
+            for axis, component in zip("xyz", direction):
+                variables[f"n{axis}"] = float(component)
+                variables[f"d{axis}"] = float(component) * distance
+            return evaluate_with(src, dst, variables, src_values, dst_values)
+
+        def lattice_sum(src, dst, phi, tensor, src_values, dst_values):
+            """Operator of the term with the kernel replaced by its lattice sum."""
+            args = (src, dst, src_values, dst_values)
+            zero = np.zeros(3)
+            base = probe(*args, 1.0, zero)
+            if kernel == "coulomb":
+                return base * phi
+            axes = np.eye(3)
+            diag = [(base - probe(*args, 1.0, axes[a])) * (1 / 3) for a in range(3)]
+            result = None
+            for a in range(3):
+                piece = diag[a] * (-tensor[a, a])
+                result = piece if result is None else result + piece
+            for a, b in ((0, 1), (0, 2), (1, 2)):
+                cross = (base - probe(*args, 1.0, axes[a] + axes[b])) * (1 / 3)
+                cross = cross - diag[a] - diag[b]
+                result = result + cross * (-tensor[a, b])
+            return result
+
+        def check_lattice_kernel(src, dst, src_values, dst_values):
+            """Check that the expression has the form of the ``kernel``."""
+            block = self.site_qubits[src] + self.site_qubits[dst]
+            args = (src, dst, src_values, dst_values)
+
+            def matrix(operator):
+                return operator.to_qutip(block).full()
+
+            direction = np.array([0.3, -0.4, 0.5])
+            at_one = matrix(probe(*args, 1.0, direction))
+            scale = max(1.0, np.abs(at_one).max())
+            power = 1 if kernel == "coulomb" else 3
+            at_two = matrix(probe(*args, 2.0, direction))
+            error = np.abs(at_two * 2**power - at_one).max()
+            if kernel == "coulomb":
+                error = max(
+                    error,
+                    np.abs(matrix(probe(*args, 1.0, np.zeros(3))) - at_one).max(),
+                )
+            else:
+                axes = np.eye(3)
+                base = matrix(probe(*args, 1.0, np.zeros(3)))
+                diag = [
+                    (base - matrix(probe(*args, 1.0, axes[a]))) / 3 for a in range(3)
+                ]
+                rebuilt = base - 3 * sum(direction[a] ** 2 * diag[a] for a in range(3))
+                for a, b in ((0, 1), (0, 2), (1, 2)):
+                    cross = (base - matrix(probe(*args, 1.0, axes[a] + axes[b]))) / 3
+                    rebuilt = rebuilt - 3 * direction[a] * direction[b] * (
+                        cross - diag[a] - diag[b]
+                    )
+                error = max(
+                    error,
+                    np.abs(rebuilt - at_one).max(),
+                    np.abs(base - sum(diag)).max(),
+                )
+            if error > 1e-9 * scale:
+                shape = (
+                    "c/r"
+                    if kernel == "coulomb"
+                    else "(A - 3 (n.K.n))/r^3 with A the trace of K"
+                )
+                raise ValueError(
+                    f"Pair term <<{expr}>> does not have the form {shape} of "
+                    f'kernel="{kernel}".'
+                )
 
         def check_exchange_symmetry(src, dst):
             """Compare the term with the one with the two sites exchanged.
@@ -1572,6 +1669,17 @@ class SystemDescriptor:
                 if types not in checked:
                     check_exchange_symmetry(src, dst)
                     checked.add(types)
+            if ewald is not None:
+                src_values, dst_values = site_values(src), site_values(dst)
+                types = ("kernel", graph.nodes[src]["type"], graph.nodes[dst]["type"])
+                if types not in checked:
+                    check_lattice_kernel(src, dst, src_values, dst_values)
+                    checked.add(types)
+                phi, tensor = ewald.pair(positions[dst] - positions[src])
+                term = lattice_sum(src, dst, phi, tensor, src_values, dst_values)
+                if term:
+                    terms.append(term.simplify())
+                continue
             deltas = _minimal_images(positions[dst] - positions[src], periods)
             if rmax is not None and np.linalg.norm(deltas[0]) > rmax * (1 + 1e-10):
                 continue
@@ -1583,6 +1691,18 @@ class SystemDescriptor:
                 term = (term * (1 / len(deltas))).simplify()
             if term:
                 terms.append(term)
+
+        if ewald is not None:
+            # Interaction of every site with its own images
+            phi, tensor = ewald.self_image()
+            for node in graph.nodes:
+                if not (allowed(node, source_type) and allowed(node, target_type)):
+                    continue
+                values = site_values(node)
+                term = lattice_sum(node, node, phi, tensor, values, values)
+                term = (term * 0.5).simplify()
+                if term:
+                    terms.append(term)
 
         if not terms:
             return ScalarOperator(0.0, self)
