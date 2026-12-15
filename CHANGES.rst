@@ -87,6 +87,9 @@ New features
 API changes and removals
 ++++++++++++++++++++++++
 
+* ``variational_mfa`` tries four random perturbations by default
+  (``n_attempts=4``; it was 1): a single attempt can miss the minimum. It is
+  about four times slower.
 * The default order of the chain of ``MPSGSOperator`` is now the natural order
   of the site names (``"1[2]"`` before ``"1[10]"``) instead of the
   lexicographic one. This also applies to ``from_mps`` without
@@ -237,8 +240,9 @@ Performance
   ``build_system`` evaluates the parameters once per bond type and builds only the
   bond operators named in each term.
 * Known limit: for all-to-all couplings (Lipkin) the number of terms grows as
-  ``N^2``, so construction and memory grow as ``N^2`` (8.7 GB at 1024 sites) and
-  ``compute_t_score`` as ``N^3`` (94 s at 128 sites).
+  ``N^2``, and so do the construction time and the memory (8 s at 128 sites;
+  about 500 s and 9 GB at 1024 sites). At 128 sites, ``variational_mfa`` takes
+  2 s and ``compute_t_score`` 0.6 s.
 * ``GibbsDensityOperator`` keeps its dense matrix for states of at most
   ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` sites (8 by default);
   ``expect`` of a Hamiltonian on 8 sites goes from 300 ms to 50 ms.

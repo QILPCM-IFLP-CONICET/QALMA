@@ -109,7 +109,9 @@ the order of the system was chosen with the argument ``site_order`` of
 the order of ``system.sites``.
 
 The argument ``permutation`` of the state sets another order. It takes a list
-with the names of the sites, or a list of integers::
+with the names of the sites, or a list of integers:
+
+.. code-block:: text
 
    permutation[p] = i      # position p of the chain holds the i-th site
                            # (in lexicographic order of the names)
@@ -254,9 +256,13 @@ the same ``permutation`` as before:
    import numpy as np
    from qalma.mps import MPS, MPSGSOperator
 
-   tensors = [...]                       # from your DMRG code
+   system = build_system("open chain lattice", "spin", L=12)
+   H = system.global_operator("Hamiltonian")
+
+   # Here, all the spins in the same state. Use the tensors of your DMRG code.
+   tensors = [np.array([1.0, 0.0]).reshape(1, 2, 1) for _ in range(12)]
    mps = MPS(tensors)
-   order = [...]                         # site names, in the order of the MPS
+   order = [f"1[{i}]" for i in range(12)]   # site names, in the order of the MPS
    rho = MPSGSOperator.from_mps(mps, system, permutation=order, hamiltonian=H)
 
 ``MPS.from_dense`` builds an MPS from a state vector, which is useful for

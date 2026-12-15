@@ -15,7 +15,7 @@ def variational_mfa(
     k: Operator,
     system: Optional[SystemDescriptor] = None,
     numfields: int = 6,
-    n_attempts: int = 1,
+    n_attempts: int = 4,
     sigma_ref: Optional[ProductDensityOperator] = None,
     seed: Optional[int] = 0,
     **kwargs,
@@ -43,7 +43,9 @@ def variational_mfa(
         Number of auxiliary fields. The default is 6.
     n_attempts : int, optional
         Number of random perturbations tried. The state with the lowest
-        variational free energy is returned. The default is 1.
+        variational free energy is returned. The cost grows linearly with it.
+        The default is 4, since a single attempt can miss the minimum (for
+        instance, with long-range interactions).
     sigma_ref : ProductDensityOperator, optional
         Warm start (for instance, the solution at a neighbouring point of a
         parameter sweep). It competes with the perturbed attempts.

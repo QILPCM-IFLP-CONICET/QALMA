@@ -42,6 +42,12 @@ Operator arithmetic
 Standard Python operators are overloaded and dispatch to the correct
 implementation automatically::
 
+    from qalma import build_system
+
+    system = build_system("open chain lattice", "spin", L=4)
+    A = system.global_operator("Hamiltonian")
+    B = system.site_operator("Sz", "1[0]")
+
     A + B      # SumOperator
     A * B      # product (dispatched by type)
     A * 0.5    # scalar multiplication
@@ -58,6 +64,13 @@ Common operations
 -----------------
 
 .. code-block:: python
+
+    from qalma.operators.states import ProductDensityOperator
+
+    # a positive operator acting on two sites
+    op = 1 + system.site_operator("Sz", "1[0]") * system.site_operator("Sz", "1[2]")
+    sites = frozenset({"1[0]", "1[1]"})
+    state = ProductDensityOperator({}, system=system)   # maximally mixed
 
     op.tr()              # trace over the full system
     op.partial_trace(sites)   # partial trace, keeps `sites`

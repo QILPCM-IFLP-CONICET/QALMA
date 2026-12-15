@@ -30,7 +30,12 @@ represented by :class:`~qalma.operators.states.gibbs.GibbsDensityOperator`.
 The state is stored implicitly through its generator :math:`K`, and the
 partition function is computed lazily on first access::
 
+    from qalma import build_system
     from qalma.operators.states import GibbsDensityOperator
+
+    system = build_system("open chain lattice", "spin", L=4)
+    H = system.global_operator("Hamiltonian")
+    k = 0.5 * H                    # generator: beta * H
 
     rho = GibbsDensityOperator(k, system)
     rho.normalize()           # computes Tr(e^{-K}), shifts K
@@ -53,6 +58,10 @@ efficiently using the product structure::
 
     from qalma.operators.states import GibbsProductDensityOperator
 
+    # a one-body generator: a field along z
+    k_one_body = 0.5 * system.global_operator("Sz")
+    observable = system.site_operator("Sz", "1[0]")
+
     sigma = GibbsProductDensityOperator(k_one_body, system)
     val = sigma.expect(observable)
 
@@ -69,6 +78,9 @@ Expectation values
 
 All state objects support :meth:`~qalma.operators.states.basic.DensityOperatorMixin.expect` for computing
 :math:`\langle O \rangle_\rho = \mathrm{Tr}(\rho\, O)`::
+
+    op1, op2, op3 = (system.site_operator("Sz", f"1[{i}]") for i in range(3))
+    Sz = system.global_operator("Sz")
 
     val = rho.expect(observable)               # single operator → complex
     vals = rho.expect([op1, op2, op3])         # list → list of complex
@@ -114,7 +126,7 @@ as a matrix product state computed with a DMRG, and provides ``expect`` and
 
    from qalma.mps import MPSGSOperator
 
-   rho = MPSGSOperator(H, permutation=order, chi_max=32)
+   rho = MPSGSOperator(H, chi_max=32)
    rho.expect(observable)
 
 .. seealso::

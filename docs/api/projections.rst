@@ -14,6 +14,8 @@ qalma.projections.nbody
    :undoc-members:
    :show-inheritance:
 
+.. autodata:: qalma.projections.nbody.ProjectingOperatorFunction
+
 qalma.projections.su2_entropy
 ------------------------------
 

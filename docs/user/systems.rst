@@ -89,6 +89,9 @@ Subsystems
 QALMA supports partial traces and reductions over subsystems. A subsystem
 is created with::
 
+    from qalma import build_system
+
+    system = build_system("open chain lattice", "spin", L=4)
     sub = system.subsystem(frozenset({"1[0]", "1[1]"}))
 
 which returns a new :class:`~qalma.model.SystemDescriptor` containing only
@@ -107,7 +110,10 @@ list available models and geometries::
 
 Custom parameters are passed via the ``parms`` dictionary::
 
-    model = model_from_alps_xml(name="Heisenberg", parms={"S": "1", "Jz": 1.0})
+    from qalma.alpsmodels import model_from_alps_xml
+    from qalma.geometry import graph_from_alps_xml
+
+    model = model_from_alps_xml(name="spin", parms={"local_S": "1", "Jz": 1.0})
     graph = graph_from_alps_xml(name="square lattice", parms={"L": 4, "W": 4})
 
 Site coordinates

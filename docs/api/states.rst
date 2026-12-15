@@ -49,3 +49,9 @@ qalma.operators.states.utils
    :members:
    :undoc-members:
    :show-inheritance:
+
+qalma.operators.states.quadratic_expect
+---------------------------------------
+
+.. automodule:: qalma.operators.states.quadratic_expect
+   :members:
