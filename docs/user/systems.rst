@@ -83,6 +83,32 @@ instance, a crafted file) is reported when its operator is first requested,
 and not when the system is loaded. An operator that cannot be evaluated is
 remembered, and ``global_operator`` returns ``None`` for it.
 
+Parameters and parameter sweeps
++++++++++++++++++++++++++++++++
+
+The parameters of a system (couplings, fields...) are read-only:
+``system.spec["parms"]`` raises ``TypeError`` if it is modified. The operators
+that a system builds are kept in its caches, so a change in place would leave
+them with the previous values. To work with other values, build a new system
+with :meth:`~qalma.model.SystemDescriptor.with_parms`, which leaves the
+original untouched::
+
+    system = build_system("open chain lattice", "spin", L=6, Jz=1.0, Jxy=1.0)
+    for jz in (0.0, 0.5, 1.0, 1.5):
+        swept = system.with_parms(Jz=jz)
+        ham = swept.global_operator("Hamiltonian")
+
+The new system shares the graph, the model and the local spaces, so creating
+it takes a few milliseconds; only the operators are evaluated again, when they
+are requested. The parameters that define the graph or the local spaces (the
+size of the lattice, the lattice constants, the spin of the sites) are fixed
+when they are built, and cannot be changed with ``with_parms``: call
+:func:`~qalma.model.build_system` again.
+
+Operators of different systems can be combined (for instance, the difference
+between the Hamiltonians at two values of a coupling); the result is
+associated with the system of the first operand.
+
 Subsystems
 ----------
 

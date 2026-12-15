@@ -344,6 +344,33 @@ def _rest_site_basis(rest, rest_values, parent_basis) -> dict:
     }
 
 
+class _ReadOnlyParameters(dict):
+    """The parameters of a system: a ``dict`` that cannot be modified.
+
+    The operators that a system builds (and caches) depend on its parameters,
+    so changing them in place would leave stale operators in the caches and
+    operators that report a system whose parameters are not the ones they were
+    built with. To work with other values, use
+    :meth:`SystemDescriptor.with_parms`.
+
+    ``copy()`` returns an ordinary, modifiable ``dict``.
+    """
+
+    def _read_only(self, *args, **kwargs):
+        raise TypeError(
+            "The parameters of a SystemDescriptor are read-only. "
+            "Use ``system.with_parms(...)`` to get a system with other values."
+        )
+
+    __setitem__ = __delitem__ = __ior__ = _read_only
+    clear = pop = popitem = setdefault = update = _read_only
+
+    def __reduce__(self):
+        # The default reduction of a ``dict`` subclass fills it with
+        # ``__setitem__``.
+        return (_ReadOnlyParameters, (dict(self),))
+
+
 class _GlobalOperators(dict):
     """Cache of the global operators of a system, which loads them on demand.
 
@@ -453,7 +480,11 @@ class SystemDescriptor:
             model_parms.update(parms)
             parms = model_parms
 
-        self.spec = {"graph": graph, "model": model, "parms": parms}
+        self.spec = {
+            "graph": graph,
+            "model": model,
+            "parms": _ReadOnlyParameters(parms),
+        }
         self.name = f"{self.spec['model'].name} on {self.spec['graph'].name}"
         site_basis = model.site_basis
         try:
@@ -639,6 +670,10 @@ class SystemDescriptor:
                     state_dict["physical_sites"], state_dict.get("qubit_split", None)
                 )
             state_dict["_site_splits"] = layout or {}
+        # Systems pickled before the parameters became read-only.
+        spec = state_dict["spec"]
+        if not isinstance(spec["parms"], _ReadOnlyParameters):
+            spec["parms"] = _ReadOnlyParameters(spec["parms"])
         state_dict["_jw_strings"] = None
         state_dict["operators"] = {
             "site_operators": {},
@@ -649,6 +684,77 @@ class SystemDescriptor:
         state_dict["_constraints_loaded"] = False
         state_dict["_unavailable_global_ops"] = set()
         self.__dict__.update(state_dict)
+
+    def with_parms(self, changes: Optional[dict] = None, /, **kwargs):
+        """Return a copy of the system with other values of some parameters.
+
+        The parameters of a system are read-only: the operators that it
+        builds depend on them, and it keeps them in caches. To explore a range
+        of values (a parameter sweep), build a new system for each one::
+
+            for coupling in (0.5, 1.0, 1.5):
+                hamiltonian = system.with_parms(Jz=coupling).global_operator(
+                    "Hamiltonian"
+                )
+
+        The new system shares the graph, the model and the local spaces with
+        this one, so it is cheap to build; its operators are evaluated when
+        they are requested. The original system is not modified.
+
+        Parameters
+        ----------
+        changes : dict, optional
+            Parameters to change, as a dictionary. It is useful for names that
+            are not valid keyword arguments.
+        **kwargs
+            Parameters to change. They take precedence over ``changes``.
+
+        Returns
+        -------
+        SystemDescriptor
+            A system with the same graph, model and sites, and the parameters
+            of this one updated with the given values.
+
+        Notes
+        -----
+        The graph and the local spaces of the model are built when the system
+        is created, so the parameters that define them (the size of the
+        lattice, the lattice constants, the spin of the sites...) cannot be
+        changed with this method: their values would be updated, but the graph
+        and the sites would not. Build a new system with
+        :func:`~qalma.model.build_system` to change them.
+
+        A name that is not a parameter of the system is added to them, with a
+        warning, since it is often a misspelled name.
+
+        The parameters of the system are ``system.spec["parms"]``. The graph
+        and the model keep, as information, the values with which they were
+        built, and the operators do not depend on them; because of that, the
+        new system is not ``==`` to one built from scratch with the same
+        parameters, although both build the same operators.
+        """
+        new_parms = dict(changes) if changes else {}
+        new_parms.update(kwargs)
+        current = self.spec["parms"]
+        unknown = sorted(name for name in new_parms if name not in current)
+        if unknown:
+            warnings.warn(
+                f"{unknown} are not parameters of the system {self.name!r}.",
+                stacklevel=2,
+            )
+        parms = dict(current)
+        parms.update(new_parms)
+        result = SystemDescriptor(
+            self.spec["graph"],
+            self.spec["model"],
+            parms,
+            sites=dict(self.sites),
+            qubit_split=self.qubit_split,
+        )
+        root_order = self.__dict__.get("_root_order")
+        if root_order is not None:
+            result._root_order = root_order
+        return result
 
     def subsystem(self, sites: frozenset):
         """Build a subsystem including the sites listed in sites."""
