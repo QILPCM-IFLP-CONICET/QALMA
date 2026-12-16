@@ -274,6 +274,44 @@ basis. :func:`~qalma.io.alps_run.run_alps_checksign` runs the executable of
 ALPS on the exported job instead, for comparison. The check only handles terms
 of one and two sites, and raises ``UnsupportedOperatorError`` otherwise.
 
+Installing ALPS 2.x
++++++++++++++++++++
+
+ALPS 2.x is not a dependency of QALMA, and it is not installed with it. The
+package of conda-forge is ``alps`` 2.3.0, which needs Python 2.7, so it goes in
+an environment of its own. The executables are the only thing that QALMA uses
+(``fulldiag``, ``dirloop_sse``, ``loop``, ``worm``, ``checksign``, ...):
+
+.. code-block:: bash
+
+    micromamba create -n alps2.3cf --override-channels -c conda-forge "alps=2.3.0" "python=2.7"
+
+(``conda`` and ``mamba`` take the same arguments.) The environment does not have
+to be activated: QALMA runs the executables from its ``bin`` directory, which is
+named in the argument ``bin_dir`` of the functions that launch them or in the
+environment variable ``ALPS_BIN``:
+
+.. code-block:: bash
+
+    export ALPS_BIN=~/.mamba/envs/alps2.3cf/bin   # see "micromamba env list"
+    $ALPS_BIN/fulldiag                            # prints "No job file specified"
+
+Use **only** the ``conda-forge`` channel (``--override-channels``). If the
+solver takes ``libboost`` 1.65.1 from the ``defaults`` channel (``pkgs/main``)
+together with the ``alps`` of conda-forge, the two were built with a different
+C++ ABI and the executables fail at start with an error like
+``undefined symbol: _ZNK5boost15program_options22error_with_option_name23substitute_placeholders...``.
+``micromamba list -n <env>`` shows the channel of each package; if ``libboost``
+or ``alps`` do not come from conda-forge, create the environment again with the
+command above.
+
+The tests that run ALPS are skipped if the executables are not found. To run
+them:
+
+.. code-block:: bash
+
+    ALPS_BIN=~/.mamba/envs/alps2.3cf/bin pytest test/io/test_alps_integration.py -v
+
 Running ALPS and reading the results
 ++++++++++++++++++++++++++++++++++++
 

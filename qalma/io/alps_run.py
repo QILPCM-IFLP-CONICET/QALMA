@@ -1,7 +1,8 @@
 r"""Launcher of the applications of ALPS 2.x.
 
 ALPS 2.x is not a dependency of QALMA: the package of conda-forge (``alps``
-2.3.0) needs Python 2.7, so it lives in its own environment, and QALMA only
+2.3.0) needs Python 2.7, so it lives in its own environment (the recipe is in
+the section *Installing ALPS 2.x* of the user guide on models), and QALMA only
 runs its executables as subprocesses, on the files that
 :func:`~qalma.io.alps.export_alps_job` writes, and reads the results back with
 :func:`~qalma.io.alps_results.read_alps_results`:
