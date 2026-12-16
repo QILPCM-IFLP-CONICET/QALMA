@@ -45,15 +45,28 @@ pytestmark = pytest.mark.skipif(
 
 
 def alps_spectrum(job):
-    """Run ``fulldiag`` on the job and return the sorted energies."""
-    subprocess.run(
+    """Run ``fulldiag`` on the job and return the sorted energies.
+
+    ``fulldiag`` can fail without an exit code (a missing library, say), so
+    the output file is checked, and the output of the application is shown if
+    it is not there.
+    """
+    result = subprocess.run(
         [FULLDIAG, "--write-xml", os.path.basename(job.job_file)],
         cwd=job.directory,
-        check=True,
+        check=False,
         capture_output=True,
+        text=True,
         timeout=50,
     )
     path = os.path.join(job.directory, f"{job.name}.task1.out.h5")
+    if not os.path.exists(path):
+        pytest.fail(
+            f"fulldiag did not write {path}.\n"
+            f"directory: {job.directory}\n"
+            f"exit code: {result.returncode}\n"
+            f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+        )
     with h5py.File(path, "r") as store:
         sectors = store["spectrum/sectors"]
         energies = [sectors[key]["energies"][()] for key in sectors]
