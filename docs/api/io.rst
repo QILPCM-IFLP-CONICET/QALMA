@@ -59,3 +59,10 @@ qalma.io.legacy
 .. automodule:: qalma.io.legacy
    :members:
    :show-inheritance:
+
+qalma.io.alps
+-------------
+
+.. automodule:: qalma.io.alps
+   :members:
+   :show-inheritance:

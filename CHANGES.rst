@@ -87,6 +87,13 @@ New features
   ``TypeError``/``ValueError`` for invalid input; the covariance scalar product
   accepts ``qutip.Qobj`` operands; ``build_quadratic_form_from_operator`` and
   ``decompose_matrix`` accept ``extend_degenerate=True``.
+* ``qalma.io.alps``: export of a system to the input files of the legacy
+  ALPS 2.x applications (``fulldiag``, ``dirloop_sse``, ``loop``, ...).
+  ``export_alps_job`` writes the job (``.in.xml``) and task files, and, when
+  the lattice is not the one of the ALPS library, a lattice library with the
+  graph written out (``graph_to_alps_xml``). ALPS has no long range terms,
+  terms of three or more bodies, nor the parameter ``Alpha`` of the ``spin``
+  model: those systems raise ``AlpsExportError``.
 
 API changes and removals
 ++++++++++++++++++++++++

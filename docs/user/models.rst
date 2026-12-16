@@ -164,3 +164,50 @@ each pair of sites of the sample.
 
 Since the number of pairs grows as :math:`N^2`, so do the size of the
 operators and, faster, the cost of the MPS methods.
+
+Exporting to ALPS 2.x
+---------------------
+
+The libraries of models and lattices of QALMA are in the format of the ALPS
+project, which QALMA reads. The functions of :mod:`qalma.io.alps` write the
+other direction: the job files of the legacy applications of ALPS 2.x
+(``fulldiag``, ``sparsediag``, ``loop``, ``dirloop_sse``, ``worm``, ``dmrg``,
+...), for instance to obtain reference results with a quantum Monte Carlo
+method for a system without frustration::
+
+    from qalma import build_system
+    from qalma.io.alps import export_alps_job
+
+    system = build_system("chain lattice", "spin", L=8, J=1)
+    job = export_alps_job(
+        system, "run", "heisenberg", parameters={"temperature": 0.5}, seed=1
+    )
+
+This writes ``run/heisenberg.in.xml`` (the job) and
+``run/heisenberg.task1.in.xml`` (the parameters). The ALPS application is run
+on the job file from that directory, for example
+``dirloop_sse --write-xml heisenberg.in.xml``. The parameters that depend on
+the application (``temperature`` and the parameters of the sampling) are given
+in ``parameters``; a list of dictionaries defines one task for each element.
+
+The lattice is referred to by name if it is the same as the one of ALPS 2.3.0.
+Otherwise (QALMA's ``ladder``, for example, has more edges than the one of
+ALPS), or if ``graph="explicit"``, the graph is written to a lattice library
+``<name>.lattices.xml`` that the parameter ``LATTICE_LIBRARY`` points to. An
+explicit graph has no translation symmetry for ALPS.
+
+The export is a *partial* map, because ALPS 2.x only has terms of up to two
+bodies on the edges of a graph. :class:`~qalma.io.alps.AlpsExportError` is
+raised, instead of truncating the system, for
+
+* models that ALPS 2.3.0 does not define: the long range ones that use
+  ``<PAIRTERM>`` (``dipolar spin``, ``coulomb boson Hubbard``,
+  ``yukawa boson Hubbard``), the ones with terms of three or more bodies
+  (``chiral spin``, ``spin loop``), and the systems built from the dimensions of
+  the sites;
+* the ``spin`` model with a nonzero ``Alpha``, which is an extension of QALMA;
+* graphs with loops.
+
+Whether a model can be sampled without a sign problem is not checked: the
+quantum Monte Carlo applications of ALPS require a Hamiltonian that has no
+sign problem in the basis they use.
