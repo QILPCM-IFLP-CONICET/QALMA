@@ -322,7 +322,8 @@ next-nearest neighbor coupling (``nnn chain lattice``, ``J=1``,
   frustration), so 150000 measurements are worth about a hundred and fifty
   independent ones; the sign alone would give a factor 3.
   :attr:`~qalma.io.alps_results.AlpsResults.average_sign` is the observable
-  ``Sign``. The runs are not reproducible with the same seed.
+  ``Sign``. The runs of the same ``seed`` differ in the number of measurements,
+see :ref:`alps-run-length`.
 
 The parameter ``EPSILON`` of the SSE applications (``0`` by default) makes
 the sampling ergodic. The same system, with three runs of 20 seconds for each
@@ -433,3 +434,58 @@ diagonalization, with the quantum numbers of each sector. For a spectrum,
 free energy, entropy and specific heat at a temperature. The observables keep
 the conventions of ALPS: ``Energy`` is the total energy and ``Energy Density``
 the one per site.
+
+.. _alps-run-length:
+
+Length and seed of a Monte Carlo run
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Measured with ``dirloop_sse`` of ALPS 2.3.0 on a chain of 6 sites
+(``temperature=1``, ``THERMALIZATION=1000``, ``INITIAL_CUTOFF=200``, ``seed=1``,
+time limit of 30 seconds):
+
+.. list-table::
+   :header-rows: 1
+
+   * - ``Steps``
+     - Time
+     - Measurements of ``Energy``
+     - Error of ``Energy``
+   * - 10
+     - 0.5 s
+     - 61827
+     - 0.0139
+   * - 30 to 100000
+     - 1.0 s
+     - 165000 to 168000
+     - 0.0079
+   * - 10000000
+     - 31 s
+     - 6172113
+     - 0.0015
+
+* ``Steps`` (the same as ``SWEEPS``) is the number of sweeps to measure, but ALPS
+  only checks whether it is done between slices of about a second of work. A
+  run lasts at least one slice, and in a system this small a slice is already
+  more than 100000 sweeps. In that range, a larger ``Steps`` changes nothing,
+  and the number of measurements is not ``Steps``. To measure longer, take a
+  larger ``Steps`` than what fits in a slice (here, a million or more). The
+  option ``time_limit`` of :func:`~qalma.io.alps_run.run_alps_job` stops the
+  run at that time even if ``Steps`` has not been reached (as in the last row,
+  where 6.2 million of the 10 million sweeps were done), and the results are
+  written all the same.
+* If ``THERMALIZATION`` is omitted, ALPS takes a tenth of ``Steps`` (from its
+  source). With few steps the cutoff of the expansion can be reached while
+  thermalizing, and the application stops with ``nnonzero reached the maximum
+  value``. Give ``THERMALIZATION`` and ``INITIAL_CUTOFF`` explicitly.
+* ``SKIP=n`` measures once every ``n`` sweeps.
+* ``seed`` is respected: the same seed gives the same sequence of
+  configurations. What changes between runs is where ALPS stops, because it
+  depends on the clock. The mean and the error are computed with complete bins,
+  so two runs of the same seed agree up to the bins at the end: in 6 runs of
+  seed 7 and 8, the energies agree in 4 to 6 digits and the number of
+  measurements differs by 0.3%. When the sampling is not ergodic (sign problem
+  with ``EPSILON=0``) a run that stops earlier can give a different result:
+  this is the probable reason for the two runs of ``seed=1`` above, with 62485
+  and 145925 measurements. Compare runs of different seeds, not only of the
+  same one.
