@@ -36,6 +36,7 @@ environment variable ``ALPS_BIN``, or else the ``PATH``.
 
 from __future__ import annotations
 
+import glob
 import os
 import re
 import shutil
@@ -60,6 +61,13 @@ __all__ = [
 #: Applications whose ``<name>_evaluate`` takes the ``.out.xml`` file of each
 #: task. For the others, the evaluation takes the ``.out.xml`` file of the job.
 _EVALUATE_ON_TASKS = frozenset({"fulldiag"})
+
+
+_SIGN_PROBLEM_NOTE = (
+    "The Hamiltonian has a sign problem: the results can be wrong and not only "
+    "noisy. With EPSILON=0 the sampling may not be ergodic, and then the error "
+    "bars are meaningless (see the Sign observable, AlpsResults.average_sign)."
+)
 
 
 class AlpsRunError(RuntimeError):
@@ -186,6 +194,7 @@ def run_alps_job(
     timeout: Optional[float] = None,
     env: Optional[Mapping[str, str]] = None,
     warn: bool = True,
+    resume: bool = False,
 ) -> AlpsRun:
     """Run an application of ALPS 2.x on a job written by ``export_alps_job``.
 
@@ -221,6 +230,13 @@ def run_alps_job(
         If True, each line ``Warning: ...`` that the application printed is
         issued as an :class:`AlpsRunWarning` (for instance, that the
         Hamiltonian has a sign problem), see :attr:`AlpsRun.warnings`.
+    resume : bool, default=False
+        By default the files that a previous run of the same job left in its
+        directory (``<job>.out.xml``, ``<job>.task<i>.out.*``, which include
+        the checkpoints ``.run*``) are removed before running. Otherwise a
+        stale result file could be taken for the result of this run, and ALPS
+        resumes from the checkpoints it finds. With ``resume=True`` they are
+        kept, to continue a run.
 
     Returns
     -------
@@ -241,6 +257,8 @@ def run_alps_job(
     command += [*extra_args, os.path.basename(job.job_file)]
 
     run = AlpsRun(job=job, application=executable)
+    if not resume:
+        _remove_previous_output(job)
     completed = _run(command, directory, timeout, env)
     run.commands.append(command)
     run.stdout.append(completed.stdout)
@@ -263,9 +281,21 @@ def run_alps_job(
     if evaluate is not None:
         _evaluate(run, application, list(evaluate), evaluate_on, bin_dir, timeout, env)
     if warn:
-        for line in dict.fromkeys(run.warnings):
+        lines = list(dict.fromkeys(run.warnings))
+        for line in lines:
             warnings.warn(f"{application}: {line}", AlpsRunWarning, stacklevel=2)
+        if any("sign problem" in line for line in lines):
+            warnings.warn(_SIGN_PROBLEM_NOTE, AlpsRunWarning, stacklevel=2)
     return run
+
+
+def _remove_previous_output(job: AlpsJob) -> None:
+    """Remove the output files (and checkpoints) that earlier runs of ``job`` left."""
+    stem = os.path.join(glob.escape(job.directory), glob.escape(job.name))
+    for pattern in (f"{stem}.out.*", f"{stem}.task*.out.*"):
+        for path in glob.glob(pattern):
+            if os.path.isfile(path):
+                os.remove(path)
 
 
 def _evaluate(

@@ -228,8 +228,9 @@ def test_warnings_of_alps(tmp_path, job):
     make_application(tmp_path, "dirloop_sse", mode="warn")
     with pytest.warns(AlpsRunWarning, match="sign problem") as record:
         run = run_alps_job(job, "dirloop_sse", bin_dir=tmp_path)
-    # Each distinct line is issued once.
-    assert len(record) == 2
+    # Each distinct line is issued once, and a note about the sign problem.
+    assert len(record) == 3
+    assert "can be wrong" in str(record[-1].message)
     assert len(run.warnings) == 3
     assert run.warnings[0].startswith("Warning: Hamiltonian has a sign problem")
 
@@ -246,3 +247,44 @@ def test_no_warnings(tmp_path, job, recwarn):
     run = run_alps_job(job, "fulldiag", bin_dir=tmp_path)
     assert run.warnings == []
     assert not [w for w in recwarn if issubclass(w.category, AlpsRunWarning)]
+
+
+STALE = [
+    "job.out.xml",
+    "job.task1.out.xml",
+    "job.task1.out.h5",
+    "job.task1.out.run1",
+    "job.task1.out.run1.h5",
+    "job.task2.out.h5",
+]
+
+
+def write_stale_files(directory):
+    for name in STALE:
+        (directory / name).write_text("stale")
+
+
+def test_stale_results_are_not_taken_for_new_ones(tmp_path, job):
+    """A result file of an earlier run must not hide that this run failed."""
+    write_stale_files(tmp_path / "run")
+    make_application(tmp_path, "fulldiag", mode="silent_failure")
+    with pytest.raises(AlpsRunError, match="did not write"):
+        run_alps_job(job, "fulldiag", bin_dir=tmp_path)
+    assert not [n for n in STALE if (tmp_path / "run" / n).exists()]
+
+
+def test_previous_output_of_other_files_is_kept(tmp_path, job):
+    keep = ["job.in.xml", "job.task1.in.xml", "job.lattices.xml", "other.task1.out.h5"]
+    for name in keep:
+        (tmp_path / "run" / name).write_text("keep")
+    make_application(tmp_path, "fulldiag")
+    run_alps_job(job, "fulldiag", bin_dir=tmp_path)
+    assert all((tmp_path / "run" / name).read_text() == "keep" for name in keep)
+
+
+def test_resume_keeps_the_previous_output(tmp_path, job):
+    write_stale_files(tmp_path / "run")
+    make_application(tmp_path, "fulldiag", mode="none")
+    run = run_alps_job(job, "fulldiag", bin_dir=tmp_path, resume=True)
+    assert (tmp_path / "run" / "job.task1.out.run1").read_text() == "stale"
+    assert len(run.result_files) == 2

@@ -139,7 +139,12 @@ class AlpsResults:
         The applications of ALPS measure the observable ``Sign`` (and the
         products ``Sign * <observable>``) when the Hamiltonian has a sign
         problem. The error of the observables grows as the average sign
-        decreases, about like its inverse.
+        decreases. A sign that is not close to zero can still cost much more
+        than its inverse, because of the autocorrelation (see ``tau``). A
+        sign of exactly 1 in a model that has a sign problem
+        (:func:`qalma.io.alps_sign.check_sign_problem`) is not good news: the
+        sampling may have missed the configurations of negative sign and the
+        results, with their small errors, can be wrong.
         """
         return self.observables.get("Sign")
 

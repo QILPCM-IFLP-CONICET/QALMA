@@ -290,19 +290,48 @@ next-nearest neighbor coupling (``nnn chain lattice``, ``J=1``,
   ``Warning: hamiltonian has a sign problem``, which
   :func:`~qalma.io.alps_run.run_alps_job` issues as an
   :class:`~qalma.io.alps_run.AlpsRunWarning` (``warn=False`` silences it,
-  ``run.warnings`` has the lines). The result agrees with the exact
-  diagonalization, but its error is about thirty times larger than without
-  frustration, although it has more measurements (150024 against 58457): the energy was
-  :math:`-2.66 \pm 0.40` against the exact :math:`-2.21`, and :math:`-2.770 \pm
-  0.013` against :math:`-2.746` for ``J_prima=0``.
-  :attr:`~qalma.io.alps_results.AlpsResults.average_sign` is the measured
-  average sign (the observable ``Sign``); the smaller it is, the larger the
-  errors.
+  ``run.warnings`` has the lines). **The results can be wrong, not only noisy.**
+  The exact energy at this temperature is :math:`-2.210` (the ground state,
+  :math:`-3.000`, is a lower bound). Two runs in new directories with the same
+  parameters and the same ``seed`` gave:
+
+  .. list-table::
+     :header-rows: 1
+
+     * - Run
+       - Energy
+       - Measurements
+       - Average sign
+     * - 1
+       - :math:`-3.326 \pm 0.022`
+       - 62485
+       - :math:`1.0 \pm 0.0`
+     * - 2
+       - :math:`-2.753 \pm 0.317`
+       - 145925
+       - :math:`0.36 \pm 0.08`
+
+  Run 1 is impossible (the energy is below the ground state) and has a small
+  error and a sign of exactly 1: it never sampled configurations of negative
+  sign (the warning of ALPS says that, with ``EPSILON=0``, the ergodicity has
+  to be checked). Run 2 is compatible with the exact value, but its error is
+  more than thirty times larger than that of a chain without frustration
+  (:math:`-2.761 \pm 0.011`, 89000 measurements, for ``J_prima=0``). In
+  another run the average sign was :math:`0.32 \pm 0.08`, with a time of
+  autocorrelation of 515 measurements (1.3 for the energy of the chain without
+  frustration), so 150000 measurements are worth about a hundred and fifty
+  independent ones; the sign alone would give a factor 3.
+  :attr:`~qalma.io.alps_results.AlpsResults.average_sign` is the observable
+  ``Sign``. The runs are not reproducible with the same seed.
+
+For these reasons, run :func:`~qalma.io.alps_sign.check_sign_problem` before
+running a quantum Monte Carlo. If the model has a sign problem, do not trust a
+run unless its average sign is clearly below 1 and its errors are consistent
+with it, and compare with the exact diagonalization when the system is small.
 
 The exact values are the ones of
 :func:`~qalma.io.alps_results.spectrum_thermodynamics` on the spectrum of the
-system. The numbers above come from one run each and are not reproducible
-to the digit between runs with the same seed.
+system. The numbers above come from one run each.
 
 Installing ALPS 2.x
 +++++++++++++++++++
@@ -365,7 +394,10 @@ The directory of the executables is ``bin_dir``, or the environment variable
 which is where ALPS looks for the library files named in the job. ALPS can fail
 and exit with status 0, so the launcher checks that the result file of every
 task is there, and raises :class:`~qalma.io.alps_run.AlpsRunError` with the
-output of the application if it is not. ``evaluate=[...]`` runs
+output of the application if it is not. The output of earlier runs of the same
+job (result files and checkpoints) is removed before running, because a stale
+result file would be taken for a new one; ``resume=True`` keeps it, to continue
+a run. ``evaluate=[...]`` runs
 ``<application>_evaluate`` afterwards (``fulldiag_evaluate``, ``worm_evaluate``,
 ...); the results of that step are files of ALPS that are not read here.
 

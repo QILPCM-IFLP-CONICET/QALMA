@@ -110,6 +110,8 @@ New features
   The warnings that ALPS prints (for instance, a sign problem) are issued as
   ``AlpsRunWarning`` and kept in ``AlpsRun.warnings``, and
   ``AlpsResults.average_sign`` is the average sign of a Monte Carlo run.
+  ``run_alps_job`` removes the output of earlier runs of the job before running
+  (``resume=True`` keeps it).
 
 API changes and removals
 ++++++++++++++++++++++++
