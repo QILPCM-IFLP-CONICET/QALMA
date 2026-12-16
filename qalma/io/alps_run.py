@@ -66,7 +66,8 @@ _EVALUATE_ON_TASKS = frozenset({"fulldiag"})
 _SIGN_PROBLEM_NOTE = (
     "The Hamiltonian has a sign problem: the results can be wrong and not only "
     "noisy. With EPSILON=0 the sampling may not be ergodic, and then the error "
-    "bars are meaningless (see the Sign observable, AlpsResults.average_sign)."
+    "bars are meaningless. Try EPSILON > 0 (for instance 0.05 to 0.2) and "
+    "compare the runs (see the Sign observable, AlpsResults.average_sign)."
 )
 
 

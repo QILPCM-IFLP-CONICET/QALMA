@@ -324,6 +324,31 @@ next-nearest neighbor coupling (``nnn chain lattice``, ``J=1``,
   :attr:`~qalma.io.alps_results.AlpsResults.average_sign` is the observable
   ``Sign``. The runs are not reproducible with the same seed.
 
+The parameter ``EPSILON`` of the SSE applications (``0`` by default) makes
+the sampling ergodic. The same system, with three runs of 20 seconds for each
+value (new directories, seeds 1, 2 and 3, exact energy :math:`-2.210`):
+
+.. list-table::
+   :header-rows: 1
+
+   * - ``EPSILON``
+     - Energies of the runs
+     - Average sign
+   * - 0
+     - :math:`-3.338 \pm 0.023`, :math:`5416 \pm 554`, :math:`-3.181 \pm 0.073`
+     - 1.00, 0.03, 0.69
+   * - 0.05
+     - :math:`-2.167 \pm 0.041`, :math:`-2.200 \pm 0.035`, :math:`-2.192 \pm 0.041`
+     - 0.25
+   * - 0.2
+     - :math:`-2.199 \pm 0.030`, :math:`-2.205 \pm 0.033`, :math:`-2.175 \pm 0.034`
+     - 0.26
+
+With ``EPSILON=0`` none of the three runs is right (one is below the ground
+state and another is at :math:`5416`), and the average sign changes from run to
+run. With ``EPSILON>0`` all the runs agree with the exact value, and the sign
+is the same in all of them. A sign that changes between runs is the warning.
+
 For these reasons, run :func:`~qalma.io.alps_sign.check_sign_problem` before
 running a quantum Monte Carlo. If the model has a sign problem, do not trust a
 run unless its average sign is clearly below 1 and its errors are consistent
