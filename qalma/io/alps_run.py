@@ -40,6 +40,7 @@ import os
 import re
 import shutil
 import subprocess
+import warnings
 from dataclasses import dataclass, field
 from typing import List, Mapping, Optional, Sequence, Union
 
@@ -49,6 +50,7 @@ from qalma.io.alps_results import AlpsResults, read_alps_results
 __all__ = [
     "AlpsRun",
     "AlpsRunError",
+    "AlpsRunWarning",
     "AlpsSignResult",
     "find_alps_application",
     "run_alps_checksign",
@@ -62,6 +64,10 @@ _EVALUATE_ON_TASKS = frozenset({"fulldiag"})
 
 class AlpsRunError(RuntimeError):
     """An application of ALPS 2.x was not found, or did not produce results."""
+
+
+class AlpsRunWarning(UserWarning):
+    """A line ``Warning: ...`` that an application of ALPS 2.x printed."""
 
 
 def find_alps_application(
@@ -121,6 +127,20 @@ class AlpsRun:
         """Read the result files of all the tasks."""
         return [read_alps_results(path) for path in self.result_files]
 
+    @property
+    def warnings(self) -> List[str]:
+        """The lines ``Warning: ...`` that the applications printed, in order.
+
+        For instance, the quantum Monte Carlo applications warn that the
+        Hamiltonian has a sign problem.
+        """
+        found = []
+        for text in [*self.stdout, *self.stderr]:
+            for line in text.splitlines():
+                if line.lstrip().lower().startswith("warning"):
+                    found.append(line.strip())
+        return found
+
 
 def _describe(command: Sequence[str], stdout: str, stderr: str, code: object) -> str:
     return (
@@ -165,6 +185,7 @@ def run_alps_job(
     evaluate_on: Optional[str] = None,
     timeout: Optional[float] = None,
     env: Optional[Mapping[str, str]] = None,
+    warn: bool = True,
 ) -> AlpsRun:
     """Run an application of ALPS 2.x on a job written by ``export_alps_job``.
 
@@ -196,6 +217,10 @@ def run_alps_job(
         Maximum time of each command, in seconds.
     env : mapping, optional
         Environment of the processes. By default it is inherited.
+    warn : bool, default=True
+        If True, each line ``Warning: ...`` that the application printed is
+        issued as an :class:`AlpsRunWarning` (for instance, that the
+        Hamiltonian has a sign problem), see :attr:`AlpsRun.warnings`.
 
     Returns
     -------
@@ -237,6 +262,9 @@ def run_alps_job(
 
     if evaluate is not None:
         _evaluate(run, application, list(evaluate), evaluate_on, bin_dir, timeout, env)
+    if warn:
+        for line in dict.fromkeys(run.warnings):
+            warnings.warn(f"{application}: {line}", AlpsRunWarning, stacklevel=2)
     return run
 
 

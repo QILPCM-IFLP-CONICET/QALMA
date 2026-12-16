@@ -274,6 +274,36 @@ basis. :func:`~qalma.io.alps_run.run_alps_checksign` runs the executable of
 ALPS on the exported job instead, for comparison. The check only handles terms
 of one and two sites, and raises ``UnsupportedOperatorError`` otherwise.
 
+Sign problem and low temperatures in practice
++++++++++++++++++++++++++++++++++++++++++++++
+
+Two observations with ``dirloop_sse`` of ALPS 2.3.0, on a chain of 8 sites with
+next-nearest neighbor coupling (``nnn chain lattice``, ``J=1``,
+``temperature=0.5``, ``Steps=100``):
+
+* At low temperature the defaults are not enough. With ``J_prima=0`` and
+  ``J_prima=0.5`` the application stops with exit status 255 and the message
+  ``nnonzero reached the maximum value. Please increase THERMALIZATION or set
+  INITIAL_CUTOFF``. Passing ``THERMALIZATION=5000`` and ``INITIAL_CUTOFF=200`` as
+  ``parameters`` of the job is enough here.
+* With a sign problem (``J_prima=0.5``) the run ends, and the application prints
+  ``Warning: hamiltonian has a sign problem``, which
+  :func:`~qalma.io.alps_run.run_alps_job` issues as an
+  :class:`~qalma.io.alps_run.AlpsRunWarning` (``warn=False`` silences it,
+  ``run.warnings`` has the lines). The result agrees with the exact
+  diagonalization, but its error is about thirty times larger than without
+  frustration, although it has more measurements (150024 against 58457): the energy was
+  :math:`-2.66 \pm 0.40` against the exact :math:`-2.21`, and :math:`-2.770 \pm
+  0.013` against :math:`-2.746` for ``J_prima=0``.
+  :attr:`~qalma.io.alps_results.AlpsResults.average_sign` is the measured
+  average sign (the observable ``Sign``); the smaller it is, the larger the
+  errors.
+
+The exact values are the ones of
+:func:`~qalma.io.alps_results.spectrum_thermodynamics` on the spectrum of the
+system. The numbers above come from one run each and are not reproducible
+to the digit between runs with the same seed.
+
 Installing ALPS 2.x
 +++++++++++++++++++
 

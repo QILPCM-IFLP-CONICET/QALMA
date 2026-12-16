@@ -18,6 +18,7 @@ from qalma.io.alps import export_alps_job
 from qalma.io.alps_results import read_alps_results
 from qalma.io.alps_run import (
     AlpsRunError,
+    AlpsRunWarning,
     find_alps_application,
     run_alps_checksign,
     run_alps_job,
@@ -38,7 +39,11 @@ with open("calls.jsonl", "a") as log:
     log.write(json.dumps({{"name": {name!r}, "args": args, "cwd": os.getcwd()}}) + "\\n")
 mode = {mode!r}
 job = os.path.basename(args[-1])
-if mode == "ok":
+if mode in ("ok", "warn"):
+    if mode == "warn":
+        print("Warning: Hamiltonian has a sign problem and EPSILON=0; make sure that EPSILON is ergodic.")
+        print("Warning: hamiltonian has a sign problem.")
+        print("Warning: hamiltonian has a sign problem.")
     prefix = job[: -len(".in.xml")]
     tasks = sorted(f for f in os.listdir(".") if f.startswith(prefix + ".task") and f.endswith(".in.xml"))
     for task in tasks:
@@ -217,3 +222,27 @@ def test_checksign_without_verdicts(tmp_path, job):
     with pytest.raises(AlpsRunError, match="0 verdicts for 2 tasks") as error:
         run_alps_checksign(job, bin_dir=tmp_path)
     assert "Cannot find file qalma.models.xml" in str(error.value)
+
+
+def test_warnings_of_alps(tmp_path, job):
+    make_application(tmp_path, "dirloop_sse", mode="warn")
+    with pytest.warns(AlpsRunWarning, match="sign problem") as record:
+        run = run_alps_job(job, "dirloop_sse", bin_dir=tmp_path)
+    # Each distinct line is issued once.
+    assert len(record) == 2
+    assert len(run.warnings) == 3
+    assert run.warnings[0].startswith("Warning: Hamiltonian has a sign problem")
+
+
+def test_warnings_can_be_silenced(tmp_path, job, recwarn):
+    make_application(tmp_path, "dirloop_sse", mode="warn")
+    run = run_alps_job(job, "dirloop_sse", bin_dir=tmp_path, warn=False)
+    assert not [w for w in recwarn if issubclass(w.category, AlpsRunWarning)]
+    assert run.warnings
+
+
+def test_no_warnings(tmp_path, job, recwarn):
+    make_application(tmp_path, "fulldiag")
+    run = run_alps_job(job, "fulldiag", bin_dir=tmp_path)
+    assert run.warnings == []
+    assert not [w for w in recwarn if issubclass(w.category, AlpsRunWarning)]

@@ -135,3 +135,19 @@ def test_vector_observables_and_missing_errors(tmp_path):
     assert obs.error is None
     assert obs.count == 10
     assert str(obs).startswith("Correlations = ")
+
+
+def test_average_sign(tmp_path):
+    assert read_alps_results(DIRLOOP).average_sign is None
+    path = tmp_path / "sign.h5"
+    with h5py.File(path, "w") as store:
+        store.create_dataset("parameters/L", data=8)
+        for name, mean in (("Sign", 0.05), ("Sign * Energy", -0.1), ("Energy", -2.0)):
+            group = store.create_group(f"simulation/results/{name}")
+            group.create_dataset("mean/value", data=mean)
+            group.create_dataset("mean/error", data=0.01)
+            group.create_dataset("count", data=1000)
+    results = read_alps_results(path)
+    assert results.average_sign.mean == pytest.approx(0.05)
+    assert results.average_sign.error == pytest.approx(0.01)
+    assert "Sign * Energy" in results

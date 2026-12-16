@@ -133,6 +133,17 @@ class AlpsResults:
         return name in self.observables
 
     @property
+    def average_sign(self) -> Optional[AlpsObservable]:
+        """The average sign of a Monte Carlo run with a sign problem, or None.
+
+        The applications of ALPS measure the observable ``Sign`` (and the
+        products ``Sign * <observable>``) when the Hamiltonian has a sign
+        problem. The error of the observables grows as the average sign
+        decreases, about like its inverse.
+        """
+        return self.observables.get("Sign")
+
+    @property
     def energies(self) -> np.ndarray:
         """All the eigenvalues of the spectrum, sorted (empty if not a spectrum)."""
         if not self.sectors:

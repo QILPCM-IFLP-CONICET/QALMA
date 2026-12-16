@@ -107,6 +107,9 @@ New features
   ``qalma.io.alps_sign.check_sign_problem`` applies the test of ``checksign`` of
   ALPS (sign problem of the quantum Monte Carlo) to the Hamiltonian of a system,
   and ``run_alps_checksign`` runs ``checksign`` itself.
+  The warnings that ALPS prints (for instance, a sign problem) are issued as
+  ``AlpsRunWarning`` and kept in ``AlpsRun.warnings``, and
+  ``AlpsResults.average_sign`` is the average sign of a Monte Carlo run.
 
 API changes and removals
 ++++++++++++++++++++++++
