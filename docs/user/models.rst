@@ -252,6 +252,59 @@ extension of QALMA of the ``spin`` model (the parameter ``Alpha``, which uses
 nonzero ``Alpha``, so a job for it has to be written with
 :func:`~qalma.io.alps.write_alps_job` (this has not been tried with ALPS).
 
-Whether a model can be sampled without a sign problem is not checked: the
-quantum Monte Carlo applications of ALPS require a Hamiltonian that has no
-sign problem in the basis they use.
+The quantum Monte Carlo applications of ALPS (``loop``, ``dirloop_sse``,
+``worm``) require a Hamiltonian without a sign problem in the basis of the
+model. :func:`~qalma.io.alps_sign.check_sign_problem` applies to a system the
+test of ``checksign`` of ALPS 2.x (the sign of the matrix elements of each bond
+and site, and the frustration of the loops of the graph), without ALPS:
+
+.. code-block:: python
+
+    from qalma.io.alps_sign import check_sign_problem
+
+    check = check_sign_problem(system)
+    if check.has_sign_problem:
+        print("Monte Carlo with a sign problem:", check.reason)
+
+For example, the antiferromagnet on a chain of even length passes, and the
+chain with next-nearest neighbor coupling, the triangular lattice and the
+antiferromagnet in a transverse field do not. It is a test of the structure of
+the Hamiltonian, not of the severity of the problem, and it depends on the
+basis. :func:`~qalma.io.alps_run.run_alps_checksign` runs the executable of
+ALPS on the exported job instead, for comparison. The check only handles terms
+of one and two sites, and raises ``UnsupportedOperatorError`` otherwise.
+
+Running ALPS and reading the results
+++++++++++++++++++++++++++++++++++++
+
+ALPS 2.x is not a dependency of QALMA (the conda-forge package ``alps=2.3.0``
+needs Python 2.7, so it has its own environment). :func:`~qalma.io.alps_run.run_alps_job`
+runs its executables as subprocesses on the exported job, and
+:func:`~qalma.io.alps_results.read_alps_results` reads the HDF5 file of each
+task:
+
+.. code-block:: python
+
+    from qalma.io.alps_run import run_alps_job
+
+    job = export_alps_job(system, "run", "heisenberg", parameters={"temperature": 2.0})
+    run = run_alps_job(job, "dirloop_sse", bin_dir="~/.mamba/envs/alps2.3cf/bin")
+    energy = run.results()[0]["Energy"]
+    print(energy.mean, energy.error)
+
+The directory of the executables is ``bin_dir``, or the environment variable
+``ALPS_BIN``, or the ``PATH``. The application runs in the directory of the job,
+which is where ALPS looks for the library files named in the job. ALPS can fail
+and exit with status 0, so the launcher checks that the result file of every
+task is there, and raises :class:`~qalma.io.alps_run.AlpsRunError` with the
+output of the application if it is not. ``evaluate=[...]`` runs
+``<application>_evaluate`` afterwards (``fulldiag_evaluate``, ``worm_evaluate``,
+...); the results of that step are files of ALPS that are not read here.
+
+The reader returns the parameters, the observables of a Monte Carlo run (mean,
+error, number of measurements, autocorrelation time) or the spectrum of a
+diagonalization, with the quantum numbers of each sector. For a spectrum,
+:meth:`~qalma.io.alps_results.AlpsResults.thermodynamics` gives the energy,
+free energy, entropy and specific heat at a temperature. The observables keep
+the conventions of ALPS: ``Energy`` is the total energy and ``Energy Density``
+the one per site.

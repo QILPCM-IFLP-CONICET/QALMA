@@ -99,7 +99,14 @@ New features
   ``export_alps_lattice_library`` writes the lattices of the QALMA library that
   have no loops, with their parameters, as a library for ALPS.
   ``export_alps_model_library`` does the same with the models that have no
-  long range or loop terms.
+  long range or loop terms. ``qalma.io.alps_run.run_alps_job`` runs an
+  application of ALPS 2.x on the exported job (as a subprocess, so that ALPS
+  can live in its own environment) and ``qalma.io.alps_results.read_alps_results``
+  reads the HDF5 results of a task: the observables of Monte Carlo runs, or the
+  spectrum of a diagonalization.
+  ``qalma.io.alps_sign.check_sign_problem`` applies the test of ``checksign`` of
+  ALPS (sign problem of the quantum Monte Carlo) to the Hamiltonian of a system,
+  and ``run_alps_checksign`` runs ``checksign`` itself.
 
 API changes and removals
 ++++++++++++++++++++++++

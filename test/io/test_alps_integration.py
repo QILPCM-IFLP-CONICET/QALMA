@@ -25,6 +25,9 @@ from qalma.io.alps import (
     export_alps_model_library,
     write_alps_job,
 )
+from qalma.io.alps_results import spectrum_thermodynamics
+from qalma.io.alps_run import run_alps_checksign, run_alps_job
+from qalma.io.alps_sign import check_sign_problem
 from qalma.model import build_system
 
 
@@ -119,3 +122,70 @@ def test_spectrum_with_exported_libraries(tmp_path, graph, model, parms):
     params["MODEL_LIBRARY"] = "qalma.models.xml"
     job = write_alps_job(tmp_path, "job", [params])
     assert np.allclose(alps_spectrum(job), qalma_spectrum(system), atol=1e-8)
+
+
+def test_run_fulldiag_and_read_the_results(tmp_path):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        system = build_system("open chain lattice", "spin", L=6, J=1, h=0.3)
+    job = export_alps_job(system, tmp_path, "job")
+    run = run_alps_job(job, "fulldiag", bin_dir=os.path.dirname(FULLDIAG), timeout=50)
+    (results,) = run.results()
+    exact = qalma_spectrum(system)
+    assert np.allclose(results.energies, exact, atol=1e-8)
+    for temperature in (0.3, 1.0, 5.0):
+        reference = spectrum_thermodynamics(exact, temperature)
+        values = results.thermodynamics(temperature)
+        assert values["energy"] == pytest.approx(reference["energy"], abs=1e-8)
+
+
+DIRLOOP_SSE = find_alps("dirloop_sse")
+
+
+@pytest.mark.skipif(DIRLOOP_SSE is None, reason="dirloop_sse was not found")
+def test_run_dirloop_sse_and_compare_with_exact_diagonalization(tmp_path):
+    """The Monte Carlo energy is compatible with the exact one (high T)."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        system = build_system("chain lattice", "spin", L=6, J=1)
+    temperature = 10.0
+    job = export_alps_job(
+        system,
+        tmp_path,
+        "job",
+        parameters={"temperature": temperature, "Steps": 100},
+        seed=12345,
+    )
+    run = run_alps_job(
+        job, "dirloop_sse", bin_dir=os.path.dirname(DIRLOOP_SSE), timeout=50
+    )
+    (results,) = run.results()
+    energy = results["Energy"]
+    exact = spectrum_thermodynamics(qalma_spectrum(system), temperature)["energy"]
+    assert energy.count > 1000
+    assert abs(energy.mean - exact) < 5 * energy.error
+
+
+CHECKSIGN = find_alps("checksign")
+
+SIGN_CASES = [
+    ("chain lattice", "spin", {"L": 6, "J": 1}),
+    ("chain lattice", "spin", {"L": 5, "J": 1}),
+    ("chain lattice", "spin", {"L": 6, "J": 1, "Gamma": 1}),
+    ("chain lattice", "spin", {"L": 6, "J": -1, "Gamma": 1}),
+    ("nnn chain lattice", "spin", {"L": 6, "J": 1, "J_prima": 0.5}),
+    ("square lattice", "spin", {"L": 4, "W": 4, "J": 1}),
+    ("triangular lattice", "spin", {"L": 4, "W": 4, "J": 1}),
+    ("chain lattice", "hardcore boson", {"L": 6, "t": 1, "V": 0.5}),
+]
+
+
+@pytest.mark.skipif(CHECKSIGN is None, reason="checksign was not found")
+@pytest.mark.parametrize("graph,model,parms", SIGN_CASES)
+def test_native_sign_check_agrees_with_checksign(tmp_path, graph, model, parms):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        system = build_system(graph, model, **parms)
+    job = export_alps_job(system, tmp_path, "job")
+    (verdict,) = run_alps_checksign(job, bin_dir=os.path.dirname(CHECKSIGN), timeout=50)
+    assert check_sign_problem(system).has_sign_problem == verdict.sign_problem
