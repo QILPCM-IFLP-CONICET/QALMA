@@ -522,3 +522,19 @@ def test_model_library_of_names_that_cannot_be_exported(tmp_path):
         export_alps_model_library(path, ["chiral spin"])
     with pytest.raises(AlpsExportError, match="no Hamiltonian"):
         export_alps_model_library(path, ["no such model"])
+
+
+def test_library_files_have_no_declaration(tmp_path):
+    """The parser of ALPS reads a file with only a declaration as empty."""
+    graph = build("chain lattice", L=3).spec["graph"]
+    paths = {
+        write_alps_lattice_library(tmp_path / "graph.xml", graph): "LATTICES",
+        export_alps_lattice_library(tmp_path / "lattices.xml").path: "LATTICES",
+        export_alps_model_library(tmp_path / "models.xml").path: "MODELS",
+    }
+    for path, root in paths.items():
+        with open(path, encoding="utf-8") as stream:
+            text = stream.read()
+        assert text.startswith(f"<{root}>")
+        assert "<?" not in text
+        assert ET.parse(path).getroot().tag == root

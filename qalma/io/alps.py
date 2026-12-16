@@ -352,6 +352,22 @@ def graph_to_alps_xml(graph: GraphDescriptor, name: Optional[str] = None) -> ET.
     return root
 
 
+def _write_xml(path: Union[str, os.PathLike], root: ET.Element) -> None:
+    """Write ``root`` as a library file that ALPS 2.x can read.
+
+    The library files of ALPS have no XML declaration, and this is on purpose:
+    its parser (``parse_tag`` in ``alps/xml/src/parser/parser.C``) only takes
+    double quotes in the declaration (ElementTree writes single quotes) and,
+    after the declaration, it skips everything up to the next ``?>``, so a
+    file with a declaration and no second processing instruction (the job
+    files have ``<?xml-stylesheet ...?>``) is read as empty.
+    """
+    ET.indent(root)
+    text = ET.tostring(root, encoding="unicode") + "\n"
+    with open(path, "wb") as stream:
+        stream.write(text.encode("ascii", "xmlcharrefreplace"))
+
+
 def _as_graph(source: Union[GraphDescriptor, SystemDescriptor]) -> GraphDescriptor:
     """Return the graph of ``source``, which is a graph or a system."""
     if isinstance(source, GraphDescriptor):
@@ -389,8 +405,7 @@ def write_alps_lattice_library(
             raise AlpsExportError(f"There are two graphs called {graph.name!r}.")
         names.add(graph.name)
         root.append(graph_to_alps_xml(graph))
-    ET.indent(root)
-    ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
+    _write_xml(path, root)
     return os.fspath(path)
 
 
@@ -553,8 +568,7 @@ def export_alps_lattice_library(
         )
         if keep:
             out.append(copy.deepcopy(element))
-    ET.indent(out)
-    ET.ElementTree(out).write(path, encoding="utf-8", xml_declaration=True)
+    _write_xml(path, out)
     return AlpsLatticeLibrary(
         path=os.fspath(path),
         exported=tuple(entry.get("name", "") for entry in selected),
@@ -693,8 +707,7 @@ def export_alps_model_library(
     for element in root:
         if id(element) in keep_ids:
             out.append(copy.deepcopy(element))
-    ET.indent(out)
-    ET.ElementTree(out).write(path, encoding="utf-8", xml_declaration=True)
+    _write_xml(path, out)
     return AlpsModelLibrary(
         path=os.fspath(path), exported=tuple(exported), skipped=skipped
     )
