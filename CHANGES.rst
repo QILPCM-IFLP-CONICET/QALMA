@@ -98,6 +98,8 @@ New features
   no loops and no site parameters (``check_alps_graph_representable``), and
   ``export_alps_lattice_library`` writes the lattices of the QALMA library that
   have no loops, with their parameters, as a library for ALPS.
+  ``export_alps_model_library`` does the same with the models that have no
+  long range or loop terms.
 
 API changes and removals
 ++++++++++++++++++++++++

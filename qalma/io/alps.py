@@ -38,7 +38,9 @@ The geometry can be exported on its own, even when the model cannot: a graph
 without loops and without the site parameters that the long-range terms use
 is an ordinary ALPS graph (:func:`export_alps_geometry`), and so are the
 lattices of the library of QALMA that have no loops
-(:func:`export_alps_lattice_library`). The terms of the model that ALPS does
+(:func:`export_alps_lattice_library`). The models of the library of QALMA that
+have no long-range or loop terms can be written as a model library for ALPS
+too (:func:`export_alps_model_library`). The terms of the model that ALPS does
 not have (``<PAIRTERM>``, loop terms) are not part of the geometry, and they
 are not exported.
 
@@ -75,12 +77,14 @@ __all__ = [
     "AlpsExportError",
     "AlpsJob",
     "AlpsLatticeLibrary",
+    "AlpsModelLibrary",
     "alps_parameters",
     "check_alps_graph_representable",
     "check_alps_representable",
     "export_alps_geometry",
     "export_alps_job",
     "export_alps_lattice_library",
+    "export_alps_model_library",
     "graph_to_alps_xml",
     "write_alps_job",
     "write_alps_lattice_library",
@@ -555,6 +559,144 @@ def export_alps_lattice_library(
         path=os.fspath(path),
         exported=tuple(entry.get("name", "") for entry in selected),
         skipped=skipped,
+    )
+
+
+@dataclass
+class AlpsModelLibrary:
+    """Result of :func:`export_alps_model_library`."""
+
+    #: Path of the model library that was written.
+    path: str
+    #: Names of the Hamiltonians that were written.
+    exported: Tuple[str, ...] = ()
+    #: Names of the Hamiltonians that were not, with the reason.
+    skipped: Dict[str, str] = field(default_factory=dict)
+
+
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
+
+#: Tags of the entries of a model library that an expression can name.
+_NAMED_OPERATORS = ("SITEOPERATOR", "BONDOPERATOR", "GLOBALOPERATOR")
+
+
+def _model_library_dependencies(
+    entry: ET.Element, root: ET.Element
+) -> Tuple[List[ET.Element], Optional[str]]:
+    """Return the entries of the library that ``entry`` needs, and an obstacle.
+
+    A Hamiltonian refers to its ``<BASIS>``, which refers to its
+    ``<SITEBASIS>`` (attribute ``ref``), and its expressions call the named
+    operators of the library (``exchange_xy(i,j)``), which may call others.
+    The obstacle is the reason why the Hamiltonian cannot be exported, or
+    None.
+    """
+    by_tag: Dict[str, Dict[str, ET.Element]] = {}
+    for element in root:
+        by_tag.setdefault(element.tag, {}).setdefault(element.get("name", ""), element)
+
+    found: Dict[int, ET.Element] = {}
+    pending = [entry]
+    while pending:
+        element = pending.pop()
+        if id(element) in found:
+            continue
+        found[id(element)] = element
+        if element.tag == "PAIRTERM" or element.find(".//PAIRTERM") is not None:
+            return [], "it has long-range terms (<PAIRTERM>)"
+        if element.find(".//LOOPTERM") is not None:
+            return [], "it has loop terms (<LOOPTERM>)"
+        for node in element.iter():
+            ref = node.get("ref")
+            if ref is not None and node.tag in ("BASIS", "SITEBASIS"):
+                target = by_tag.get(node.tag, {}).get(ref)
+                if target is None:
+                    return [], f"it refers to the undefined <{node.tag}> {ref!r}"
+                pending.append(target)
+        words = set(_IDENTIFIER.findall("".join(element.itertext())))
+        for tag in _NAMED_OPERATORS:
+            for name, target in by_tag.get(tag, {}).items():
+                if name in words:
+                    pending.append(target)
+    found.pop(id(entry))
+    return list(found.values()), None
+
+
+def export_alps_model_library(
+    path: Union[str, os.PathLike],
+    names: Optional[Sequence[str]] = None,
+    *,
+    models_lib_file: str = MODEL_LIB_FILE,
+) -> AlpsModelLibrary:
+    """Write the models of the library of QALMA that ALPS 2.x can read.
+
+    The ``<HAMILTONIAN>`` entries are copied as they are, with the
+    ``<BASIS>``, ``<SITEBASIS>`` and named operators (``<SITEOPERATOR>``,
+    ``<BONDOPERATOR>``, ``<GLOBALOPERATOR>``) that they use. The Hamiltonians
+    with long-range terms (``<PAIRTERM>``) or loop terms (``<LOOPTERM>``) are
+    left out: ALPS does not have them. The result can be used as the
+    ``MODEL_LIBRARY`` of a job, to run ALPS on the models that QALMA extends,
+    such as ``spin`` with ``Alpha`` (which uses the operators ``Sy`` and
+    ``exchange_x``, and is rejected by :func:`check_alps_representable`
+    otherwise), see :data:`ALPS_HAMILTONIANS`.
+
+    Parameters
+    ----------
+    path : str or path
+        File to write.
+    names : sequence of str, optional
+        Names of the Hamiltonians to write. By default, all those that can be
+        written.
+    models_lib_file : str
+        Library that is copied. By default, the one of QALMA.
+
+    Returns
+    -------
+    AlpsModelLibrary
+        The path, the names that were written, and the ones that were left
+        out with the reason.
+
+    Raises
+    ------
+    AlpsExportError
+        If ``names`` has a Hamiltonian that does not exist or cannot be
+        written.
+    """
+    root = ET.parse(models_lib_file).getroot()
+    entries: Dict[str, ET.Element] = {}
+    for element in root.findall("./HAMILTONIAN"):
+        entries.setdefault(element.get("name", ""), element)
+
+    requested = list(entries) if names is None else list(names)
+    keep_ids = set()
+    exported: List[str] = []
+    skipped: Dict[str, str] = {}
+    for name in requested:
+        entry = entries.get(name)
+        if entry is None:
+            reason: Optional[str] = (
+                f"there is no Hamiltonian called {name!r} in {models_lib_file}"
+            )
+            needed: List[ET.Element] = []
+        else:
+            needed, reason = _model_library_dependencies(entry, root)
+        if reason is None and entry is not None:
+            exported.append(name)
+            keep_ids.add(id(entry))
+            keep_ids.update(id(element) for element in needed)
+        elif names is not None:
+            raise AlpsExportError(f"Cannot export {name!r}: {reason}.")
+        else:
+            skipped[name] = reason or ""
+
+    out = ET.Element("MODELS")
+    for element in root:
+        if id(element) in keep_ids:
+            out.append(copy.deepcopy(element))
+    ET.indent(out)
+    ET.ElementTree(out).write(path, encoding="utf-8", xml_declaration=True)
+    return AlpsModelLibrary(
+        path=os.fspath(path), exported=tuple(exported), skipped=skipped
     )
 
 

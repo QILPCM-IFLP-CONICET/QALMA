@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 import numpy as np
 import pytest
 
+from qalma.alpsmodels import list_models_in_alps_xml
 from qalma.geometry import graph_from_alps_xml, list_geometries_in_alps_xml
 from qalma.io.alps import (
     ALPS_HAMILTONIANS,
@@ -19,6 +20,7 @@ from qalma.io.alps import (
     export_alps_geometry,
     export_alps_job,
     export_alps_lattice_library,
+    export_alps_model_library,
     graph_to_alps_xml,
     write_alps_job,
     write_alps_lattice_library,
@@ -449,3 +451,74 @@ def test_lattice_library_from_another_file(tmp_path):
     )
     assert report.exported == ("chain lattice",)
     assert report.skipped == {}
+
+
+# ---------------------------------------------------------------------------
+# Model library
+# ---------------------------------------------------------------------------
+
+MODEL_PARMS = {
+    "spin": {"J": 1, "h": 0.3, "Alpha": 0.5, "J1": 0.4, "K": 0.2},
+    "hardcore boson": {"t": 1, "V": 0.5, "mu": 0.2},
+    "boson Hubbard": {"t": 1, "U": 2, "Nmax": 2},
+    "fermion Hubbard": {"t": 1, "U": 2, "mu": 0.3},
+    "alternative fermion Hubbard": {"t": 1, "U": 2},
+    "spinless fermions": {"t": 1, "V": 0.5},
+    "t-J": {"t": 1, "J": 0.5},
+    "alternative t-J": {"t": 1, "J": 0.5},
+}
+
+
+def hamiltonians(path):
+    root = ET.parse(path).getroot()
+    return {e.get("name") for e in root.findall("HAMILTONIAN")}
+
+
+def test_model_library_has_the_models_without_long_range_or_loops(tmp_path):
+    report = export_alps_model_library(tmp_path / "qalma.models.xml")
+    everything = hamiltonians(MODEL_LIB_FILE)
+    assert set(report.exported) | set(report.skipped) == everything
+    assert not set(report.exported) & set(report.skipped)
+    assert set(report.skipped) == {
+        "dipolar spin",
+        "coulomb boson Hubbard",
+        "yukawa boson Hubbard",
+        "spin loop",
+        "chiral spin",
+    }
+    assert set(report.exported) == ALPS_HAMILTONIANS
+    assert hamiltonians(report.path) == set(report.exported)
+    assert set(report.exported) <= set(list_models_in_alps_xml(report.path))
+
+
+@pytest.mark.parametrize("model", sorted(MODEL_PARMS))
+def test_model_library_gives_the_same_hamiltonian(tmp_path, model):
+    path = export_alps_model_library(tmp_path / "models.xml").path
+    parms = MODEL_PARMS[model]
+    reference = build("open chain lattice", model, L=3, **parms)
+    copy = build("open chain lattice", model, models_lib_file=path, L=3, **parms)
+    assert np.allclose(spectrum(copy), spectrum(reference))
+
+
+def test_model_library_of_some_names(tmp_path):
+    path = tmp_path / "some.xml"
+    report = export_alps_model_library(path, ["spin"])
+    assert report.exported == ("spin",)
+    root = ET.parse(path).getroot()
+    assert [e.get("name") for e in root.findall("HAMILTONIAN")] == ["spin"]
+    # Only what the model needs: the bases and the operators it calls.
+    assert [e.get("name") for e in root.findall("BASIS")] == ["spin"]
+    assert [e.get("name") for e in root.findall("SITEBASIS")] == ["spin"]
+    operators = {e.get("name") for e in root.findall("BONDOPERATOR")}
+    assert {"exchange_xy", "exchange_x", "biquadratic"} <= operators
+    assert "fermion_hop" not in operators
+
+
+def test_model_library_of_names_that_cannot_be_exported(tmp_path):
+    path = tmp_path / "bad.xml"
+    with pytest.raises(AlpsExportError, match="long-range"):
+        export_alps_model_library(path, ["spin", "dipolar spin"])
+    with pytest.raises(AlpsExportError, match="loop"):
+        export_alps_model_library(path, ["chiral spin"])
+    with pytest.raises(AlpsExportError, match="no Hamiltonian"):
+        export_alps_model_library(path, ["no such model"])

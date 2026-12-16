@@ -216,7 +216,11 @@ graph, whatever the model that lives on it:
 
 .. code-block:: python
 
-    from qalma.io.alps import export_alps_geometry, export_alps_lattice_library
+    from qalma.io.alps import (
+        export_alps_geometry,
+        export_alps_lattice_library,
+        export_alps_model_library,
+    )
 
     system = build_system("chain lattice", "dipolar spin", L=8)
     export_alps_geometry(system, "run", "dipolar")  # run/dipolar.lattices.xml
@@ -224,6 +228,9 @@ graph, whatever the model that lives on it:
     # The lattices of QALMA that ALPS 2.x can read, with their parameters
     report = export_alps_lattice_library("run/qalma.lattices.xml")
     report.exported, report.skipped  # the ones with loops are skipped
+
+    # The models of QALMA without long range or loop terms
+    models = export_alps_model_library("run/qalma.models.xml")
 
 Only the geometry is written. The terms of the model that ALPS does not have
 (``<PAIRTERM>``, loop terms) are not, so these files are for the models that
@@ -233,6 +240,17 @@ copies the definitions of the library of QALMA (``<LATTICEGRAPH>``,
 ``<LATTICE>`` and ``<UNITCELL>``), so the lattices keep their parameters
 (``L``, ``W``) and translation symmetry; the library file is the
 ``LATTICE_LIBRARY`` of the job.
+
+In the same way, :func:`~qalma.io.alps.export_alps_model_library` copies the
+``<HAMILTONIAN>`` entries of the library of QALMA, with the ``<BASIS>``,
+``<SITEBASIS>`` and named operators (``exchange_xy``, ``Sx``, ...) that they
+use. The Hamiltonians with ``<PAIRTERM>`` or ``<LOOPTERM>`` (``dipolar spin``,
+the Coulomb and Yukawa Hubbard models, ``spin loop``, ``chiral spin``) are
+left out. The file is the ``MODEL_LIBRARY`` of the job. It also defines the
+extension of QALMA of the ``spin`` model (the parameter ``Alpha``, which uses
+``exchange_x``). :func:`~qalma.io.alps.export_alps_job` still rejects a
+nonzero ``Alpha``, so a job for it has to be written with
+:func:`~qalma.io.alps.write_alps_job` (this has not been tried with ALPS).
 
 Whether a model can be sampled without a sign problem is not checked: the
 quantum Monte Carlo applications of ALPS require a Hamiltonian that has no

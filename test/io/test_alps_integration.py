@@ -18,7 +18,13 @@ import h5py
 import numpy as np
 import pytest
 
-from qalma.io.alps import export_alps_job
+from qalma.io.alps import (
+    alps_parameters,
+    export_alps_job,
+    export_alps_lattice_library,
+    export_alps_model_library,
+    write_alps_job,
+)
 from qalma.model import build_system
 
 
@@ -77,4 +83,26 @@ def test_spectrum_of_exported_job(tmp_path, graph, model, parms, mode):
         warnings.simplefilter("ignore")
         system = build_system(graph, model, **parms)
     job = export_alps_job(system, tmp_path, "job", graph=mode)
+    assert np.allclose(alps_spectrum(job), qalma_spectrum(system), atol=1e-8)
+
+
+# Lattices and models that are read from the libraries that QALMA exports.
+LIBRARY_CASES = [
+    ("honeycomb lattice", "spin", {"L": 2, "W": 2, "J": 1}),
+    ("five-open", "spin", {"L": 2, "J": 1, "h": 0.2}),
+    ("open chain lattice", "hardcore boson", {"L": 5, "t": 1, "V": 0.5}),
+]
+
+
+@pytest.mark.parametrize("graph,model,parms", LIBRARY_CASES)
+def test_spectrum_with_exported_libraries(tmp_path, graph, model, parms):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        system = build_system(graph, model, **parms)
+    export_alps_lattice_library(tmp_path / "qalma.lattices.xml")
+    export_alps_model_library(tmp_path / "qalma.models.xml")
+    params = alps_parameters(system)
+    params["LATTICE_LIBRARY"] = "qalma.lattices.xml"
+    params["MODEL_LIBRARY"] = "qalma.models.xml"
+    job = write_alps_job(tmp_path, "job", [params])
     assert np.allclose(alps_spectrum(job), qalma_spectrum(system), atol=1e-8)
