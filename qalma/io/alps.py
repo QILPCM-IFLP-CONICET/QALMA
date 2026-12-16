@@ -34,6 +34,14 @@ is truncated silently. In particular, the following are not exported:
 The names of the parameters follow ALPS: the primes that QALMA replaces by
 ``_prima`` internally are restored (``J_prima`` is written as ``J'``).
 
+The geometry can be exported on its own, even when the model cannot: a graph
+without loops and without the site parameters that the long-range terms use
+is an ordinary ALPS graph (:func:`export_alps_geometry`), and so are the
+lattices of the library of QALMA that have no loops
+(:func:`export_alps_lattice_library`). The terms of the model that ALPS does
+not have (``<PAIRTERM>``, loop terms) are not part of the geometry, and they
+are not exported.
+
 .. note::
 
     The parameters of the models are exported, not their definitions. The
@@ -44,12 +52,13 @@ The names of the parameters follow ALPS: the primes that QALMA replaces by
 
 from __future__ import annotations
 
+import copy
 import math
 import os
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Union
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 from xml.sax.saxutils import escape, quoteattr
 
 import numpy as np
@@ -65,9 +74,13 @@ __all__ = [
     "ALPS_LATTICES",
     "AlpsExportError",
     "AlpsJob",
+    "AlpsLatticeLibrary",
     "alps_parameters",
+    "check_alps_graph_representable",
     "check_alps_representable",
+    "export_alps_geometry",
     "export_alps_job",
+    "export_alps_lattice_library",
     "graph_to_alps_xml",
     "write_alps_job",
     "write_alps_lattice_library",
@@ -258,6 +271,38 @@ def _type_text(kind: Any, what: str) -> str:
     return text
 
 
+#: Attributes of the sites of a graph that are geometry. The others are the
+#: site parameters that the long-range terms of the model read.
+_GEOMETRY_KEYS = frozenset({"type", "coords", "generated_coords"})
+
+
+def check_alps_graph_representable(graph: GraphDescriptor) -> None:
+    """Check that ``graph`` is an ordinary graph of ALPS 2.x.
+
+    The graph of ALPS 2.x are vertices (with a type and, optionally, a
+    position) and typed edges. A graph that has loops (sets of sites for the
+    loop terms of the model), or sites with parameters (which the long-range
+    terms of the model read) cannot be written.
+
+    Raises
+    ------
+    AlpsExportError
+        If the graph is not representable.
+    """
+    if graph.loops:
+        raise AlpsExportError(
+            f"The graph {graph.name!r} has loops, which ALPS 2.x does not have."
+        )
+    extra = sorted(
+        {key for attrs in graph.nodes.values() for key in attrs} - _GEOMETRY_KEYS
+    )
+    if extra:
+        raise AlpsExportError(
+            f"The sites of the graph {graph.name!r} have the parameters {extra}, "
+            "which are for long-range terms that ALPS 2.x does not have."
+        )
+
+
 def graph_to_alps_xml(graph: GraphDescriptor, name: Optional[str] = None) -> ET.Element:
     """Return the ``<GRAPH>`` element that describes ``graph``.
 
@@ -269,12 +314,11 @@ def graph_to_alps_xml(graph: GraphDescriptor, name: Optional[str] = None) -> ET.
     Raises
     ------
     AlpsExportError
-        If the graph has loops or a type that is not an integer.
+        If the graph is not representable (see
+        :func:`check_alps_graph_representable`), or has a type that is not an
+        integer.
     """
-    if graph.loops:
-        raise AlpsExportError(
-            f"The graph {graph.name!r} has loops, which ALPS 2.x does not have."
-        )
+    check_alps_graph_representable(graph)
     names = list(graph.nodes)
     ident = {node: pos for pos, node in enumerate(names, 1)}
     root = ET.Element("GRAPH", name=name or graph.name, vertices=str(len(names)))
@@ -304,22 +348,39 @@ def graph_to_alps_xml(graph: GraphDescriptor, name: Optional[str] = None) -> ET.
     return root
 
 
+def _as_graph(source: Union[GraphDescriptor, SystemDescriptor]) -> GraphDescriptor:
+    """Return the graph of ``source``, which is a graph or a system."""
+    if isinstance(source, GraphDescriptor):
+        return source
+    if isinstance(source, SystemDescriptor):
+        return source.spec["graph"]  # type: ignore[no-any-return]
+    raise TypeError(
+        f"Expected a GraphDescriptor or a SystemDescriptor. Got {type(source)!r}."
+    )
+
+
 def write_alps_lattice_library(
     path: Union[str, os.PathLike],
-    graphs: Union[GraphDescriptor, Sequence[GraphDescriptor]],
+    graphs: Union[
+        GraphDescriptor,
+        SystemDescriptor,
+        Sequence[Union[GraphDescriptor, SystemDescriptor]],
+    ],
 ) -> str:
     """Write a lattice library with ``graphs`` and return its path.
 
     The library is a ``<LATTICES>`` file with one ``<GRAPH>`` per graph (see
-    :func:`graph_to_alps_xml`), named as the graph. It can be read by
-    :func:`qalma.geometry.graph_from_alps_xml` and by ALPS 2.x, which takes
-    its path from the parameter ``LATTICE_LIBRARY``.
+    :func:`graph_to_alps_xml`), named as the graph. A system stands for its
+    graph. It can be read by :func:`qalma.geometry.graph_from_alps_xml` and
+    by ALPS 2.x, which takes its path from the parameter
+    ``LATTICE_LIBRARY``.
     """
-    if isinstance(graphs, GraphDescriptor):
+    if isinstance(graphs, (GraphDescriptor, SystemDescriptor)):
         graphs = [graphs]
     root = ET.Element("LATTICES")
     names = set()
-    for graph in graphs:
+    for source in graphs:
+        graph = _as_graph(source)
         if graph.name in names:
             raise AlpsExportError(f"There are two graphs called {graph.name!r}.")
         names.add(graph.name)
@@ -327,6 +388,174 @@ def write_alps_lattice_library(
     ET.indent(root)
     ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
     return os.fspath(path)
+
+
+def export_alps_geometry(
+    source: Union[GraphDescriptor, SystemDescriptor],
+    directory: Union[str, os.PathLike],
+    name: str = "qalma",
+) -> str:
+    """Write the geometry of ``source`` as the lattice library ``<name>.lattices.xml``.
+
+    Unlike :func:`export_alps_job`, the model is not looked at: the geometry of
+    a system whose model ALPS cannot represent (say, a long-range model) can
+    be exported if the graph can (see :func:`check_alps_graph_representable`).
+    The graph is written out as in :func:`write_alps_lattice_library`.
+
+    Parameters
+    ----------
+    source : GraphDescriptor or SystemDescriptor
+        The graph, or the system that has it.
+    directory : str or path
+        Directory of the file.
+    name : str, default="qalma"
+        Prefix of the file.
+
+    Returns
+    -------
+    str
+        The path of the lattice library.
+
+    Raises
+    ------
+    AlpsExportError
+        If the graph is not representable.
+    """
+    graph = _as_graph(source)
+    _check_file_name(name)
+    directory = os.fspath(directory)
+    os.makedirs(directory, exist_ok=True)
+    return write_alps_lattice_library(
+        os.path.join(directory, f"{name}.lattices.xml"), graph
+    )
+
+
+@dataclass
+class AlpsLatticeLibrary:
+    """Result of :func:`export_alps_lattice_library`."""
+
+    #: Path of the lattice library that was written.
+    path: str
+    #: Names of the geometries that were written.
+    exported: Tuple[str, ...] = ()
+    #: Names of the geometries that were not, with the reason.
+    skipped: Dict[str, str] = field(default_factory=dict)
+
+
+def _lattice_library_obstacle(
+    entry: ET.Element,
+    cells: Mapping[str, ET.Element],
+    lattices: Mapping[str, ET.Element],
+) -> Optional[str]:
+    """Return why the library entry cannot be exported, or None."""
+    parts = [entry]
+    if entry.tag == "LATTICEGRAPH":
+        cell_ref = entry.find("./UNITCELL")
+        lattice_ref = entry.find("./FINITELATTICE/LATTICE")
+        cell = cells.get(cell_ref.get("ref", "")) if cell_ref is not None else None
+        lattice = (
+            lattices.get(lattice_ref.get("ref", ""))
+            if lattice_ref is not None
+            else None
+        )
+        if cell is None or lattice is None:
+            return "it refers to a unit cell or a lattice that is not defined"
+        parts.extend([cell, lattice])
+    for part in parts:
+        if part.find(".//LOOP") is not None or part.find(".//NODE") is not None:
+            return "it has loops"
+        if any(v.find("./PARAMETER") is not None for v in part.iter("VERTEX")):
+            return "its sites have parameters (long-range terms)"
+    return None
+
+
+def export_alps_lattice_library(
+    path: Union[str, os.PathLike],
+    names: Optional[Sequence[str]] = None,
+    *,
+    lattice_lib_file: str = LATTICE_LIB_FILE,
+) -> AlpsLatticeLibrary:
+    """Write the lattices of the library of QALMA that ALPS 2.x can read.
+
+    The definitions (``<LATTICEGRAPH>`` and ``<GRAPH>``, with the
+    ``<LATTICE>`` and ``<UNITCELL>`` that they refer to) are copied as they
+    are, so the lattices stay parametric (``L``, ``W``, ...). The ones with
+    loops, or whose sites have parameters for long-range terms, are left out.
+    The result can be used as the ``LATTICE_LIBRARY`` of a job, to run ALPS on
+    the lattices that QALMA defines and ALPS does not (or defines
+    differently, see :data:`ALPS_LATTICES`).
+
+    Parameters
+    ----------
+    path : str or path
+        File to write.
+    names : sequence of str, optional
+        Names of the geometries to write. By default, all those that can be
+        written.
+    lattice_lib_file : str
+        Library that is copied. By default, the one of QALMA.
+
+    Returns
+    -------
+    AlpsLatticeLibrary
+        The path, the names that were written, and the ones that were left
+        out with the reason.
+
+    Raises
+    ------
+    AlpsExportError
+        If ``names`` has a geometry that does not exist or cannot be written.
+    """
+    root = ET.parse(lattice_lib_file).getroot()
+    lattices = {e.get("name", ""): e for e in root.findall("./LATTICE")}
+    cells = {e.get("name", ""): e for e in root.findall("./UNITCELL")}
+    entries: Dict[str, ET.Element] = {}
+    for element in root.findall("./GRAPH") + root.findall("./LATTICEGRAPH"):
+        entries.setdefault(element.get("name", ""), element)
+
+    requested = list(entries) if names is None else list(names)
+    selected: List[ET.Element] = []
+    skipped: Dict[str, str] = {}
+    for name in requested:
+        entry = entries.get(name)
+        reason = (
+            f"there is no geometry called {name!r} in {lattice_lib_file}"
+            if entry is None
+            else _lattice_library_obstacle(entry, cells, lattices)
+        )
+        if reason is None and entry is not None:
+            selected.append(entry)
+        elif names is not None:
+            raise AlpsExportError(f"Cannot export {name!r}: {reason}.")
+        else:
+            skipped[name] = reason or ""
+
+    needed_lattices = set()
+    needed_cells = set()
+    for entry in selected:
+        if entry.tag == "LATTICEGRAPH":
+            needed_cells.add(entry.find("./UNITCELL").get("ref"))  # type: ignore[union-attr]
+            needed_lattices.add(
+                entry.find("./FINITELATTICE/LATTICE").get("ref")  # type: ignore[union-attr]
+            )
+
+    selected_ids = {id(entry) for entry in selected}
+    out = ET.Element("LATTICES")
+    for element in root:
+        keep = (
+            (element.tag == "LATTICE" and element.get("name") in needed_lattices)
+            or (element.tag == "UNITCELL" and element.get("name") in needed_cells)
+            or id(element) in selected_ids
+        )
+        if keep:
+            out.append(copy.deepcopy(element))
+    ET.indent(out)
+    ET.ElementTree(out).write(path, encoding="utf-8", xml_declaration=True)
+    return AlpsLatticeLibrary(
+        path=os.fspath(path),
+        exported=tuple(entry.get("name", "") for entry in selected),
+        skipped=skipped,
+    )
 
 
 def _library_graph_matches(graph: GraphDescriptor) -> bool:

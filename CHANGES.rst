@@ -93,7 +93,11 @@ New features
   the lattice is not the one of the ALPS library, a lattice library with the
   graph written out (``graph_to_alps_xml``). ALPS has no long range terms,
   terms of three or more bodies, nor the parameter ``Alpha`` of the ``spin``
-  model: those systems raise ``AlpsExportError``.
+  model: those systems raise ``AlpsExportError``. The geometry can be exported
+  on its own when the model cannot (``export_alps_geometry``), if the graph has
+  no loops and no site parameters (``check_alps_graph_representable``), and
+  ``export_alps_lattice_library`` writes the lattices of the QALMA library that
+  have no loops, with their parameters, as a library for ALPS.
 
 API changes and removals
 ++++++++++++++++++++++++

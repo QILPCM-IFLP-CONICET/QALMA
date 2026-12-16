@@ -8,14 +8,17 @@ import xml.etree.ElementTree as ET
 import numpy as np
 import pytest
 
-from qalma.geometry import graph_from_alps_xml
+from qalma.geometry import graph_from_alps_xml, list_geometries_in_alps_xml
 from qalma.io.alps import (
     ALPS_HAMILTONIANS,
     ALPS_LATTICES,
     AlpsExportError,
     alps_parameters,
+    check_alps_graph_representable,
     check_alps_representable,
+    export_alps_geometry,
     export_alps_job,
+    export_alps_lattice_library,
     graph_to_alps_xml,
     write_alps_job,
     write_alps_lattice_library,
@@ -309,3 +312,140 @@ def test_parameter_file(tmp_path):
         "J=1.5",
         "J'=0.5",
     ]
+
+
+# ---------------------------------------------------------------------------
+# Geometry on its own
+# ---------------------------------------------------------------------------
+
+
+def same_structure(read, graph):
+    """Same vertices (by type) and edges (by type), up to the names."""
+    return (
+        len(read.nodes) == len(graph.nodes)
+        and {t: len(e) for t, e in read.edges.items()}
+        == {t: len(e) for t, e in graph.edges.items()}
+        and sorted(a["type"] for a in read.nodes.values())
+        == sorted(a["type"] for a in graph.nodes.values())
+    )
+
+
+def test_graph_check_accepts_ordinary_graphs():
+    check_alps_graph_representable(build("chain lattice", L=4).spec["graph"])
+    check_alps_graph_representable(build("square lattice", L=3, W=2).spec["graph"])
+
+
+def test_graph_check_rejects_loops():
+    graph = build("single triangle", "chiral spin").spec["graph"]
+    assert graph.loops
+    with pytest.raises(AlpsExportError, match="loops"):
+        check_alps_graph_representable(graph)
+
+
+def test_graph_check_rejects_site_parameters():
+    graph = build("chain lattice", L=3).spec["graph"]
+    first = next(iter(graph.nodes))
+    graph.nodes[first]["charge"] = "1"
+    with pytest.raises(AlpsExportError, match="charge"):
+        check_alps_graph_representable(graph)
+    with pytest.raises(AlpsExportError, match="charge"):
+        graph_to_alps_xml(graph)
+
+
+def test_geometry_of_a_system_with_a_model_alps_does_not_have(tmp_path):
+    system = build("chain lattice", "dipolar spin", L=5)
+    with pytest.raises(AlpsExportError):
+        export_alps_job(system, tmp_path / "job")
+    path = export_alps_geometry(system, tmp_path / "geometry", "dipolar")
+    assert path == os.path.join(str(tmp_path / "geometry"), "dipolar.lattices.xml")
+    graph = system.spec["graph"]
+    assert same_structure(graph_from_alps_xml(path, graph.name, {}), graph)
+
+
+def test_geometry_of_a_graph(tmp_path):
+    graph = build("square lattice", L=3, W=3).spec["graph"]
+    path = export_alps_geometry(graph, tmp_path)
+    assert os.path.basename(path) == "qalma.lattices.xml"
+    assert same_structure(graph_from_alps_xml(path, graph.name, {}), graph)
+
+
+def test_geometry_errors(tmp_path):
+    graph = build("single triangle", "chiral spin").spec["graph"]
+    with pytest.raises(AlpsExportError, match="loops"):
+        export_alps_geometry(graph, tmp_path)
+    ordinary = build("chain lattice", L=3).spec["graph"]
+    with pytest.raises(AlpsExportError):
+        export_alps_geometry(ordinary, tmp_path, "bad/name")
+    with pytest.raises(TypeError):
+        export_alps_geometry("chain lattice", tmp_path)
+
+
+def test_library_of_systems(tmp_path):
+    first = build("chain lattice", L=3).spec["graph"]
+    second = build("chain lattice", L=4)
+    second.spec["graph"].name = "other chain"
+    path = write_alps_lattice_library(tmp_path / "two.xml", [first, second])
+    assert set(list_geometries_in_alps_xml(path)) == {first.name, "other chain"}
+
+
+# Parameters of the lattices of the library (each one reads some of them).
+LATTICE_PARMS = {"L": 4, "W": 3, "H": 2}
+
+
+def test_lattice_library_has_the_lattices_without_loops(tmp_path):
+    report = export_alps_lattice_library(tmp_path / "qalma.lattices.xml")
+    everything = set(list_geometries_in_alps_xml(LATTICE_LIB_FILE))
+    assert set(report.exported) | set(report.skipped) == everything
+    assert not set(report.exported) & set(report.skipped)
+    assert set(report.skipped) == {
+        "square lattice with loop",
+        "triangular strip periodic",
+        "triangular strip open",
+        "single triangle",
+    }
+    assert set(report.skipped.values()) == {"it has loops"}
+    assert set(list_geometries_in_alps_xml(report.path)) == set(report.exported)
+
+
+def test_lattice_library_has_the_same_graphs(tmp_path):
+    report = export_alps_lattice_library(tmp_path / "qalma.lattices.xml")
+    assert len(report.exported) > 30
+    for name in report.exported:
+        reference = graph_from_alps_xml(LATTICE_LIB_FILE, name, LATTICE_PARMS)
+        copy = graph_from_alps_xml(report.path, name, LATTICE_PARMS)
+        assert copy == reference, name
+
+
+def test_lattice_library_of_some_names(tmp_path):
+    path = tmp_path / "some.xml"
+    report = export_alps_lattice_library(path, ["chain lattice", "ladder"])
+    assert report.exported == ("chain lattice", "ladder")
+    assert report.skipped == {}
+    root = ET.parse(path).getroot()
+    assert {e.get("name") for e in root.findall("LATTICEGRAPH")} == {
+        "chain lattice",
+        "ladder",
+    }
+    # Only the definitions that the lattices need are copied.
+    assert len(root.findall("UNITCELL")) <= 2
+    assert len(root.findall("LATTICE")) <= 2
+    graph = graph_from_alps_xml(str(path), "ladder", LATTICE_PARMS)
+    assert graph == graph_from_alps_xml(LATTICE_LIB_FILE, "ladder", LATTICE_PARMS)
+
+
+def test_lattice_library_of_names_that_cannot_be_exported(tmp_path):
+    path = tmp_path / "bad.xml"
+    with pytest.raises(AlpsExportError, match="loops"):
+        export_alps_lattice_library(path, ["chain lattice", "single triangle"])
+    with pytest.raises(AlpsExportError, match="no geometry"):
+        export_alps_lattice_library(path, ["no such lattice"])
+
+
+def test_lattice_library_from_another_file(tmp_path):
+    source = tmp_path / "source.xml"
+    write_alps_lattice_library(source, build("chain lattice", L=3).spec["graph"])
+    report = export_alps_lattice_library(
+        tmp_path / "copy.xml", lattice_lib_file=str(source)
+    )
+    assert report.exported == ("chain lattice",)
+    assert report.skipped == {}

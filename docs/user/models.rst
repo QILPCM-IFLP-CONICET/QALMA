@@ -206,7 +206,33 @@ raised, instead of truncating the system, for
   (``chiral spin``, ``spin loop``), and the systems built from the dimensions of
   the sites;
 * the ``spin`` model with a nonzero ``Alpha``, which is an extension of QALMA;
-* graphs with loops.
+* graphs with loops, or whose sites have the parameters that the long range
+  terms read.
+
+The geometry can be exported when the model cannot. A graph that has no loops
+and no site parameters (see
+:func:`~qalma.io.alps.check_alps_graph_representable`) is an ordinary ALPS
+graph, whatever the model that lives on it:
+
+.. code-block:: python
+
+    from qalma.io.alps import export_alps_geometry, export_alps_lattice_library
+
+    system = build_system("chain lattice", "dipolar spin", L=8)
+    export_alps_geometry(system, "run", "dipolar")  # run/dipolar.lattices.xml
+
+    # The lattices of QALMA that ALPS 2.x can read, with their parameters
+    report = export_alps_lattice_library("run/qalma.lattices.xml")
+    report.exported, report.skipped  # the ones with loops are skipped
+
+Only the geometry is written. The terms of the model that ALPS does not have
+(``<PAIRTERM>``, loop terms) are not, so these files are for the models that
+ALPS defines (or that the user defines in an ALPS model library), on the
+lattices that QALMA adds. :func:`~qalma.io.alps.export_alps_lattice_library`
+copies the definitions of the library of QALMA (``<LATTICEGRAPH>``,
+``<LATTICE>`` and ``<UNITCELL>``), so the lattices keep their parameters
+(``L``, ``W``) and translation symmetry; the library file is the
+``LATTICE_LIBRARY`` of the job.
 
 Whether a model can be sampled without a sign problem is not checked: the
 quantum Monte Carlo applications of ALPS require a Hamiltonian that has no
