@@ -374,7 +374,9 @@ class UniformSPAModel:
         -------
         SPAResult
         """
-        grid, cell, resolution = self._grid(beta, points)
+        log_z, breakdown, n_points, resolution = self._quadrature(
+            beta, rpa, points, chunk
+        )
         if resolution > 1.0:
             warnings.warn(
                 "The grid is coarser than the width of the Gaussian of the "
@@ -382,6 +384,29 @@ class UniformSPAModel:
                 UserWarning,
                 stacklevel=2,
             )
+        if rpa and breakdown > BREAKDOWN_TOLERANCE:
+            warnings.warn(
+                f"The RPA breaks down in a region with {breakdown:.1%} of the "
+                "weight of the SPA (a frequency is imaginary beyond "
+                "beta*|omega| = 2 pi): the saddle point is used.",
+                SPABreakdownWarning,
+                stacklevel=2,
+            )
+            result = self.saddle_log_partition(beta)
+            result.breakdown_weight = breakdown
+            return result
+        return SPAResult(log_z, "cspa" if rpa else "spa", breakdown, n_points)
+
+    def _quadrature(
+        self, beta: float, rpa: bool, points: int, chunk: int = 100_000
+    ) -> Tuple[float, float, int, float]:
+        """Sum the integrand on the grid.
+
+        Returns ``ln Z``, the fraction of the SPA weight in the points where the
+        RPA is not valid (where the integrand is the one of the SPA), the number
+        of points and the ratio of the step to the width of the Gaussian.
+        """
+        grid, cell, resolution = self._grid(beta, points)
         logs = np.empty(len(grid))
         base = np.empty(len(grid))
         valid = np.ones(len(grid), dtype=bool)
@@ -394,25 +419,13 @@ class UniformSPAModel:
                 )
             else:
                 logs[start : start + chunk] = base[start : start + chunk]
-        top = base.max()
         breakdown = 0.0
         if rpa and not valid.all():
-            weight = np.exp(base - top)
+            weight = np.exp(base - base.max())
             breakdown = float(weight[~valid].sum() / weight.sum())
-            if breakdown > BREAKDOWN_TOLERANCE:
-                warnings.warn(
-                    f"The RPA breaks down in a region with {breakdown:.1%} of the "
-                    "weight of the SPA (a frequency is imaginary beyond "
-                    "beta*|omega| = 2 pi): the saddle point is used.",
-                    SPABreakdownWarning,
-                    stacklevel=2,
-                )
-                result = self.saddle_log_partition(beta)
-                result.breakdown_weight = breakdown
-                return result
         top = logs.max()
         log_z = top + math.log(np.exp(logs - top).sum() * cell)
-        return SPAResult(log_z, "cspa" if rpa else "spa", breakdown, len(grid))
+        return log_z, breakdown, len(grid), resolution
 
     # ------------------------------------------------------------------
     # Saddle point
@@ -443,9 +456,13 @@ class UniformSPAModel:
         :math:`Z=\sum_{x^*} W(x^*)\,(2\pi)^{k/2}\det(-\nabla^2\ln W)^{-1/2}`.
         This is the MF+RPA of :cite:t:`Canosa2010SPA` (Eq. (5.24) of
         :cite:t:`MateraThesis`), valid when the maxima are isolated and well
-        separated. If the Hessian at a maximum is singular (a continuous
-        degeneracy, as in the XXZ model), the Gaussian integral is not
-        defined and the plain SPA value is returned with a warning.
+        separated. If the Hessian at a maximum is singular (a flat direction
+        of the static integral, because the model has a continuous symmetry,
+        as the XXZ model), the Gaussian integral is not defined: this is a
+        limitation of the Laplace approximation, not of the RPA, which is
+        well defined there (the quadrature of :meth:`log_partition` handles
+        the degenerate manifold). A warning is issued and the quadrature is
+        used instead.
 
         Parameters
         ----------
@@ -497,13 +514,15 @@ class UniformSPAModel:
         if singular or not terms:
             warnings.warn(
                 "The Hessian at a maximum of the static integral is singular "
-                "(continuous degeneracy): the saddle point approximation is "
-                "not defined; the SPA without RPA is returned.",
+                "(a flat direction, from a continuous symmetry of the model): "
+                "the Gaussian (Laplace) integral is not defined there. The "
+                "quadrature is used, with the weight of the SPA in the points "
+                "where the RPA is not valid.",
                 SPABreakdownWarning,
                 stacklevel=2,
             )
-            result = self.log_partition(beta, rpa=False, points=points)
-            return result
+            log_z, breakdown, n_points, _ = self._quadrature(beta, True, points)
+            return SPAResult(log_z, "cspa", breakdown, n_points)
         top = max(terms)
         log_z = top + math.log(sum(math.exp(t - top) for t in terms))
         return SPAResult(log_z, "saddle", 0.0, 0)

@@ -193,12 +193,29 @@ def test_breakdown_of_the_rpa_uses_the_saddle_point():
     assert result.breakdown_weight > 1e-3
 
 
-def test_singular_saddle_is_reported():
-    """With a continuous degeneracy there is no Gaussian integral: warn."""
+def test_xxz_has_no_rpa_breakdown():
+    """With a continuous symmetry the RPA is well defined and the quadrature is accurate."""
+    for field in (0.0, 0.4):
+        model = xyz_model(8, v=(1.0, 1.0, 0.2), field=field)
+        beta = 1 / 0.1
+        exact = model.exact_log_partition(beta)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            cspa = model.log_partition(beta, points=81)
+        assert cspa.method == "cspa" and cspa.breakdown_weight == 0
+        assert abs(cspa.log_z - exact) < 0.03
+        # The Goldstone mode is the whole correction: the SPA misses it.
+        assert exact - model.log_partition(beta, rpa=False, points=81).log_z > 2
+
+
+def test_singular_saddle_uses_the_quadrature():
+    """The Laplace integral is not defined with a flat direction (XXZ): warn."""
     model = xyz_model(8, v=(1.0, 1.0, 0.2), field=0.0)
-    with pytest.warns(SPABreakdownWarning, match="singular"):
-        result = model.saddle_log_partition(1 / 0.2)
-    assert result.method == "spa"
+    beta = 1 / 0.2
+    with pytest.warns(SPABreakdownWarning, match="flat direction"):
+        result = model.saddle_log_partition(beta)
+    assert result.method == "cspa"
+    assert abs(result.log_z - model.exact_log_partition(beta)) < 0.03
 
 
 def test_too_many_fields_for_a_grid():
