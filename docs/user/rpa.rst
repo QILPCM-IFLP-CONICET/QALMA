@@ -228,8 +228,8 @@ equivalent mean-field solutions::
     system.spec["model"].site_basis["0"]["operators"]["ParityX"] = qutip.sigmax()
     parity = (partial(project_parity_like, op_name="ParityX"),)
 
-    meanfield = symmetry_breaking_mfa(k, system, numfields=6, n_attempts=3)
-    state = RPAGibbsDensityOperator(k, system, meanfield=meanfield,
+    meanfield = symmetry_breaking_mfa(k, numfields=6, n_attempts=3)
+    state = RPAGibbsDensityOperator(k, meanfield=meanfield,
                                     symmetry_projections=parity)
     estimate = state.rpa_free_energy()
     estimate.total        # F_RPA, also given by state.free_energy
@@ -270,7 +270,7 @@ local charges with integer-spaced spectra (period :math:`2\pi`)::
     from qalma.projections import project_conserved_quantity
 
     u1 = (partial(project_conserved_quantity, op_name="Sz"),)
-    state = RPAGibbsDensityOperator(k, system, meanfield=meanfield,
+    state = RPAGibbsDensityOperator(k, meanfield=meanfield,
                                     symmetry_projections=u1)
     state.free_energy
 

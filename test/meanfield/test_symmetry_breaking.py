@@ -96,7 +96,6 @@ def test_symmetry_breaking_improves_over_sc(L, Jz, Jxy, label):
 
     sigma_sb = symmetry_breaking_mfa(
         _BETA * H,
-        system,
         numfields=_NUMFIELDS,
         epsilon=_EPSILON,
         n_attempts=1,
@@ -130,7 +129,6 @@ def test_symmetry_breaking_improves_over_sc_j1j2(L, J2, label):
 
     sigma_sb = symmetry_breaking_mfa(
         _BETA * H,
-        system,
         numfields=_NUMFIELDS,
         epsilon=_EPSILON,
         n_attempts=1,
@@ -176,7 +174,6 @@ def test_symmetry_breaking_improves_over_mixed(L, Jz, Jxy, Gamma, label):
 
     sigma_sb = symmetry_breaking_mfa(
         _BETA * H,
-        system,
         numfields=_NUMFIELDS,
         epsilon=_EPSILON,
         seed=42,
@@ -208,7 +205,6 @@ def test_n_attempts_returns_best():
 
     sigma_best = symmetry_breaking_mfa(
         k,
-        system,
         numfields=_NUMFIELDS,
         epsilon=_EPSILON,
         n_attempts=5,
@@ -225,7 +221,6 @@ def test_n_attempts_returns_best():
         s = int(rng.integers(0, 2**31))
         sigma_single = symmetry_breaking_mfa(
             k,
-            system,
             numfields=_NUMFIELDS,
             epsilon=_EPSILON,
             n_attempts=1,
@@ -256,7 +251,6 @@ def test_reproducibility_with_seed():
 
     sigma_a = symmetry_breaking_mfa(
         k,
-        system,
         numfields=_NUMFIELDS,
         epsilon=_EPSILON,
         n_attempts=1,
@@ -265,7 +259,6 @@ def test_reproducibility_with_seed():
     )
     sigma_b = symmetry_breaking_mfa(
         k,
-        system,
         numfields=_NUMFIELDS,
         epsilon=_EPSILON,
         n_attempts=1,

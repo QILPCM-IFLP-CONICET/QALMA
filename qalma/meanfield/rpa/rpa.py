@@ -138,8 +138,6 @@ class RPAGibbsDensityOperator(GibbsDensityOperator):
     ----------
     k : Operator
         The generator of the state.
-    system : SystemDescriptor, optional
-        The system on which the state acts.
     prefactor : float, optional
         Normalization prefactor. The default is 1.
     normalized : bool, optional
@@ -176,12 +174,14 @@ class RPAGibbsDensityOperator(GibbsDensityOperator):
         subsystems: it is cheaper for large systems, but it includes the
         fluctuations of the subsystem itself fed back through the
         environment, which makes it less accurate close to instabilities.
+    system : SystemDescriptor | None
+        the system associated to the state. If not None, must coincide with
+        the system of the operator.
     """
 
     def __init__(
         self,
         k: Operator,
-        system: Optional[SystemDescriptor] = None,
         prefactor: float = 1.0,
         normalized: bool = False,
         meanfield=None,
@@ -193,10 +193,11 @@ class RPAGibbsDensityOperator(GibbsDensityOperator):
         hybrid_options: Optional[dict] = None,
         zero_rtol: float = _ZERO_MODE_RTOL,
         environment: str = "isolated",
+        system: SystemDescriptor | None = None,
     ):
+        assert system is None or k.system is system
         super().__init__(
             k,
-            system=system,
             prefactor=prefactor,
             normalized=normalized,
             meanfield=meanfield,
@@ -512,7 +513,6 @@ class RPAGibbsDensityOperator(GibbsDensityOperator):
         assert isinstance(prefactor, float), "prefactor must be a float."
         new_state = type(self)(
             self.k,
-            system=self.system,
             prefactor=prefactor,
             normalized=self.normalized,
             meanfield=self._meanfield,

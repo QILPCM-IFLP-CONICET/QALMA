@@ -198,7 +198,7 @@ def test_rpa_pair_reduction_benchmark(benchmark, length, variant):
     options = RPA_VARIANTS[variant]
 
     def setup():
-        return (RPAGibbsDensityOperator(generator, system, **options),)
+        return (RPAGibbsDensityOperator(generator, **options),)
 
     _run(benchmark, setup, lambda state: state.partial_trace(pair))
 
@@ -210,7 +210,7 @@ def test_rpa_hybrid_three_sites_benchmark(benchmark, length):
     block = frozenset(sorted(system.sites)[:3])
 
     def setup():
-        return (RPAGibbsDensityOperator(generator, system, hybrid=True),)
+        return (RPAGibbsDensityOperator(generator, hybrid=True),)
 
     _run(benchmark, setup, lambda state: state.partial_trace(block))
 

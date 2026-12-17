@@ -67,7 +67,6 @@ def variational_mfa(
         raise ValueError("`system` is required when `k` has no system.")
     return symmetry_breaking_mfa(
         k,
-        system,
         numfields=numfields,
         n_attempts=n_attempts,
         sigma_ref=sigma_ref,

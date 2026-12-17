@@ -778,3 +778,34 @@ class GibbsProductDensityOperator(DensityOperatorMixin, Operator):
         """
         check_block_sites(self.system, block)
         return self.to_product_state().to_qutip(block)
+
+    def variational_free_energy(self, ham: Operator) -> float:
+        r"""Compute the variational free energy of ``ham`` under this state.
+
+        Overrides the base-class implementation with an analytic shortcut:
+        after normalization :math:`\mathrm{Tr}(e^{-K}) = 1`, so
+        :math:`\log\rho = -K` exactly and
+
+        .. math::
+
+            F_{\rm var}[\rho, H]
+                = \mathrm{Tr}[\rho\,(H + \log\rho)]
+                = \mathrm{Tr}[\rho\,(H - K)].
+
+        This avoids building the explicit :math:`H + \log\rho` operator.
+
+        Parameters
+        ----------
+        ham : Operator
+            The generator :math:`H` of the target Gibbs state.
+
+        Returns
+        -------
+        float
+            :math:`\mathrm{Tr}[\rho\,(H - K)]`.
+
+        """
+        k_by_site_qutip = (k.to_qutip((site,)) for site, k in self.k_by_site.items())
+        local_states = ((local_k, (-local_k).expm()) for local_k in k_by_site_qutip)
+        local_entropy = sum((k * rho).tr() / rho.tr() for k, rho in local_states)
+        return float(np.real(cast(complex, self.expect(ham)))) - local_entropy

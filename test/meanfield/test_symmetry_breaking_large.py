@@ -102,7 +102,6 @@ def test_continuous_symmetry(L, Jz, Jxy, beta, numfields, label):
 
     sigma_sb = symmetry_breaking_mfa(
         beta * H,
-        system,
         numfields=numfields,
         epsilon=_EPSILON,
         n_attempts=5,
@@ -159,7 +158,6 @@ def test_j1j2_large(L, J2, beta, numfields, label):
 
     sigma_sb = symmetry_breaking_mfa(
         beta * H,
-        system,
         numfields=numfields,
         epsilon=_EPSILON,
         n_attempts=5,
@@ -216,7 +214,6 @@ def test_numfields_sweep(L, Jz, Jxy, beta, label):
     for nf in [1, 2, 4, 6, 8]:
         sigma = symmetry_breaking_mfa(
             beta * H,
-            system,
             numfields=nf,
             epsilon=_EPSILON,
             n_attempts=3,

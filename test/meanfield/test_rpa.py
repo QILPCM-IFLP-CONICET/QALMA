@@ -251,7 +251,7 @@ def _lipkin_state(field, temperature, names=("Sx", "Sy"), n_sites=6, **kwargs):
                 )
     k_op = (hamiltonian / temperature).simplify()
     state = RPAGibbsDensityOperator(
-        k_op, system, meanfield=variational_quadratic_mfa(k_op.flat()), **kwargs
+        k_op, meanfield=variational_quadratic_mfa(k_op.flat()), **kwargs
     )
     pair = frozenset(sites[:2])
     exact = state.to_qutip_operator().partial_trace(pair).to_qutip(tuple(sorted(pair)))
@@ -356,7 +356,7 @@ def test_bosonized_state_reproduces_the_rpa_partition_function():
     system = build_system("chain lattice", "spin", L=6, J=1, local_S=0.5)
     sites = list(system.sites)
     k_op = (_lipkin_operator(system, 1.5, {"Sx": 1.0, "Sy": 0.5}) / 0.05).simplify()
-    state = RPAGibbsDensityOperator(k_op, system)
+    state = RPAGibbsDensityOperator(k_op)
     pair = (sites[0], sites[1])
     rho = state.bosonized_state(frozenset(pair)).to_qutip(pair)
     step = 1e-4
@@ -382,7 +382,7 @@ def test_bosonized_state_improves_mean_field():
         system = build_system("chain lattice", "spin", L=5, J=1, local_S=local_spin)
         sites = list(system.sites)
         k_op = (_lipkin_operator(system, field, {"Sx": 1.0}) / temperature).simplify()
-        state = RPAGibbsDensityOperator(k_op, system)
+        state = RPAGibbsDensityOperator(k_op)
         pair = frozenset(sites[:2])
         block = tuple(sorted(pair))
         exact = state.to_qutip_operator().partial_trace(pair).to_qutip(block)
@@ -407,7 +407,7 @@ def test_bosonized_state_limits():
         state.bosonized_state(frozenset([site_a, site_b]))
     system = build_system("chain lattice", "spin", L=4, J=1, local_S=0.5)
     k_op = (_lipkin_operator(system, 1.5, {"Sx": 1.0}) / 0.5).simplify()
-    state = RPAGibbsDensityOperator(k_op, system)
+    state = RPAGibbsDensityOperator(k_op)
     with pytest.raises(NotImplementedError):
         state.bosonized_state(frozenset(list(system.sites)[:3]))
 
@@ -420,7 +420,7 @@ def test_static_kernel_of_the_isolated_environment():
         k_op = (
             _lipkin_operator(system, 1.5, {"Sx": 1.0, "Sy": 0.5}) / temperature
         ).simplify()
-        structure = RPAGibbsDensityOperator(k_op, system).rpa_structure
+        structure = RPAGibbsDensityOperator(k_op).rpa_structure
         pair = frozenset(sites[:2])
         expected = rpa_coupling_kernel(structure, pair)[0]
         isolated = static_kernel(environment_modes(structure, pair, "isolated"))
@@ -458,7 +458,7 @@ def test_environment_options_are_checked():
     environment, are rejected."""
     state, pair, _ = _lipkin_state(1.5, 0.5, names=("Sx",))
     with pytest.raises(ValueError, match="environment"):
-        RPAGibbsDensityOperator(state.k, state.system, environment="bath")
+        RPAGibbsDensityOperator(state.k, environment="bath")
     with pytest.raises(ValueError, match="isolated"):
         state.partial_trace(pair, max_exact_sites=0, hybrid=True, environment="global")
 
@@ -660,7 +660,7 @@ def _pair_state(spin, field, beta, jx=1.0, jy=0.5):
             )
     k_op = (beta * hamiltonian).simplify()
     sigma_mf = variational_quadratic_mfa(k_op.flat())
-    state = RPAGibbsDensityOperator(k_op, system, meanfield=sigma_mf)
+    state = RPAGibbsDensityOperator(k_op, meanfield=sigma_mf)
     return state, site_a, site_b
 
 
@@ -909,7 +909,6 @@ def test_hybrid_with_symmetry_projection_restores_the_xxz_pair():
     projection = partial(project_conserved_quantity, op_name="Sz")
     state = RPAGibbsDensityOperator(
         state.k,
-        state.system,
         meanfield=state.meanfield,
         symmetry_projections=[projection],
     )
@@ -965,7 +964,7 @@ def _probe_state(n_env, field, beta, spin=0.5):
         )
     k_op = (beta * hamiltonian).simplify()
     sigma_mf = variational_quadratic_mfa(k_op.flat())
-    state = RPAGibbsDensityOperator(k_op, system, meanfield=sigma_mf)
+    state = RPAGibbsDensityOperator(k_op, meanfield=sigma_mf)
     return state, sites, hamiltonian
 
 

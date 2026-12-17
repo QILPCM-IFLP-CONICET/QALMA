@@ -181,9 +181,9 @@ def _user_projection(state, op_name):
     ids=["conserved", "list", "lambda", "user partial"],
 )
 def test_valid_symmetry_projections(projections):
-    state = GibbsDensityOperator(HAMILTONIAN, SYSTEM, symmetry_projections=projections)
+    state = GibbsDensityOperator(HAMILTONIAN, symmetry_projections=projections)
     assert state.symmetry_projections == tuple(projections)
-    rpa = RPAGibbsDensityOperator(HAMILTONIAN, SYSTEM, symmetry_projections=projections)
+    rpa = RPAGibbsDensityOperator(HAMILTONIAN, symmetry_projections=projections)
     assert rpa.symmetry_projections == tuple(projections)
 
 
@@ -200,17 +200,17 @@ def test_valid_symmetry_projections(projections):
 )
 def test_invalid_symmetry_projections(projection, message):
     with pytest.raises(ValueError, match=message):
-        GibbsDensityOperator(HAMILTONIAN, SYSTEM, symmetry_projections=(projection,))
+        GibbsDensityOperator(HAMILTONIAN, symmetry_projections=(projection,))
     with pytest.raises(ValueError, match=message):
-        RPAGibbsDensityOperator(HAMILTONIAN, SYSTEM, symmetry_projections=(projection,))
+        RPAGibbsDensityOperator(HAMILTONIAN, symmetry_projections=(projection,))
 
 
 def test_symmetry_projections_must_be_a_sequence():
     projection = partial(project_conserved_quantity, op_name="Sz")
     with pytest.raises(TypeError, match="tuple"):
-        GibbsDensityOperator(HAMILTONIAN, SYSTEM, symmetry_projections=projection)
+        GibbsDensityOperator(HAMILTONIAN, symmetry_projections=projection)
     with pytest.raises(TypeError, match="not callable"):
-        GibbsDensityOperator(HAMILTONIAN, SYSTEM, symmetry_projections=("Sz",))
+        GibbsDensityOperator(HAMILTONIAN, symmetry_projections=("Sz",))
 
 
 def test_positional_partial_is_not_classified_as_a_symmetry():

@@ -14,7 +14,7 @@ def structure_of_a_small_chain():
     sx0 = system.site_operator(f"Sx@{sites[0]}")
     sx1 = system.site_operator(f"Sx@{sites[1]}")
     generator = (0.5 * sz0 + 0.3 * sx0 * sx1).simplify()
-    return sites, RPAGibbsDensityOperator(generator, system).rpa_structure
+    return sites, RPAGibbsDensityOperator(generator).rpa_structure
 
 
 def test_site_without_contributions_is_maximally_mixed():
