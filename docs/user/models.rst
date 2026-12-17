@@ -323,7 +323,7 @@ next-nearest neighbor coupling (``nnn chain lattice``, ``J=1``,
   independent ones; the sign alone would give a factor 3.
   :attr:`~qalma.io.alps_results.AlpsResults.average_sign` is the observable
   ``Sign``. The runs of the same ``seed`` differ in the number of measurements,
-see :ref:`alps-run-length`.
+  see :ref:`alps-run-length`.
 
 The parameter ``EPSILON`` of the SSE applications (``0`` by default) makes
 the sampling ergodic. The same system, with three runs of 20 seconds for each
