@@ -17,6 +17,13 @@ New features
   states.
 * ``MPSGSOperator`` accepts ``permutation="auto"``, an order of the chain
   computed from the couplings of the Hamiltonian.
+* ``qalma.meanfield.spa``: static path approximation (SPA) and SPA+RPA for
+  fully connected systems of identical sites (``UniformSPAModel``). The
+  integral over the static fields of the attractive collective modes (up to
+  three) is a sum on a grid, and the RPA factor is computed for each point.
+  Where the RPA breaks down it warns (``SPABreakdownWarning``) and uses the
+  saddle point. Validated against exact diagonalization and the decomposition
+  in total spin multiplets.
 * The lattice library adds the ``pyrochlore lattice`` (four sites per cell of
   the face-centered cubic lattice, ``4 L^3`` sites).
 * Long-range interactions: the ``<PAIRTERM>`` element (an extension of the ALPS

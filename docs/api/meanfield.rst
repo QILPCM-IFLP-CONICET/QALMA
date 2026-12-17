@@ -52,6 +52,13 @@ qalma.meanfield.product\_kernel
    :undoc-members:
    :show-inheritance:
 
+qalma.meanfield.spa
+-------------------
+
+.. automodule:: qalma.meanfield.spa
+   :members:
+   :show-inheritance:
+
 qalma.meanfield.gibbs\_partial\_trace
 --------------------------------------
 
