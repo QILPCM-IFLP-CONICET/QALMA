@@ -57,9 +57,12 @@ functions of this module warn (:class:`SPABreakdownWarning`) and use the
 saddle point of the static integral (the mean field plus the RPA, as in
 :cite:t:`Canosa2010SPA`).
 
-Only the modes with :math:`v_\nu>0` (attractive) are integrated, which at
-most three variables allow here (see ``max_fields``). The modes with
-:math:`v_\nu<0` are not supported yet.
+Only the modes with :math:`v_\nu>0` (attractive) have a static field. Up to
+three fields are integrated on a grid; if there are more attractive modes, or
+to reduce the cost, ``numfields`` integrates the modes of largest weight and
+leaves the static fields of the others at the saddle point of the integral for
+each value of the integrated ones (the mean field of the rest, with its
+Gaussian fluctuations). The modes with :math:`v_\nu<0` are not supported yet.
 """
 
 from __future__ import annotations
@@ -68,7 +71,7 @@ import itertools
 import math
 import warnings
 from dataclasses import dataclass
-from typing import Any, Sequence, Tuple
+from typing import Any, Optional, Sequence, Tuple
 
 import numpy as np
 from scipy import optimize
@@ -77,6 +80,9 @@ __all__ = ["SPABreakdownWarning", "SPAResult", "UniformSPAModel"]
 
 #: Largest number of integrated static fields on a grid.
 MAX_GRID_FIELDS = 3
+
+#: Number of maxima of the static integral that the saddle point refines.
+MAX_SADDLE_CANDIDATES = 6
 
 #: Fraction of the weight of the SPA integrand in the points where the RPA
 #: breaks down above which the saddle point is used instead.
@@ -184,12 +190,14 @@ class UniformSPAModel:
                 "The coupling has repulsive modes (negative eigenvalues), "
                 "which are not supported yet."
             )
+        order = np.argsort(-weights)
+        weights, vectors = weights[order], vectors[:, order]
         keep = weights > tolerance * scale
         self.dim = dim
         self.n_sites = int(n_sites)
-        #: Weights :math:`v_\nu>0` of the integrated modes.
+        #: Weights :math:`v_\nu>0` of the modes, in decreasing order.
         self.weights: np.ndarray = weights[keep]
-        #: The collective operators :math:`Q_\nu` (local part), ``(k, d, d)``.
+        #: The collective operators :math:`Q_\nu` (local part), ``(m, d, d)``.
         self.modes: np.ndarray = np.einsum("mk,mij->kij", vectors[:, keep], ops)
 
     @classmethod
@@ -232,7 +240,7 @@ class UniformSPAModel:
 
     @property
     def n_fields(self) -> int:
-        """Number of integrated static fields."""
+        """Number of attractive modes (static fields)."""
         return len(self.weights)
 
     # ------------------------------------------------------------------
@@ -246,6 +254,68 @@ class UniformSPAModel:
         shifted = np.exp(-beta * (eps - eps[:, :1]))
         zloc = shifted.sum(axis=1)
         return eps, vecs, shifted / zloc[:, None], zloc
+
+    def _rest_response(self, x_full, beta: float, first: int):
+        r"""Return the mean and the Kubo-Mori covariance of the modes ``first:``.
+
+        :math:`\langle Q_a\rangle` and
+        :math:`\chi_{ab}=\int_0^1\mathrm{tr}[\rho^sQ_a\rho^{1-s}Q_b]-
+        \langle Q_a\rangle\langle Q_b\rangle` of the local state of ``h(x)``.
+        """
+        eps, vecs, pop, _ = self._local_problem(x_full, beta)
+        local = np.einsum(
+            "gai,kab,gbj->gkij", vecs.conj(), self.modes[first:], vecs, optimize=True
+        )
+        mean = np.einsum("gkii,gi->gk", local, pop).real
+        delta = beta * (
+            eps[:, None, :] - eps[:, :, None]
+        )  # ln(p_k/p_l) = beta(e_l-e_k)
+        diff = pop[:, :, None] - pop[:, None, :]
+        small = np.abs(delta) < 1e-9
+        safe = np.where(small, 1.0, delta)
+        weight = np.where(small, pop[:, :, None], diff / safe)  # logarithmic mean
+        # sum_kl Q_a[k,l] Q_b[l,k] w[k,l]; Q_b[l,k] = conj(Q_b[k,l])
+        cov = np.einsum("gakl,gbkl,gkl->gab", local, local.conj(), weight).real
+        return mean, cov - mean[:, :, None] * mean[:, None, :]
+
+    def _solve_rest(self, x_dom: np.ndarray, beta: float):
+        r"""Solve the static fields of the modes that are not integrated.
+
+        For each value of the integrated fields, the others are at the
+        maximum of :math:`-N\beta\sum x^2/2v+N\ln\mathrm{tr}\,e^{-\beta h(x)}`,
+        that is, :math:`x_a=v_a\langle Q_a\rangle` (a damped Newton
+        iteration). Returns the full field, the Gaussian factor
+        :math:`\det(1-\beta V\chi)^{-1/2}` (its logarithm) and the mask of
+        the points where the solution is a stable maximum.
+        """
+        count, total = x_dom.shape[1], self.n_fields
+        v_rest = self.weights[count:]
+        radius = np.array(
+            [abs(np.linalg.eigvalsh(m)).max() for m in self.modes[count:]]
+        )
+        x_rest = np.zeros((len(x_dom), total - count))
+        for _ in range(80):
+            full = np.concatenate([x_dom, x_rest], axis=1)
+            mean, cov = self._rest_response(full, beta, count)
+            resid = x_rest - v_rest * mean
+            jac = np.eye(total - count)[None] - beta * v_rest[None, :, None] * cov
+            stable = np.linalg.eigvalsh(0.5 * (jac + jac.transpose(0, 2, 1))).min(
+                axis=1
+            )
+            newton = np.linalg.solve(jac, resid[:, :, None])[:, :, 0]
+            step = np.where((stable > 0.05)[:, None], newton, 0.5 * resid)
+            x_rest = x_rest - step
+            x_rest = np.clip(x_rest, -v_rest * radius, v_rest * radius)
+            if np.abs(resid).max() < 1e-11:
+                break
+        full = np.concatenate([x_dom, x_rest], axis=1)
+        mean, cov = self._rest_response(full, beta, count)
+        resid = x_rest - v_rest * mean
+        jac = np.eye(total - count)[None] - beta * v_rest[None, :, None] * cov
+        eigs = np.linalg.eigvalsh(0.5 * (jac + jac.transpose(0, 2, 1)))
+        good = (eigs.min(axis=1) > 1e-6) & (np.abs(resid).max(axis=1) < 1e-7)
+        log_det = np.log(np.where(good[:, None], eigs, 1.0)).sum(axis=1)
+        return full, -0.5 * log_det, good
 
     def _log_rpa(self, eps, vecs, pop, beta: float) -> Tuple[np.ndarray, np.ndarray]:
         r"""Return :math:`\ln C_\mathrm{RPA}` and the mask of points where it is valid."""
@@ -291,7 +361,9 @@ class UniformSPAModel:
         Parameters
         ----------
         x : numpy.ndarray
-            The static fields, shape ``(G, k)`` (or ``(k,)`` for one point).
+            The integrated static fields, shape ``(G, k)`` (or ``(k,)`` for
+            one point), the ``k`` modes of largest weight. If ``k`` is less
+            than the number of modes, the others are at the saddle point.
         beta : float
             Inverse temperature.
         rpa : bool, default=True
@@ -301,46 +373,71 @@ class UniformSPAModel:
         -------
         log_w : numpy.ndarray
             :math:`\ln W(x)`, including the normalization of the Gaussian
-            measure. At the points where the RPA is not valid it is that of
+            measure (and, for the modes at the saddle point, the Gaussian
+            integral). At the points where the RPA is not valid it is that of
             the SPA.
         valid : numpy.ndarray of bool
-            True where the RPA factor is valid (always True if ``rpa`` is
-            False).
+            True where the RPA factor is valid and the saddle point of the
+            other modes is a stable maximum (always True if ``rpa`` is False
+            and all the modes are integrated).
         """
         x = np.atleast_2d(np.asarray(x, dtype=float))
+        count = x.shape[1]
+        if not 1 <= count <= self.n_fields:
+            raise ValueError(
+                f"The fields must have between 1 and {self.n_fields} components."
+            )
+        extra = np.zeros(len(x))
+        stable = np.ones(len(x), dtype=bool)
+        if count < self.n_fields:
+            x, extra, stable = self._solve_rest(x, beta)
         eps, vecs, pop, zloc = self._local_problem(x, beta)
         n = self.n_sites
         log_w = (
             -n * beta * (x**2 / (2 * self.weights)).sum(axis=1)
             + n * (np.log(zloc) - beta * eps[:, 0])
-            + 0.5 * np.log(n * beta / (2 * np.pi * self.weights)).sum()
+            + 0.5 * np.log(n * beta / (2 * np.pi * self.weights[:count])).sum()
+            + extra
         )
         if not rpa:
-            return log_w, np.ones(len(x), dtype=bool)
+            return log_w, stable
         log_c, valid = self._log_rpa(eps, vecs, pop, beta)
-        return log_w + log_c, valid
+        return log_w + log_c, valid & stable
 
     # ------------------------------------------------------------------
     # Quadrature
     # ------------------------------------------------------------------
 
-    def _grid(self, beta: float, points: int):
-        """Return the integration grid, the cell volume and the resolution."""
-        if self.n_fields > MAX_GRID_FIELDS:
-            raise NotImplementedError(
-                f"The model has {self.n_fields} attractive modes: only up to "
-                f"{MAX_GRID_FIELDS} can be integrated on a grid."
+    def _count(self, numfields: Optional[int]) -> int:
+        """Return the number of integrated fields (validated)."""
+        count = self.n_fields if numfields is None else int(numfields)
+        if not 1 <= count <= self.n_fields:
+            raise ValueError(
+                f"`numfields` must be between 1 and {self.n_fields} (the number "
+                "of attractive modes)."
             )
+        if count > MAX_GRID_FIELDS:
+            raise NotImplementedError(
+                f"The model has {count} fields to integrate: only up to "
+                f"{MAX_GRID_FIELDS} can be integrated on a grid (use `numfields` "
+                "to integrate the dominant modes and leave the others at the "
+                "saddle point)."
+            )
+        return count
+
+    def _grid(self, beta: float, points: int, count: int):
+        """Return the integration grid, the cell volume and the resolution."""
+        weights = self.weights[:count]
         radius = np.array(
             [
                 abs(np.linalg.eigvalsh(mode)).max() * v
                 + 6 * math.sqrt(v / (self.n_sites * beta))
-                for mode, v in zip(self.modes, self.weights)
+                for mode, v in zip(self.modes[:count], weights)
             ]
         )
         axes = [np.linspace(-r, r, points) for r in radius]
         steps = np.array([a[1] - a[0] for a in axes])
-        width = np.sqrt(self.weights / (self.n_sites * beta))
+        width = np.sqrt(weights / (self.n_sites * beta))
         mesh = np.meshgrid(*axes, indexing="ij")
         grid = np.stack([m.ravel() for m in mesh], axis=1)
         return grid, float(np.prod(steps)), float((steps / width).max())
@@ -351,6 +448,7 @@ class UniformSPAModel:
         rpa: bool = True,
         points: int = 61,
         chunk: int = 100_000,
+        numfields: Optional[int] = None,
     ) -> SPAResult:
         r"""Return :math:`\ln Z` in the SPA (``rpa=False``) or the CSPA.
 
@@ -358,6 +456,14 @@ class UniformSPAModel:
         the RPA breaks down in a region that carries weight, a
         :class:`SPABreakdownWarning` is issued and the saddle point is used
         (see :meth:`saddle_log_partition`).
+
+        With ``numfields`` less than the number of attractive modes, only the
+        ``numfields`` modes of largest weight are integrated. The static
+        fields of the others are at their saddle point for each value of the
+        integrated ones (the self-consistent mean field of the rest), with the
+        Gaussian integral around it,
+        :math:`\det(1-\beta V\chi)^{-1/2}`, as in the MF+RPA. The RPA
+        factor includes all the modes.
 
         Parameters
         ----------
@@ -369,13 +475,17 @@ class UniformSPAModel:
             Points of the grid in each field.
         chunk : int, default=100000
             Number of points evaluated at once (memory).
+        numfields : int, optional
+            Number of integrated fields (at most three). The default is all
+            the attractive modes.
 
         Returns
         -------
         SPAResult
         """
+        count = self._count(numfields)
         log_z, breakdown, n_points, resolution = self._quadrature(
-            beta, rpa, points, chunk
+            beta, rpa, points, chunk, count
         )
         if resolution > 1.0:
             warnings.warn(
@@ -392,13 +502,13 @@ class UniformSPAModel:
                 SPABreakdownWarning,
                 stacklevel=2,
             )
-            result = self.saddle_log_partition(beta)
+            result = self.saddle_log_partition(beta, numfields=count)
             result.breakdown_weight = breakdown
             return result
         return SPAResult(log_z, "cspa" if rpa else "spa", breakdown, n_points)
 
     def _quadrature(
-        self, beta: float, rpa: bool, points: int, chunk: int = 100_000
+        self, beta: float, rpa: bool, points: int, chunk: int, count: int
     ) -> Tuple[float, float, int, float]:
         """Sum the integrand on the grid.
 
@@ -406,7 +516,7 @@ class UniformSPAModel:
         RPA is not valid (where the integrand is the one of the SPA), the number
         of points and the ratio of the step to the width of the Gaussian.
         """
-        grid, cell, resolution = self._grid(beta, points)
+        grid, cell, resolution = self._grid(beta, points, count)
         logs = np.empty(len(grid))
         base = np.empty(len(grid))
         valid = np.ones(len(grid), dtype=bool)
@@ -420,7 +530,7 @@ class UniformSPAModel:
             else:
                 logs[start : start + chunk] = base[start : start + chunk]
         breakdown = 0.0
-        if rpa and not valid.all():
+        if not valid.all():
             weight = np.exp(base - base.max())
             breakdown = float(weight[~valid].sum() / weight.sum())
         top = logs.max()
@@ -447,7 +557,9 @@ class UniformSPAModel:
                 ) / (4 * step**2)
         return hess
 
-    def saddle_log_partition(self, beta: float, points: int = 41) -> SPAResult:
+    def saddle_log_partition(
+        self, beta: float, points: int = 41, numfields: Optional[int] = None
+    ) -> SPAResult:
         r"""Return :math:`\ln Z` of the saddle point of the static integral (MF+RPA).
 
         The maxima of the Hartree weight (found on a coarse grid and refined)
@@ -470,6 +582,10 @@ class UniformSPAModel:
             Inverse temperature.
         points : int, default=41
             Points of the grid used to look for the maxima.
+        numfields : int, optional
+            Number of fields on which the maxima are searched (see
+            :meth:`log_partition`); the others are at their saddle point for
+            each of them. The default is all the attractive modes.
 
         Returns
         -------
@@ -477,13 +593,18 @@ class UniformSPAModel:
         """
         from scipy import ndimage  # pylint: disable=import-outside-toplevel
 
-        grid, _, _ = self._grid(beta, points)
+        count = self._count(numfields)
+        grid, _, _ = self._grid(beta, points, count)
         base, _ = self.log_weight(grid, beta, rpa=False)
-        shape = (points,) * self.n_fields
+        shape = (points,) * count
         cube = base.reshape(shape)
         is_max = cube == ndimage.maximum_filter(cube, size=3, mode="nearest")
         is_max &= cube > cube.max() - 40  # discard negligible local maxima
         candidates = grid[is_max.ravel()]
+        # The best few: each one costs an optimization.
+        candidates = candidates[
+            np.argsort(-base[is_max.ravel()])[:MAX_SADDLE_CANDIDATES]
+        ]
         found: list = []
         for start in candidates:
             res = optimize.minimize(
@@ -508,7 +629,7 @@ class UniformSPAModel:
                 log_w, _ = self.log_weight(point, beta, rpa=False)
             terms.append(
                 log_w[0]
-                + 0.5 * self.n_fields * math.log(2 * math.pi)
+                + 0.5 * count * math.log(2 * math.pi)
                 - 0.5 * np.log(eigenvalues).sum()
             )
         if singular or not terms:
@@ -521,7 +642,9 @@ class UniformSPAModel:
                 SPABreakdownWarning,
                 stacklevel=2,
             )
-            log_z, breakdown, n_points, _ = self._quadrature(beta, True, points)
+            log_z, breakdown, n_points, _ = self._quadrature(
+                beta, True, points, 100_000, count
+            )
             return SPAResult(log_z, "cspa", breakdown, n_points)
         top = max(terms)
         log_z = top + math.log(sum(math.exp(t - top) for t in terms))
@@ -532,7 +655,12 @@ class UniformSPAModel:
     # ------------------------------------------------------------------
 
     def energy(
-        self, beta: float, rpa: bool = True, points: int = 61, delta: float = 1e-3
+        self,
+        beta: float,
+        rpa: bool = True,
+        points: int = 61,
+        delta: float = 1e-3,
+        numfields: Optional[int] = None,
     ) -> float:
         r"""Return the energy :math:`E=-\partial\ln Z/\partial\beta`.
 
@@ -549,14 +677,16 @@ class UniformSPAModel:
             Points of the grid in each field.
         delta : float, default=1e-3
             Relative step of the finite difference.
+        numfields : int, optional
+            Number of integrated fields (see :meth:`log_partition`).
 
         Returns
         -------
         float
         """
         step = delta * beta
-        up = self.log_partition(beta + step, rpa, points).log_z
-        down = self.log_partition(beta - step, rpa, points).log_z
+        up = self.log_partition(beta + step, rpa, points, numfields=numfields).log_z
+        down = self.log_partition(beta - step, rpa, points, numfields=numfields).log_z
         return -(up - down) / (2 * step)
 
     def exact_log_partition(self, beta: float, max_dim: int = 2**12) -> float:

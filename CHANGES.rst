@@ -22,8 +22,11 @@ New features
   integral over the static fields of the attractive collective modes (up to
   three) is a sum on a grid, and the RPA factor is computed for each point.
   Where the RPA breaks down it warns (``SPABreakdownWarning``) and uses the
-  saddle point. Validated against exact diagonalization and the decomposition
-  in total spin multiplets.
+  saddle point. ``numfields`` integrates only the modes of largest weight and
+  leaves the static fields of the others at their saddle point, with the
+  Gaussian integral around it, which allows models with more than three
+  attractive modes. Validated against exact diagonalization and the
+  decomposition in total spin multiplets.
 * The lattice library adds the ``pyrochlore lattice`` (four sites per cell of
   the face-centered cubic lattice, ``4 L^3`` sites).
 * Long-range interactions: the ``<PAIRTERM>`` element (an extension of the ALPS

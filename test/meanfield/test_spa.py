@@ -244,3 +244,102 @@ def test_no_warning_in_the_stable_regime():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         xyz_model(8).log_partition(1 / 0.4)
+
+
+def spin_one_model(n_sites=4):
+    """Spin 1 with the eight operators of its algebra, all with an attractive coupling."""
+    sx, sy, sz = spin_matrices(1.0)
+
+    def anti(a, b):
+        return a @ b + b @ a
+
+    ops = [
+        sx,
+        sy,
+        sz,
+        sx @ sx - sy @ sy,
+        anti(sx, sy),
+        anti(sx, sz),
+        anti(sy, sz),
+        3 * sz @ sz - 2 * np.eye(3),
+    ]
+    weights = np.array([1.0, 0.8, 0.3, 0.5, 0.2, 0.1, 0.15, 0.25])
+    return UniformSPAModel.from_pair_couplings(
+        0.3 * sz + 0.2 * (sz @ sz), ops, np.diag(weights), n_sites
+    )
+
+
+def test_modes_are_sorted_by_decreasing_weight():
+    """The first fields are the dominant ones."""
+    assert list(xyz_model(8).weights) == pytest.approx([2.0, 1.0, 0.4])
+    weights = spin_one_model().weights
+    assert np.all(np.diff(weights) <= 0) and len(weights) == 8
+
+
+@pytest.mark.parametrize("numfields", [1, 2])
+def test_partial_integration_xyz(numfields):
+    """Integrating the dominant fields and leaving the others at the saddle point."""
+    model = xyz_model(8)
+    for temperature in (0.15, 0.4):
+        beta = 1 / temperature
+        exact = model.exact_log_partition(beta)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            cspa = model.log_partition(beta, numfields=numfields)
+        assert abs(cspa.log_z - exact) < 0.03
+    # The RPA factor is still the essential correction at low temperature.
+    spa = model.log_partition(1 / 0.15, rpa=False, numfields=numfields)
+    assert model.exact_log_partition(1 / 0.15) - spa.log_z > 0.5
+
+
+def test_partial_integration_is_cheaper_in_points():
+    """One integrated field needs a grid of ``points`` points."""
+    result = xyz_model(8).log_partition(1 / 0.4, numfields=1, points=41)
+    assert result.n_points == 41
+    assert xyz_model(8).log_partition(1 / 0.4, numfields=2, points=21).n_points == 21**2
+
+
+def test_all_fields_is_the_default():
+    """``numfields`` equal to the number of modes is the full integral."""
+    model = xyz_model(8)
+    beta = 1 / 0.4
+    assert model.log_partition(beta, numfields=3).log_z == pytest.approx(
+        model.log_partition(beta).log_z, abs=1e-12
+    )
+
+
+def test_fields_at_the_saddle_point_are_self_consistent():
+    """The fields that are not integrated satisfy x = v <Q>."""
+    model = xyz_model(8)
+    beta = 1 / 0.3
+    dominant = np.array([[0.4], [0.1], [-0.3]])
+    full, log_gauss, good = model._solve_rest(dominant, beta)
+    assert good.all() and np.all(np.isfinite(log_gauss))
+    mean, _ = model._rest_response(full, beta, 1)
+    assert full[:, 1:] == pytest.approx(model.weights[1:] * mean, abs=1e-9)
+
+
+def test_numfields_validation():
+    """The number of fields must be positive and not larger than the modes."""
+    model = xyz_model(8)
+    for bad in (0, 4):
+        with pytest.raises(ValueError, match="numfields"):
+            model.log_partition(1.0, numfields=bad)
+
+
+def test_spin_one_with_eight_modes():
+    """More modes than the grid allows: the dominant ones are integrated."""
+    model = spin_one_model()
+    assert model.n_fields == 8
+    with pytest.raises(NotImplementedError, match="numfields"):
+        model.log_partition(1.0)
+    beta = 1 / 1.5
+    exact = model.exact_log_partition(beta)
+    errors = []
+    for numfields, points in ((1, 41), (2, 21)):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            cspa = model.log_partition(beta, numfields=numfields, points=points)
+        errors.append(abs(cspa.log_z - exact))
+    assert errors[0] < 0.06 and errors[1] < 0.04
+    assert errors[1] < errors[0]
