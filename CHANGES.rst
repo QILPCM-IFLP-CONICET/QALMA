@@ -186,6 +186,18 @@ API changes and removals
 Bug fixes
 +++++++++
 
+* ``graph_from_alps_xml`` reports malformed lattice descriptions with a
+  ``ValueError`` that says what is wrong, instead of failing later with an
+  ``IndexError``/``NameError`` or building a wrong graph silently. It checks
+  that the dimension of the ``<UNITCELL>`` is that of its ``<LATTICE>``, the
+  number of components of the offsets, that edges and loops refer to defined
+  vertices, the ``vertices`` attribute, undefined ``ref`` (a typo in a lattice
+  or unit cell name gave an empty graph), the range of ``dimension`` in
+  ``<EXTENT>``/``<BOUNDARY>``, non-integer or non-positive sizes (and missing
+  parameters) and the boundary types (``"periodc"`` was taken as open). It
+  warns about missing ``<EXTENT>``, vertices with and without coordinates in
+  the same cell, edges that link a site with itself and geometries defined
+  twice in a library.
 * Comparing two ``GraphDescriptor`` (or ``SystemDescriptor``) objects built
   separately raised ``ValueError`` when the nodes had coordinates.
 * ``GraphDescriptor.subgraph`` keeps the order of the nodes (it depended on the
