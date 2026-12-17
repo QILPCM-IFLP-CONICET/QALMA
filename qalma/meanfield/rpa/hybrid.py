@@ -268,6 +268,7 @@ def rpa_hybrid_state(
         states.append(np.einsum("anr,r,bnr->ab", psi, boltz, psi.conj()))
     log_total = np.array(log_weights) - np.array(energies)
     scale = np.exp(log_total - log_total.max())
+    # TODO: consider also `total = np.tensordot(scale, np.stack(states), axes=1)`
     total = sum([w * rho for w, rho in zip(scale, states)], np.zeros_like(states[0]))
     return finish(total)
 
