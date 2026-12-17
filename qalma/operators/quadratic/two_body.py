@@ -94,7 +94,8 @@ def two_body_data(operator: Operator, sigma_ref) -> Optional[TwoBodyData]:
         local[site] = local[site] + matrix if site in local else matrix
 
     for support, members in by_support.items():
-        matrix = sum(term.to_qutip(support).full() for term in members)
+        terms_list = [term.to_qutip(support).full() for term in members]
+        matrix = sum(terms_list, np.zeros_like(terms_list[0]))
         if len(support) == 1:
             add_local(support[0], matrix)
             continue

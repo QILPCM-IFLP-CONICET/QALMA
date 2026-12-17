@@ -107,6 +107,7 @@ def rpa_generator_correction(
         if abs(l_a) < 1e-14:
             continue
         q_a = sum(c * op for c, op in zip(v_a, d_ops) if abs(c) > 1e-14)
+        assert q_a != 0
         basis.append(q_a.simplify())
         weights.append(-0.5 * l_a)
     return QuadraticFormOperator(tuple(basis), tuple(weights), system)
