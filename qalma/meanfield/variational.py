@@ -342,7 +342,8 @@ def _two_body_variance(sigma: ProductDensityOperator, terms: list) -> Optional[f
 
     variance: complex = 0.0
     for support, members in by_support.items():
-        matrix = sum(term.to_qutip(support).full() for term in members)
+        full_terms = [term.to_qutip(support).full() for term in members]
+        matrix = sum(full_terms, np.zeros_like(full_terms[0]))
         if len(support) == 1:
             add_local(support[0], matrix)
             continue

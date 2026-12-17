@@ -87,6 +87,31 @@ New features
   ``TypeError``/``ValueError`` for invalid input; the covariance scalar product
   accepts ``qutip.Qobj`` operands; ``build_quadratic_form_from_operator`` and
   ``decompose_matrix`` accept ``extend_degenerate=True``.
+* ``qalma.io.alps``: export of a system to the input files of the legacy
+  ALPS 2.x applications (``fulldiag``, ``dirloop_sse``, ``loop``, ...).
+  ``export_alps_job`` writes the job (``.in.xml``) and task files, and, when
+  the lattice is not the one of the ALPS library, a lattice library with the
+  graph written out (``graph_to_alps_xml``). ALPS has no long range terms,
+  terms of three or more bodies, nor the parameter ``Alpha`` of the ``spin``
+  model: those systems raise ``AlpsExportError``. The geometry can be exported
+  on its own when the model cannot (``export_alps_geometry``), if the graph has
+  no loops and no site parameters (``check_alps_graph_representable``), and
+  ``export_alps_lattice_library`` writes the lattices of the QALMA library that
+  have no loops, with their parameters, as a library for ALPS.
+  ``export_alps_model_library`` does the same with the models that have no
+  long range or loop terms. ``qalma.io.alps_run.run_alps_job`` runs an
+  application of ALPS 2.x on the exported job (as a subprocess, so that ALPS
+  can live in its own environment) and ``qalma.io.alps_results.read_alps_results``
+  reads the HDF5 results of a task: the observables of Monte Carlo runs, or the
+  spectrum of a diagonalization.
+  ``qalma.io.alps_sign.check_sign_problem`` applies the test of ``checksign`` of
+  ALPS (sign problem of the quantum Monte Carlo) to the Hamiltonian of a system,
+  and ``run_alps_checksign`` runs ``checksign`` itself.
+  The warnings that ALPS prints (for instance, a sign problem) are issued as
+  ``AlpsRunWarning`` and kept in ``AlpsRun.warnings``, and
+  ``AlpsResults.average_sign`` is the average sign of a Monte Carlo run.
+  ``run_alps_job`` removes the output of earlier runs of the job before running
+  (``resume=True`` keeps it).
 
 API changes and removals
 ++++++++++++++++++++++++

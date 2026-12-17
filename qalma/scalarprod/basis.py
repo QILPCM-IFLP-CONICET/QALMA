@@ -260,7 +260,9 @@ class OperatorBasis:
             The operator obtained from the components.
 
         """
-        return sum(op_i * a_i for op_i, a_i in zip(self.operator_basis, phi))
+        result = sum(op_i * a_i for op_i, a_i in zip(self.operator_basis, phi))
+        assert result != 0
+        return result
 
     def project_onto(self, operator) -> Operator:
         """Project operator onto the subspace.

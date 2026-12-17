@@ -231,9 +231,10 @@ def rpa_hybrid_state(
                 for mu in range(n_a)
             )
             charge_sub.append(sparse.csr_matrix(e_op))
-            drive_row = sum(
+            terms_drive_row = [
                 weights_dir[a] * coupling_eff[n_a + a] for a in range(n_charges)
-            )
+            ]
+            drive_row = sum(terms_drive_row, np.zeros_like(terms_drive_row[0]))
             charge_bath.append(
                 sparse.kron(identity_a, bath_operator(drive_row), format="csr")
             )
@@ -267,7 +268,8 @@ def rpa_hybrid_state(
         states.append(np.einsum("anr,r,bnr->ab", psi, boltz, psi.conj()))
     log_total = np.array(log_weights) - np.array(energies)
     scale = np.exp(log_total - log_total.max())
-    total = sum(w * rho for w, rho in zip(scale, states))
+    # TODO: consider also `total = np.tensordot(scale, np.stack(states), axes=1)`
+    total = sum([w * rho for w, rho in zip(scale, states)], np.zeros_like(states[0]))
     return finish(total)
 
 
