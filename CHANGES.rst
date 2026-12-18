@@ -17,51 +17,41 @@ New features
   states.
 * ``MPSGSOperator`` accepts ``permutation="auto"``, an order of the chain
   computed from the couplings of the Hamiltonian.
-* ``qalma.meanfield.spa``: static path approximation (SPA) and SPA+RPA for
-  fully connected systems of identical sites (``UniformSPAModel``). The
-  integral over the static fields of the attractive collective modes (up to
-  three) is a sum on a grid, and the RPA factor is computed for each point.
-  Where the RPA breaks down it warns (``SPABreakdownWarning``) and uses the
-  saddle point. ``numfields`` integrates only the modes of largest weight and
-  leaves the static fields of the others at their saddle point, with the
-  Gaussian integral around it, which allows models with more than three
-  attractive modes. Validated against exact diagonalization and the
-  decomposition in total spin multiplets. The observables
-  (``expectation``, ``correlation`` for pairs of different sites and
-  ``thermodynamics``: energy, entropy, specific heat) are derivatives of
-  :math:`\ln Z` with respect to a field, a coupling or :math:`\beta`, so they
-  are consistent with the SPA or SPA+RPA approximation used.
-  ``UniformSPAModel.sample`` samples the static fields with a Metropolis
-  algorithm (parallel chains, adaptive step, any number of fields), and
+* ``qalma.spa``: static path approximation (SPA) and SPA+RPA (CSPA).
+  ``SPALattice`` describes a Hamiltonian :math:`H=c+\sum_ih^0_i-\frac12\sum_{ab}
+  V_{ab}O_aO_b` of sites that are not necessarily equivalent. It is built from
+  any operator with terms of one and two sites (``from_operator``), from a
+  ``QuadraticFormOperator`` (``from_quadratic_form``), from the local operators
+  and the matrix of couplings, or, for identical sites coupled all with all,
+  with ``fully_connected``. Each site feels its own field, the projection of
+  the static fields of the collective modes. The integral over the static
+  fields of the attractive modes (up to three) is a sum on a grid, and the RPA
+  factor is computed for each point. Where the RPA breaks down it warns
+  (``SPABreakdownWarning``) and uses the saddle point. ``numfields``
+  integrates only the modes of largest weight and leaves the static fields of
+  the others at their saddle point, with the Gaussian integral around it,
+  which allows models with more than three attractive modes; if the modes that
+  are not integrated are unstable at zero field (they order below that
+  temperature) ``log_partition`` warns, because the integral does not
+  converge with the grid and more fields have to be integrated. Validated
+  against exact diagonalization, the decomposition in total spin multiplets
+  and ALPS. The observables (``expectation`` by site, ``correlation`` between
+  different sites, and ``thermodynamics``: energy, entropy, specific heat) are
+  derivatives of :math:`\ln Z` with respect to a field, a coupling or
+  :math:`\beta`, so they are consistent with the SPA or SPA+RPA approximation
+  used. ``sample`` samples the static fields with a Metropolis algorithm
+  (parallel chains, adaptive step, any number of fields), and
   ``sampled_expectation`` and ``sampled_energy`` average the derivative of
   :math:`\ln W(x)` at fixed :math:`x` over the samples (``SPASamples``, with
   ``rhat`` and the acceptance as diagnostics). ``sampled_log_partition``
   estimates :math:`\ln Z` by Monte Carlo: a direct average over the Gaussian
   measure of the fields at a high temperature, and the integral of the sampled
-  energy in :math:`\beta` down to the temperature requested.
-  The repulsive modes of the coupling (negative eigenvalues) are accepted:
-  they are never integrated but at the saddle point (the repulsive Hartree
-  term), with the Gaussian factor of the fluctuations around it and the RPA
-  with their sign. A model with only repulsive modes is the mean field plus
-  the RPA. The saddle point of the modes that are not integrated is solved
-  with a Newton iteration with backtracking, which converges for steep
-  responses. ``correlation`` also works for a pair without coupling.
-* ``qalma.meanfield.spa_lattice``: SPA and SPA+RPA for lattice models
-  (``LatticeSPAModel``), where the sites are not equivalent. It is built from
-  any operator with terms of one and two sites (``from_operator``, through the
-  quadratic form of the Hamiltonian) or from the local operators and the
-  matrix of couplings. Each site feels its own field, the projection of the
-  static fields of the collective modes; the dominant attractive modes are
-  integrated (on a grid or by Monte Carlo) and the others are at the saddle
-  point, with the RPA of the whole system for each point. It has the same
-  integration, ``sample``, ``sampled_log_partition`` and ``thermodynamics`` as
-  the uniform model, ``expectation`` by site and ``correlation`` between
-  sites, and the exact references for small systems. The methods that do not
-  depend on the geometry are in a common base class. ``from_quadratic_form``
-  builds the model directly from a ``QuadraticFormOperator``. ``log_partition``
-  warns when the modes that are not integrated are unstable at zero field (they
-  order below that temperature) and the integral does not converge with the
-  grid: more fields have to be integrated.
+  energy in :math:`\beta` down to the temperature requested. The repulsive
+  modes of the coupling (negative eigenvalues) are accepted: they are never
+  integrated but at the saddle point (the repulsive Hartree term), with the
+  Gaussian factor of the fluctuations around it and the RPA with their sign.
+  The saddle point of the modes that are not integrated is solved with a
+  Newton iteration with backtracking, which converges for steep responses.
 * The lattice library adds the ``pyrochlore lattice`` (four sites per cell of
   the face-centered cubic lattice, ``4 L^3`` sites).
 * Long-range interactions: the ``<PAIRTERM>`` element (an extension of the ALPS
