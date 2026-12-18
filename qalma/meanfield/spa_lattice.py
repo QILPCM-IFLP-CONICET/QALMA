@@ -1,0 +1,769 @@
+r"""Static path approximation (SPA) and SPA+RPA for lattice models.
+
+The generalization of :mod:`qalma.meanfield.spa` to systems where the sites
+are not equivalent. Consider the Hamiltonian
+
+.. math::
+
+    H = c + \sum_i h^0_i - \frac12\sum_{a,b} V_{ab}\,O_aO_b ,
+
+where :math:`a=(i,\mu)` runs over the local operators :math:`O^\mu_i` (Hermitian
+and acting on the site :math:`i`) and :math:`V` is a real symmetric matrix. It
+is the form into which
+:class:`~qalma.operators.quadratic.QuadraticFormOperator` decomposes any
+operator with terms of one and two sites (:meth:`LatticeSPAModel.from_quadratic_form`).
+Diagonalizing :math:`V=\sum_\nu v_\nu u_\nu u_\nu^T` and defining the collective
+operators :math:`Q_\nu=\sum_a u_{a\nu}O_a`, the interaction is
+:math:`-\tfrac12\sum_\nu v_\nu Q_\nu^2`, and the Hubbard-Stratonovich
+transformation gives, for the static fields :math:`x_\nu`,
+
+.. math::
+
+    Z_\mathrm{SPA} = e^{-\beta c}\int\prod_\nu\sqrt{\frac{\beta}{2\pi v_\nu}}\,
+    dx_\nu\; e^{-\beta\sum_\nu x_\nu^2/2v_\nu}\;
+    \prod_i\mathrm{tr}\,e^{-\beta h_i(x)},
+
+with :math:`h_i(x)=h^0_i-\sum_\nu x_\nu Q_{\nu,i}`: each site feels its own
+field, the projection of the static fields on its operators. In the
+SPA+RPA (CSPA) the integrand is multiplied by the RPA factor of the whole
+system for that state,
+
+.. math::
+
+    C_\mathrm{RPA}(x)=\prod_{\alpha>0}
+    \frac{\omega_\alpha \sinh(\beta\lambda_\alpha/2)}
+         {\lambda_\alpha \sinh(\beta\omega_\alpha/2)} ,
+
+where :math:`\alpha=(i,k,l)` are the transitions of the local Hamiltonians
+:math:`h_i(x)`, and :math:`\pm\omega_\alpha` the eigenvalues of
+
+.. math::
+
+    A_{\alpha\alpha'}=\lambda_\alpha\delta_{\alpha\alpha'}
+    + p_\alpha\sum_{ab}(O_a)_{-\alpha}\,V_{ab}\,(O_b)_{\alpha'} .
+
+The modes are treated as in :mod:`qalma.meanfield.spa`: the ``numfields``
+attractive modes of largest weight are integrated (on a grid or by Monte
+Carlo), and the others, with the repulsive ones, are at the saddle point
+:math:`x_\nu=v_\nu\langle Q_\nu\rangle` of the integral, with the Gaussian
+factor :math:`\det(1-\beta V\chi)^{-1/2}` and the RPA with all of them. Unlike
+the uniform case the dimension of the problem grows with the number of
+sites: the collective modes have a field for each site and operator, and the
+cost of each point is that of the diagonalization of the local Hamiltonians
+(one for each site) and of the matrix of the RPA, of dimension twice the
+number of transitions of the system.
+"""
+
+from __future__ import annotations
+
+import itertools
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+
+from qalma.meanfield.spa import _as_matrix, _sinhc, _SPABase
+
+__all__ = ["LatticeSPAModel"]
+
+
+def _site_matrix(operator: Any) -> np.ndarray:
+    """Return the dense matrix of a local operator (qutip or array)."""
+    matrix = operator.full() if hasattr(operator, "full") else operator
+    return np.asarray(matrix, dtype=complex)
+
+
+def _local_parts(operator: Any, index: Dict[Any, int], dims: List[int]):
+    """Split a one-body operator into the matrices of each site and a constant."""
+    # Imported here: the operators depend on the mean-field modules.
+    from qalma.operators.arithmetic import OneBodyOperator
+    from qalma.operators.basic import LocalOperator
+    from qalma.operators.product import ScalarOperator
+
+    factor = complex(getattr(operator, "prefactor", 1.0))
+    parts = operator.terms if isinstance(operator, OneBodyOperator) else (operator,)
+    local: Dict[int, np.ndarray] = {}
+    scalar = 0.0
+    for part in parts:
+        if isinstance(part, ScalarOperator):
+            scalar += (factor * complex(part.prefactor)).real
+        elif isinstance(part, LocalOperator):
+            i = index[part.site]
+            matrix = factor * _site_matrix(part.operator)
+            local[i] = local.get(i, 0) + matrix
+        else:
+            raise ValueError("Unsupported one-body term.")
+    return local, scalar
+
+
+class LatticeSPAModel(_SPABase):
+    r"""Lattice system for the SPA and the SPA+RPA.
+
+    The Hamiltonian is :math:`H=c+\sum_ih^0_i-\frac12\sum_{ab}V_{ab}O_aO_b`
+    (see the module documentation).
+
+    Parameters
+    ----------
+    h0 : sequence of array-like
+        The local Hamiltonian of each site, ``(d_i, d_i)``.
+    operators : sequence of sequence of array-like
+        For each site, its Hermitian local operators :math:`O^\mu_i`. A site
+        may have none.
+    coupling : array-like
+        The real symmetric matrix :math:`V`, indexed by the operators of all
+        the sites in order.
+    constant : float, default=0
+        The constant :math:`c` of the Hamiltonian.
+    tolerance : float, default=1e-10
+        Eigenvalues of ``coupling`` below ``tolerance`` times the largest one
+        are null: those modes have no static field.
+
+    Raises
+    ------
+    ValueError
+        If the shapes are inconsistent, an operator is not Hermitian, or
+        ``coupling`` is not real and symmetric.
+    """
+
+    def __init__(
+        self,
+        h0: Sequence[Any],
+        operators: Sequence[Any],
+        coupling: Any,
+        constant: float = 0.0,
+        tolerance: float = 1e-10,
+    ) -> None:
+        self.h0 = [_as_matrix(h) for h in h0]
+        if len(operators) != len(self.h0):
+            raise ValueError("There must be a list of operators for each site.")
+        self.n_sites = len(self.h0)
+        self.dims = [len(h) for h in self.h0]
+        self.constant = float(constant)
+        self.operators: List[np.ndarray] = []
+        for dim, h_site, ops in zip(self.dims, self.h0, operators):
+            matrices = np.array([_as_matrix(op) for op in ops]).reshape(-1, dim, dim)
+            for matrix in (h_site, *matrices):
+                if matrix.shape != (dim, dim) or not np.allclose(
+                    matrix, matrix.conj().T, atol=1e-10
+                ):
+                    raise ValueError(
+                        "The local operators must be square, Hermitian and of the "
+                        "dimension of their site."
+                    )
+            self.operators.append(matrices)
+        self.offsets = np.concatenate(
+            [[0], np.cumsum([len(o) for o in self.operators])]
+        )
+        size = int(self.offsets[-1])
+        coup = np.asarray(coupling, dtype=float).reshape(size, size)
+        if not np.allclose(coup, coup.T):
+            raise ValueError("`coupling` must be a real symmetric matrix.")
+        self._tolerance = tolerance
+        self._coupling = coup
+        weights, vectors = np.linalg.eigh(coup)
+        scale = max(np.abs(weights).max(initial=0.0), 1e-300)
+        keep = np.abs(weights) > tolerance * scale
+        order = np.array(
+            sorted(
+                (i for i in range(len(weights)) if keep[i]),
+                key=lambda i: (weights[i] < 0, -abs(weights[i])),
+            ),
+            dtype=int,
+        )
+        #: Weights of the modes (the attractive ones first, in decreasing order).
+        self.weights: np.ndarray = weights[order]
+        #: Coefficients of the modes on the operators, ``(operators, modes)``.
+        self.vectors: np.ndarray = vectors[:, order]
+        #: For each site, the operators :math:`Q_{\nu,i}` of the modes.
+        self.site_modes: List[np.ndarray] = [
+            np.einsum(
+                "mk,mij->kij",
+                self.vectors[self.offsets[i] : self.offsets[i + 1]],
+                self.operators[i],
+            )
+            for i in range(self.n_sites)
+        ]
+        self._norms = np.array(
+            [[np.linalg.norm(mode, 2) for mode in modes] for modes in self.site_modes]
+        ).reshape(self.n_sites, len(self.weights))
+
+    @classmethod
+    def from_operator(
+        cls, hamiltonian: Any, tolerance: float = 1e-10
+    ) -> "LatticeSPAModel":
+        r"""Build the model of a :class:`qalma.operators.Operator` of one and two sites.
+
+        The operator is decomposed with
+        :func:`~qalma.operators.quadratic.build.build_quadratic_form_from_operator`
+        and the result is passed to :meth:`from_quadratic_form`.
+
+        Parameters
+        ----------
+        hamiltonian : Operator
+            The Hermitian operator, with terms on one and two sites only.
+        tolerance : float, default=1e-10
+            See :class:`LatticeSPAModel`.
+
+        Returns
+        -------
+        LatticeSPAModel
+
+        Raises
+        ------
+        ValueError
+            If the operator has terms on three or more sites, or is not
+            Hermitian.
+        """
+        # Imported here: the operators depend on the mean-field modules.
+        from qalma.operators.quadratic.build import build_quadratic_form_from_operator
+
+        form = build_quadratic_form_from_operator(hamiltonian)
+        return cls.from_quadratic_form(form, tolerance)
+
+    @classmethod
+    def from_quadratic_form(
+        cls, form: Any, tolerance: float = 1e-10
+    ) -> "LatticeSPAModel":
+        r"""Build the model of a :class:`~qalma.operators.quadratic.QuadraticFormOperator`.
+
+        The form :math:`H=L+\sum_\alpha w_\alpha Q_\alpha^2` gives directly the
+        collective operators of the Hubbard-Stratonovich transformation:
+        :math:`Q_\alpha=\sum_iq_{\alpha i}` are sums of local operators and the
+        interaction :math:`-\tfrac12 v_\alpha Q_\alpha^2` has :math:`v_\alpha=-2w_\alpha`,
+        so the attractive modes are those with :math:`w_\alpha<0`. The local
+        parts :math:`q_{\alpha i}` of each site are orthonormalized in the
+        Hilbert-Schmidt metric to build the operators :math:`O_a` and the
+        matrix :math:`V` of the model, which is then diagonalized again.
+        The form must be complete: if it was truncated (``count`` of
+        :func:`~qalma.operators.quadratic.build.build_quadratic_form_from_operator`)
+        the model is that of the truncated Hamiltonian.
+
+        Parameters
+        ----------
+        form : QuadraticFormOperator
+            The Hermitian form, without remainder (``offset``) of three or
+            more sites.
+        tolerance : float, default=1e-10
+            See :class:`LatticeSPAModel`.
+
+        Returns
+        -------
+        LatticeSPAModel
+
+        Raises
+        ------
+        ValueError
+            If the form has a remainder or complex weights.
+        """
+        sites = list(form.system.dimensions)
+        dims = [form.system.dimensions[site] for site in sites]
+        index = {site: i for i, site in enumerate(sites)}
+        offset = form.offset
+        if offset is not None and not getattr(offset, "is_zero", False):
+            raise ValueError("The operator has terms on three or more sites.")
+        weights = np.asarray(form.weights)
+        if np.abs(weights.imag).max(initial=0.0) > 1e-12:
+            raise ValueError("The weights of the quadratic form must be real.")
+        weights = weights.real
+        h0 = [np.zeros((d, d), dtype=complex) for d in dims]
+        constant = 0.0
+        if form.linear_term is not None:
+            local, constant = _local_parts(form.linear_term, index, dims)
+            for i, matrix in local.items():
+                h0[i] += matrix
+        # q[alpha][i]: local part of each collective operator.
+        modes = []
+        for weight, operator in zip(weights, form.basis):
+            local, scalar = _local_parts(operator, index, dims)
+            # (Q'+c)^2 = Q'^2 + 2cQ' + c^2
+            for i, matrix in local.items():
+                h0[i] += 2 * weight * scalar * matrix
+            constant += weight * scalar**2
+            modes.append(local)
+        operators: List[List[np.ndarray]] = []
+        coefficients: List[np.ndarray] = []
+        for i, dim in enumerate(dims):
+            rows = [
+                modes[a][i] if i in modes[a] else np.zeros((dim, dim), dtype=complex)
+                for a in range(len(modes))
+            ]
+            coords = np.array(
+                [np.concatenate([r.real.ravel(), r.imag.ravel()]) for r in rows]
+            )
+            coords = coords.reshape(len(modes), -1)
+            if not coords.size or not np.any(coords):
+                operators.append([])
+                coefficients.append(np.zeros((len(modes), 0)))
+                continue
+            left, sing, right = np.linalg.svd(coords, full_matrices=False)
+            keep = sing > tolerance * sing[0]
+            basis = right[keep]
+            operators.append(
+                [
+                    (b[: dim * dim] + 1j * b[dim * dim :]).reshape(dim, dim)
+                    for b in basis
+                ]
+            )
+            coefficients.append(coords @ basis.T)
+        u_mat = np.concatenate(coefficients, axis=1)
+        coupling = -2.0 * (u_mat.T * weights) @ u_mat
+        return cls(h0, operators, coupling, constant, tolerance)
+
+    # ------------------------------------------------------------------
+    # Geometry
+    # ------------------------------------------------------------------
+
+    def _width(self, beta: float, count: int) -> np.ndarray:
+        """Return the width of the Gaussian of each of the first ``count`` fields."""
+        return np.sqrt(self.weights[:count] / beta)
+
+    def _reach(self, count: int) -> np.ndarray:
+        """Return the largest value of the saddle point of each of the first fields."""
+        return self.weights[:count] * self._norms[:, :count].sum(axis=0)
+
+    def _rest_radius(self, first: int) -> np.ndarray:
+        """Return the largest absolute average of the modes ``first:``."""
+        return self._norms[:, first:].sum(axis=0)
+
+    # ------------------------------------------------------------------
+    # Local problems
+    # ------------------------------------------------------------------
+
+    def _local_problems(self, x: np.ndarray, beta: float):
+        """Diagonalize the local Hamiltonians of every site for the fields ``x``."""
+        problems = []
+        for h_site, modes in zip(self.h0, self.site_modes):
+            if len(modes):
+                local_h = h_site[None] - np.einsum("gk,kij->gij", x, modes)
+            else:
+                local_h = np.broadcast_to(h_site, (len(x),) + h_site.shape)
+            eps, vecs = np.linalg.eigh(local_h)
+            shifted = np.exp(-beta * (eps - eps[:, :1]))
+            zloc = shifted.sum(axis=1)
+            problems.append((eps, vecs, shifted / zloc[:, None], zloc))
+        return problems
+
+    @staticmethod
+    def _site_kubo(eps, vecs, pop, modes, beta: float):
+        """Mean and Kubo-Mori covariance of the operators ``modes`` of one site."""
+        local = np.einsum("gai,kab,gbj->gkij", vecs.conj(), modes, vecs, optimize=True)
+        mean = np.einsum("gkii,gi->gk", local, pop).real
+        delta = beta * (eps[:, None, :] - eps[:, :, None])
+        diff = pop[:, :, None] - pop[:, None, :]
+        small = np.abs(delta) < 1e-9
+        safe = np.where(small, 1.0, delta)
+        weight = np.where(small, pop[:, :, None], diff / safe)
+        cov = np.einsum("gakl,gbkl,gkl->gab", local, local.conj(), weight).real
+        return mean, cov
+
+    def _rest_response(self, x_full, beta: float, first: int):
+        r"""Return the mean and covariance of the collective modes ``first:``.
+
+        :math:`\langle Q_\nu\rangle=\sum_i\langle Q_{\nu,i}\rangle` and the sum
+        over the sites of the Kubo-Mori covariances.
+        """
+        total = len(self.weights)
+        mean = np.zeros((len(x_full), total - first))
+        cov = np.zeros((len(x_full), total - first, total - first))
+        for (eps, vecs, pop, _), modes in zip(
+            self._local_problems(x_full, beta), self.site_modes
+        ):
+            if not len(modes):
+                continue
+            site_mean, site_cov = self._site_kubo(eps, vecs, pop, modes[first:], beta)
+            mean += site_mean
+            cov += site_cov - site_mean[:, :, None] * site_mean[:, None, :]
+        return mean, cov
+
+    # ------------------------------------------------------------------
+    # Weight of the static fields
+    # ------------------------------------------------------------------
+
+    def _log_rpa(self, problems, beta: float) -> Tuple[np.ndarray, np.ndarray]:
+        r"""Return :math:`\ln C_\mathrm{RPA}` and the mask of points where it is valid."""
+        n_points = len(problems[0][0])
+        blocks_ext: List[np.ndarray] = []
+        blocks_minus: List[np.ndarray] = []
+        lam_list: List[np.ndarray] = []
+        pop_list: List[np.ndarray] = []
+        columns = []
+        n_total = 0
+        for (eps, vecs, pop, _), ops in zip(problems, self.operators):
+            dim = eps.shape[1]
+            ia, ib = np.tril_indices(dim, k=-1)
+            n_pairs = len(ia)
+            if not n_pairs or not len(ops):
+                columns.append(0)
+                continue
+            local = np.einsum(
+                "gai,kab,gbj->gkij", vecs.conj(), ops, vecs, optimize=True
+            )
+            q_ext = np.concatenate([local[:, :, ia, ib], local[:, :, ib, ia]], axis=2)
+            q_minus = np.concatenate(
+                [q_ext[:, :, n_pairs:], q_ext[:, :, :n_pairs]], axis=2
+            )
+            lam = eps[:, ia] - eps[:, ib]
+            blocks_ext.append(q_ext)
+            blocks_minus.append(q_minus)
+            lam_list.append(np.concatenate([lam, -lam], axis=1))
+            pop_alpha = pop[:, ia] - pop[:, ib]
+            pop_list.append(np.concatenate([pop_alpha, -pop_alpha], axis=1))
+            columns.append(2 * n_pairs)
+            n_total += 2 * n_pairs
+        if not n_total:
+            return np.zeros(n_points), np.ones(n_points, dtype=bool)
+        size = int(self.offsets[-1])
+        q_all = np.zeros((n_points, size, n_total), dtype=complex)
+        q_neg = np.zeros_like(q_all)
+        row = col = used = 0
+        for i, width in enumerate(columns):
+            count = int(self.offsets[i + 1] - self.offsets[i])
+            if width:
+                q_all[:, row : row + count, col : col + width] = blocks_ext[used]
+                q_neg[:, row : row + count, col : col + width] = blocks_minus[used]
+                used += 1
+                col += width
+            row += count
+        lam_ext = np.concatenate(lam_list, axis=1)
+        p_ext = np.concatenate(pop_list, axis=1)
+        coupling = np.einsum(
+            "gas,ab,gbt->gst", q_neg, self._coupling, q_all, optimize=True
+        )
+        a_mat = p_ext[:, :, None] * coupling
+        idx = np.arange(n_total)
+        a_mat[:, idx, idx] += lam_ext
+        omegas = np.linalg.eigvals(a_mat)
+        scale = np.maximum(np.abs(omegas).max(axis=1, keepdims=True), 1e-300)
+        real_ok = np.abs(omegas.imag) <= 1e-7 * scale
+        imag_ok = np.abs(omegas.real) <= 1e-7 * scale
+        s_omega = _sinhc(beta * omegas / 2)
+        valid = ((real_ok | imag_ok) & (s_omega.real > 0)).all(axis=1)
+        s_lambda = _sinhc(beta * lam_ext / 2)
+        log_c = 0.5 * (
+            np.log(s_lambda).sum(axis=1)
+            - np.log(np.where(s_omega.real > 0, s_omega.real, 1.0)).sum(axis=1)
+        )
+        return np.where(valid, log_c, 0.0), valid
+
+    def log_weight(
+        self, x: np.ndarray, beta: float, rpa: bool = True
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        r"""Return the logarithm of the integrand of the CSPA (or of the SPA).
+
+        Parameters
+        ----------
+        x : numpy.ndarray
+            The integrated static fields, shape ``(G, k)`` (or ``(k,)``), the
+            ``k`` attractive modes of largest weight. The others are at the
+            saddle point.
+        beta : float
+            Inverse temperature.
+        rpa : bool, default=True
+            If False, the plain SPA integrand (no RPA factor).
+
+        Returns
+        -------
+        log_w : numpy.ndarray
+            :math:`\ln W(x)`, including the normalization of the Gaussian
+            measure of the integrated fields and the Gaussian integral of the
+            others.
+        valid : numpy.ndarray of bool
+            True where the RPA factor is valid and the saddle point of the
+            other modes is a stable maximum.
+        """
+        x = np.atleast_2d(np.asarray(x, dtype=float))
+        count = x.shape[1]
+        if not min(1, self.n_fields) <= count <= self.n_fields:
+            raise ValueError(
+                f"The fields must have between {min(1, self.n_fields)} and "
+                f"{self.n_fields} components."
+            )
+        extra = np.zeros(len(x))
+        stable = np.ones(len(x), dtype=bool)
+        if count < len(self.weights):
+            x, extra, stable = self._solve_rest(x, beta)
+        problems = self._local_problems(x, beta)
+        log_w = (
+            -beta * (x**2 / (2 * self.weights)).sum(axis=1)
+            + 0.5 * np.log(beta / (2 * np.pi * self.weights[:count])).sum()
+            - beta * self.constant
+            + extra
+        )
+        for eps, _, _, zloc in problems:
+            log_w = log_w + np.log(zloc) - beta * eps[:, 0]
+        if not rpa:
+            return log_w, stable
+        log_c, valid = self._log_rpa(problems, beta)
+        return log_w + log_c, valid & stable
+
+    # ------------------------------------------------------------------
+    # Perturbations
+    # ------------------------------------------------------------------
+
+    def _perturbed(
+        self,
+        local: Optional[Dict[int, np.ndarray]] = None,
+        coupling: Optional[np.ndarray] = None,
+        constant: float = 0.0,
+    ) -> "LatticeSPAModel":
+        """Return the model with matrices added to h0 (by site), to V and to c."""
+        h0 = [h.copy() for h in self.h0]
+        for site, matrix in (local or {}).items():
+            h0[site] = h0[site] + matrix
+        pair = self._coupling if coupling is None else self._coupling + coupling
+        return LatticeSPAModel(
+            h0, self.operators, pair, self.constant + constant, self._tolerance
+        )
+
+    def _decompose(self, site: int, matrix: np.ndarray) -> Tuple[float, np.ndarray]:
+        """Write a local operator as ``a0 + sum c_mu O^mu`` and return ``(a0, c)``."""
+        ops = self.operators[site]
+        dim = self.dims[site]
+        if matrix.shape != (dim, dim):
+            raise ValueError(
+                f"The operator is not in the span of the operators of the site {site}."
+            )
+        basis = np.concatenate([np.eye(dim)[None], ops], axis=0).reshape(
+            len(ops) + 1, -1
+        )
+        coeffs, *_ = np.linalg.lstsq(basis.T, matrix.reshape(-1), rcond=None)
+        if not np.allclose(basis.T @ coeffs, matrix.reshape(-1), atol=1e-9):
+            raise ValueError(
+                f"The operator is not in the span of the operators of the site {site}."
+            )
+        return float(coeffs[0].real), coeffs[1:].real
+
+    def _sites(self, site: Optional[int]) -> List[int]:
+        """Return the list of sites of an observable."""
+        if site is None:
+            return list(range(self.n_sites))
+        if not 0 <= site < self.n_sites:
+            raise ValueError(f"The site must be between 0 and {self.n_sites - 1}.")
+        return [site]
+
+    def expectation(
+        self,
+        operator: Any,
+        beta: float,
+        site: Optional[int] = None,
+        delta: float = 1e-3,
+        **options,
+    ) -> float:
+        r"""Return the average of a local operator, :math:`\langle A_i\rangle`.
+
+        It is the derivative of :math:`\ln Z` with respect to a field that
+        couples to :math:`A` on the site :math:`i`:
+        :math:`\partial_t\ln Z=\beta\langle A_i\rangle` for
+        :math:`h^0_i\to h^0_i-tA`. If ``site`` is None, the field acts on all
+        the sites and the result is the average over them.
+
+        Parameters
+        ----------
+        operator : array-like
+            The Hermitian local operator :math:`A`, ``(d, d)`` (the same for
+            all the sites if ``site`` is None).
+        beta : float
+            Inverse temperature.
+        site : int, optional
+            Index of the site (the order of ``h0``).
+        delta : float, default=1e-3
+            Step of the finite difference, in units of
+            :math:`1/(\beta\|A\|)`.
+        **options
+            ``rpa``, ``points``, ``numfields``: see :meth:`log_partition`.
+
+        Returns
+        -------
+        float
+        """
+        matrix = _as_matrix(operator)
+        sites = self._sites(site)
+        scale = max(np.linalg.norm(matrix, 2), 1e-300)
+        step = delta / (beta * scale)
+        derivative = self._derivative(
+            lambda t: self._perturbed(local={i: -t * matrix for i in sites}),
+            beta,
+            step,
+            **options,
+        )
+        return derivative / (beta * len(sites))
+
+    def correlation(
+        self,
+        site_a: int,
+        operator_a: Any,
+        site_b: int,
+        operator_b: Any,
+        beta: float,
+        delta: float = 1e-3,
+        **options,
+    ) -> float:
+        r"""Return :math:`\langle A_iB_j\rangle` for two different sites.
+
+        It is the derivative of :math:`\ln Z` with respect to the coupling
+        :math:`-tA_iB_j` added to the Hamiltonian, for operators in the span
+        of the operators of the model (and the identity) on their sites.
+
+        Parameters
+        ----------
+        site_a, site_b : int
+            Sites :math:`i\neq j`.
+        operator_a, operator_b : array-like
+            The Hermitian local operators.
+        beta : float
+            Inverse temperature.
+        delta : float, default=1e-3
+            Step of the finite difference.
+        **options
+            ``rpa``, ``points``, ``numfields``: see :meth:`log_partition`.
+
+        Returns
+        -------
+        float
+
+        Raises
+        ------
+        ValueError
+            If the sites are equal or out of range, or an operator is not in
+            the span of the operators of its site.
+        """
+        if site_a == site_b:
+            raise ValueError("The two sites must be different.")
+        self._sites(site_a)
+        self._sites(site_b)
+        a_0, a_vec = self._decompose(site_a, _as_matrix(operator_a))
+        b_0, b_vec = self._decompose(site_b, _as_matrix(operator_b))
+        size = int(self.offsets[-1])
+        direction = np.zeros((size, size))
+        rows = slice(self.offsets[site_a], self.offsets[site_a + 1])
+        cols = slice(self.offsets[site_b], self.offsets[site_b + 1])
+        # H -> H - t A B = H - t (a0 + a.O)(b0 + b.O)
+        direction[rows, cols] = np.outer(a_vec, b_vec)
+        direction[cols, rows] = np.outer(b_vec, a_vec)
+        ops_a, ops_b = self.operators[site_a], self.operators[site_b]
+        local_a = np.einsum("m,mij->ij", a_vec, ops_a)
+        local_b = np.einsum("m,mij->ij", b_vec, ops_b)
+        scale = max(np.abs(self._coupling).max(), 1e-300)
+        step = delta * scale
+        # The perturbation lifts null modes: they are not integrated.
+        options.setdefault("numfields", self.n_fields)
+        derivative = self._derivative(
+            lambda t: self._perturbed(
+                local={site_a: -t * b_0 * local_a, site_b: -t * a_0 * local_b},
+                coupling=t * direction,
+                constant=-t * a_0 * b_0,
+            ),
+            beta,
+            step,
+            **options,
+        )
+        # H -> H - t A B: d ln Z / dt = -beta <dH/dt> = beta <A B>.
+        return derivative / beta
+
+    # ------------------------------------------------------------------
+    # Exact references
+    # ------------------------------------------------------------------
+
+    def _dense_hamiltonian(self):
+        """Return the Hamiltonian (dense) and the function of the operator of a site."""
+        dims = self.dims
+        total_dim = int(np.prod(dims))
+
+        def site(op, index):
+            out = np.eye(1)
+            for j, dim in enumerate(dims):
+                out = np.kron(out, op if j == index else np.eye(dim))
+            return out
+
+        ham = self.constant * np.eye(total_dim, dtype=complex)
+        for i, h_site in enumerate(self.h0):
+            ham = ham + site(h_site, i)
+        flat = [(i, op) for i, ops in enumerate(self.operators) for op in ops]
+        full = [site(op, i) for i, op in flat]
+        for a, b in itertools.product(range(len(full)), repeat=2):
+            if self._coupling[a, b] != 0.0:
+                ham = ham - 0.5 * self._coupling[a, b] * (full[a] @ full[b])
+        return ham, site
+
+    def _dense_state(self, beta: float):
+        """Return the thermal density matrix, the Hamiltonian and the site function."""
+        ham, site = self._dense_hamiltonian()
+        energies, vectors = np.linalg.eigh(ham)
+        boltz = np.exp(-beta * (energies - energies[0]))
+        rho = (vectors * (boltz / boltz.sum())) @ vectors.conj().T
+        return rho, ham, site
+
+    def _check_size(self, max_dim: int) -> None:
+        dimension = int(np.prod(self.dims))
+        if dimension > max_dim:
+            raise ValueError(
+                f"The Hilbert space has dimension {dimension} > {max_dim}."
+            )
+
+    def exact_log_partition(self, beta: float, max_dim: int = 2**12) -> float:
+        r"""Return the exact :math:`\ln Z` by diagonalizing :math:`H` (small systems).
+
+        Parameters
+        ----------
+        beta : float
+            Inverse temperature.
+        max_dim : int, default=4096
+            Largest Hilbert space dimension allowed.
+
+        Returns
+        -------
+        float
+
+        Raises
+        ------
+        ValueError
+            If the dimension of the Hilbert space is larger than ``max_dim``.
+        """
+        self._check_size(max_dim)
+        ham, _ = self._dense_hamiltonian()
+        energies = np.linalg.eigvalsh(ham)
+        shifted = -beta * (energies - energies[0])
+        return float(-beta * energies[0] + np.log(np.exp(shifted).sum()))
+
+    def exact_energy(self, beta: float, max_dim: int = 2**12) -> float:
+        r"""Return the exact thermal energy (small systems).
+
+        Parameters
+        ----------
+        beta : float
+            Inverse temperature.
+        max_dim : int, default=4096
+            Largest Hilbert space dimension allowed.
+
+        Returns
+        -------
+        float
+        """
+        self._check_size(max_dim)
+        rho, ham, _ = self._dense_state(beta)
+        return float(np.trace(rho @ ham).real)
+
+    def exact_expectation(
+        self, factors: Dict[int, Any], beta: float, max_dim: int = 2**12
+    ) -> float:
+        r"""Return the exact thermal average of a product operator (small systems).
+
+        Parameters
+        ----------
+        factors : dict
+            Maps the site to the local operator at that site.
+        beta : float
+            Inverse temperature.
+        max_dim : int, default=4096
+            Largest Hilbert space dimension allowed.
+
+        Returns
+        -------
+        float
+            The real part of :math:`\mathrm{tr}[\rho\prod_iA_i]`.
+        """
+        self._check_size(max_dim)
+        rho, _, site = self._dense_state(beta)
+        total = np.eye(int(np.prod(self.dims)), dtype=complex)
+        for index, matrix in factors.items():
+            total = total @ site(_as_matrix(matrix), index)
+        return float(np.trace(rho @ total).real)

@@ -46,6 +46,22 @@ New features
   the RPA. The saddle point of the modes that are not integrated is solved
   with a Newton iteration with backtracking, which converges for steep
   responses. ``correlation`` also works for a pair without coupling.
+* ``qalma.meanfield.spa_lattice``: SPA and SPA+RPA for lattice models
+  (``LatticeSPAModel``), where the sites are not equivalent. It is built from
+  any operator with terms of one and two sites (``from_operator``, through the
+  quadratic form of the Hamiltonian) or from the local operators and the
+  matrix of couplings. Each site feels its own field, the projection of the
+  static fields of the collective modes; the dominant attractive modes are
+  integrated (on a grid or by Monte Carlo) and the others are at the saddle
+  point, with the RPA of the whole system for each point. It has the same
+  integration, ``sample``, ``sampled_log_partition`` and ``thermodynamics`` as
+  the uniform model, ``expectation`` by site and ``correlation`` between
+  sites, and the exact references for small systems. The methods that do not
+  depend on the geometry are in a common base class. ``from_quadratic_form``
+  builds the model directly from a ``QuadraticFormOperator``. ``log_partition``
+  warns when the modes that are not integrated are unstable at zero field (they
+  order below that temperature) and the integral does not converge with the
+  grid: more fields have to be integrated.
 * The lattice library adds the ``pyrochlore lattice`` (four sites per cell of
   the face-centered cubic lattice, ``4 L^3`` sites).
 * Long-range interactions: the ``<PAIRTERM>`` element (an extension of the ALPS

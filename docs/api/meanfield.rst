@@ -57,6 +57,15 @@ qalma.meanfield.spa
 
 .. automodule:: qalma.meanfield.spa
    :members:
+   :inherited-members:
+   :show-inheritance:
+
+qalma.meanfield.spa\_lattice
+-----------------------------
+
+.. automodule:: qalma.meanfield.spa_lattice
+   :members:
+   :inherited-members:
    :show-inheritance:
 
 qalma.meanfield.gibbs\_partial\_trace
