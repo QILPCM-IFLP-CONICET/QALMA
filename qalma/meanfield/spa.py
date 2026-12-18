@@ -62,7 +62,12 @@ three fields are integrated on a grid; if there are more attractive modes, or
 to reduce the cost, ``numfields`` integrates the modes of largest weight and
 leaves the static fields of the others at the saddle point of the integral for
 each value of the integrated ones (the mean field of the rest, with its
-Gaussian fluctuations). The modes with :math:`v_\nu<0` are not supported yet.
+Gaussian fluctuations). With more than three fields the integral is sampled
+with a Metropolis algorithm (:meth:`UniformSPAModel.sample`), and the averages
+are the mean over the samples of the derivative of :math:`\ln W(x)` with respect
+to a parameter at fixed :math:`x` (:meth:`UniformSPAModel.sampled_expectation`,
+:meth:`UniformSPAModel.sampled_energy`). The modes with :math:`v_\nu<0` are
+not supported yet.
 """
 
 from __future__ import annotations
@@ -71,12 +76,12 @@ import itertools
 import math
 import warnings
 from dataclasses import dataclass
-from typing import Any, Optional, Sequence, Tuple
+from typing import Any, Dict, Optional, Sequence, Tuple
 
 import numpy as np
 from scipy import optimize
 
-__all__ = ["SPABreakdownWarning", "SPAResult", "UniformSPAModel"]
+__all__ = ["SPABreakdownWarning", "SPAResult", "SPASamples", "UniformSPAModel"]
 
 #: Largest number of integrated static fields on a grid.
 MAX_GRID_FIELDS = 3
@@ -102,19 +107,73 @@ class SPAResult:
     log_z : float
         :math:`\ln Z`.
     method : str
-        ``"spa"``, ``"cspa"`` (SPA+RPA by quadrature) or ``"saddle"``
-        (saddle point plus RPA).
+        ``"spa"``, ``"cspa"`` (SPA+RPA by quadrature), ``"saddle"``
+        (saddle point plus RPA) or ``"sampled"`` (Monte Carlo).
     breakdown_weight : float
         Fraction of the weight of the integrand of the SPA that is in points
         where the RPA breaks down (0 if the RPA was not used).
     n_points : int
-        Number of points of the quadrature (0 for the saddle point).
+        Number of points of the quadrature (0 for the saddle point), or
+        number of samples of the Monte Carlo estimate.
+    error : float
+        Statistical error of ``log_z`` (0 for the quadrature).
     """
 
     log_z: float
     method: str
     breakdown_weight: float = 0.0
     n_points: int = 0
+    error: float = 0.0
+
+
+@dataclass
+class SPASamples:
+    r"""Metropolis samples of the static fields with the weight of the integrand.
+
+    Attributes
+    ----------
+    x : numpy.ndarray
+        The fields, shape ``(chains, steps, k)``, after the burn-in.
+    log_w : numpy.ndarray
+        :math:`\ln W(x)` of each sample, shape ``(chains, steps)``.
+    valid : numpy.ndarray of bool
+        False where the RPA is not valid (the weight is the one of the SPA).
+    beta : float
+        Inverse temperature.
+    rpa : bool
+        If the weight includes the RPA factor.
+    acceptance : float
+        Mean acceptance of the proposals after the burn-in.
+    """
+
+    x: np.ndarray
+    log_w: np.ndarray
+    valid: np.ndarray
+    beta: float
+    rpa: bool
+    acceptance: float
+
+    @property
+    def breakdown(self) -> float:
+        """Fraction of the samples where the RPA is not valid."""
+        return float(1.0 - self.valid.mean())
+
+    @property
+    def rhat(self) -> float:
+        r"""Gelman-Rubin statistic (largest over the fields).
+
+        Values close to 1 indicate that the chains agree. Chains trapped in
+        different maxima of the weight give much larger values.
+        """
+        chains, steps, _ = self.x.shape
+        if chains < 2 or steps < 2:
+            return float("nan")
+        means = self.x.mean(axis=1)
+        within = self.x.var(axis=1, ddof=1).mean(axis=0)
+        between = steps * means.var(axis=0, ddof=1)
+        var = (steps - 1) / steps * within + between / steps
+        ratio = np.sqrt(var / np.maximum(within, 1e-300))
+        return float(ratio.max())
 
 
 def _as_matrix(op: Any) -> np.ndarray:
@@ -190,6 +249,14 @@ class UniformSPAModel:
                 "The coupling has repulsive modes (negative eigenvalues), "
                 "which are not supported yet."
             )
+        # Data to rebuild the model with a perturbation (see ``expectation``).
+        self._operators = list(ops)
+        self._coupling = coup
+        self._bare_h0 = self.h0 - sum(
+            coup[m, n] * (ops[m] @ ops[n])
+            for m, n in itertools.product(range(len(ops)), repeat=2)
+        ) / (2 * n_sites)
+        self._tolerance = tolerance
         order = np.argsort(-weights)
         weights, vectors = weights[order], vectors[:, order]
         keep = weights > tolerance * scale
@@ -408,7 +475,7 @@ class UniformSPAModel:
     # Quadrature
     # ------------------------------------------------------------------
 
-    def _count(self, numfields: Optional[int]) -> int:
+    def _count(self, numfields: Optional[int], grid: bool = True) -> int:
         """Return the number of integrated fields (validated)."""
         count = self.n_fields if numfields is None else int(numfields)
         if not 1 <= count <= self.n_fields:
@@ -416,7 +483,7 @@ class UniformSPAModel:
                 f"`numfields` must be between 1 and {self.n_fields} (the number "
                 "of attractive modes)."
             )
-        if count > MAX_GRID_FIELDS:
+        if grid and count > MAX_GRID_FIELDS:
             raise NotImplementedError(
                 f"The model has {count} fields to integrate: only up to "
                 f"{MAX_GRID_FIELDS} can be integrated on a grid (use `numfields` "
@@ -425,16 +492,20 @@ class UniformSPAModel:
             )
         return count
 
-    def _grid(self, beta: float, points: int, count: int):
-        """Return the integration grid, the cell volume and the resolution."""
-        weights = self.weights[:count]
-        radius = np.array(
+    def _box(self, beta: float, count: int) -> np.ndarray:
+        """Return the half widths of the region where the fields are integrated."""
+        return np.array(
             [
                 abs(np.linalg.eigvalsh(mode)).max() * v
                 + 6 * math.sqrt(v / (self.n_sites * beta))
-                for mode, v in zip(self.modes[:count], weights)
+                for mode, v in zip(self.modes[:count], self.weights[:count])
             ]
         )
+
+    def _grid(self, beta: float, points: int, count: int):
+        """Return the integration grid, the cell volume and the resolution."""
+        weights = self.weights[:count]
+        radius = self._box(beta, count)
         axes = [np.linspace(-r, r, points) for r in radius]
         steps = np.array([a[1] - a[0] for a in axes])
         width = np.sqrt(weights / (self.n_sites * beta))
@@ -688,6 +759,580 @@ class UniformSPAModel:
         up = self.log_partition(beta + step, rpa, points, numfields=numfields).log_z
         down = self.log_partition(beta - step, rpa, points, numfields=numfields).log_z
         return -(up - down) / (2 * step)
+
+    # ------------------------------------------------------------------
+    # Metropolis sampling
+    # ------------------------------------------------------------------
+
+    def sample(
+        self,
+        beta: float,
+        steps: int = 400,
+        chains: int = 32,
+        burn: int = 400,
+        rpa: bool = True,
+        numfields: Optional[int] = None,
+        seed: Optional[int] = None,
+        jump: float = 0.1,
+    ) -> SPASamples:
+        r"""Sample the static fields with the weight of the SPA (or CSPA).
+
+        Independent chains evolve together (the weight of all of them is
+        evaluated in a single call). The proposals are Gaussian steps in each
+        field, with a width that adapts during the burn-in to an acceptance of
+        about 30%; with probability ``jump`` the step is ten times wider, which
+        helps the chains to cross between maxima of the weight. The chains
+        start at uniform random points of the region where the weight is
+        relevant. There is no limit to the number of fields.
+
+        The samples are used by :meth:`sampled_expectation` and
+        :meth:`sampled_energy`. The sampling gives the averages, not
+        :math:`\ln Z`. Maxima separated by a barrier that the chains do not
+        cross are not weighted correctly: check ``rhat`` of the result.
+
+        Parameters
+        ----------
+        beta : float
+            Inverse temperature.
+        steps : int, default=400
+            Steps of each chain kept after the burn-in.
+        chains : int, default=32
+            Number of independent chains.
+        burn : int, default=400
+            Steps discarded at the beginning (the step width adapts in them).
+        rpa : bool, default=True
+            Include the RPA factor in the weight.
+        numfields : int, optional
+            Number of sampled fields (the modes of largest weight); the others
+            are at their saddle point, as in :meth:`log_partition`. The default
+            is all the attractive modes.
+        seed : int, optional
+            Seed of the random number generator.
+        jump : float, default=0.1
+            Probability of a wide proposal.
+
+        Returns
+        -------
+        SPASamples
+
+        Raises
+        ------
+        ValueError
+            If ``steps``, ``chains`` or ``burn`` are not positive, or
+            ``numfields`` is out of range.
+        """
+        if steps < 1 or chains < 1 or burn < 0:
+            raise ValueError(
+                "`steps` and `chains` must be positive, `burn` not negative."
+            )
+        count = self._count(numfields, grid=False)
+        rng = np.random.default_rng(seed)
+        radius = self._box(beta, count)
+        width = np.sqrt(self.weights[:count] / (self.n_sites * beta))
+        x = rng.uniform(-1.0, 1.0, size=(chains, count)) * radius
+        log_w, valid = self.log_weight(x, beta, rpa=rpa)
+        # Points where the weight is not defined are never accepted: start at
+        # the center if a random point is not stable.
+        bad = ~np.isfinite(log_w)
+        if bad.any():
+            x[bad] = 0.0
+            log_w, valid = self.log_weight(x, beta, rpa=rpa)
+        scale = 1.0
+        kept_x = np.empty((chains, steps, count))
+        kept_w = np.empty((chains, steps))
+        kept_valid = np.empty((chains, steps), dtype=bool)
+        accepted = 0.0
+        block = 0.0
+        for step in range(burn + steps):
+            wide = np.where(rng.random(chains) < jump, 10.0, 1.0)[:, None]
+            proposal = x + scale * wide * width * rng.standard_normal((chains, count))
+            new_w, new_valid = self.log_weight(proposal, beta, rpa=rpa)
+            take = np.log(rng.random(chains)) < new_w - log_w
+            take &= np.isfinite(new_w)
+            x = np.where(take[:, None], proposal, x)
+            log_w = np.where(take, new_w, log_w)
+            valid = np.where(take, new_valid, valid)
+            rate = take.mean()
+            if step < burn:
+                block += rate
+                if (step + 1) % 25 == 0:
+                    scale *= math.exp(block / 25 - 0.3)
+                    block = 0.0
+            else:
+                accepted += rate
+                kept_x[:, step - burn] = x
+                kept_w[:, step - burn] = log_w
+                kept_valid[:, step - burn] = valid
+        return SPASamples(kept_x, kept_w, kept_valid, beta, rpa, accepted / steps)
+
+    def _direct_log_partition(
+        self,
+        beta: float,
+        count: int,
+        rpa: bool,
+        n_samples: int,
+        rng: np.random.Generator,
+        chunk: int = 20_000,
+    ) -> Tuple[float, float, float]:
+        r"""Estimate :math:`\ln Z` as an average over the Gaussian measure.
+
+        :math:`Z=\int p_0(x)F(x)dx`, with :math:`p_0` the normalized Gaussian
+        of the static fields and :math:`F=W/p_0`. Returns the estimate, its
+        error and the fraction of effective samples.
+        """
+        width = np.sqrt(self.weights[:count] / (self.n_sites * beta))
+        logs = np.empty(n_samples)
+        for start in range(0, n_samples, chunk):
+            size = min(chunk, n_samples - start)
+            x = rng.standard_normal((size, count)) * width
+            log_w, _ = self.log_weight(x, beta, rpa=rpa)
+            log_p0 = (
+                -0.5 * (x / width) ** 2 - np.log(width * math.sqrt(2 * math.pi))
+            ).sum(axis=1)
+            logs[start : start + size] = log_w - log_p0
+        top = logs.max()
+        weight = np.exp(logs - top)
+        log_z = top + math.log(weight.mean())
+        ess = weight.sum() ** 2 / (weight**2).sum()
+        error = math.sqrt(max(1.0 / ess - 1.0 / n_samples, 0.0))
+        return log_z, error, ess / n_samples
+
+    def sampled_log_partition(
+        self,
+        beta: float,
+        beta_start: Optional[float] = None,
+        points: int = 16,
+        n_direct: int = 50_000,
+        min_ess: float = 0.2,
+        steps: int = 300,
+        chains: int = 32,
+        burn: int = 300,
+        rpa: bool = True,
+        numfields: Optional[int] = None,
+        seed: Optional[int] = None,
+    ) -> SPAResult:
+        r"""Estimate :math:`\ln Z` with Monte Carlo (any number of fields).
+
+        The Metropolis samples give averages, not the normalization of the
+        weight. :math:`\ln Z` is obtained in two steps:
+
+        1. At a high temperature :math:`\beta_0` it is the average
+           :math:`Z=\langle F\rangle_{p_0}` over the normalized Gaussian
+           measure of the static fields, sampled directly. It is accurate while
+           the weight overlaps with the Gaussian (the fraction of effective
+           samples is large), which fails at low temperature.
+        2. Then :math:`\ln Z(\beta)=\ln Z(\beta_0)-\int_{\beta_0}^{\beta}E\,d\beta'`
+           with the energy of :meth:`sampled_energy` at ``points`` values of
+           :math:`\beta'` (trapezoidal rule).
+
+        Parameters
+        ----------
+        beta : float
+            Inverse temperature.
+        beta_start : float, optional
+            Inverse temperature :math:`\beta_0` of the direct estimate. By
+            default, the largest of ``beta``, ``beta/2``, ``beta/4``... where
+            the fraction of effective samples is at least ``min_ess``.
+        points : int, default=16
+            Number of values of :math:`\beta'` from ``beta_start`` to ``beta``
+            (including both).
+        n_direct : int, default=50000
+            Samples of the direct estimate.
+        min_ess : float, default=0.2
+            Minimum fraction of effective samples to accept ``beta_start``.
+        steps, chains, burn : int
+            Metropolis parameters of each :math:`\beta'` (see :meth:`sample`).
+        rpa : bool, default=True
+            Include the RPA factor.
+        numfields : int, optional
+            Number of sampled fields (see :meth:`sample`).
+        seed : int, optional
+            Seed of the random number generator.
+
+        Returns
+        -------
+        SPAResult
+            ``method="sampled"``. ``error`` combines the statistical error of
+            the direct estimate and of the energies; it does not include the
+            error of the trapezoidal rule (increase ``points``).
+
+        Raises
+        ------
+        ValueError
+            If ``beta_start`` is not smaller than ``beta`` or ``points < 2``.
+        """
+        count = self._count(numfields, grid=False)
+        rng = np.random.default_rng(seed)
+        if beta_start is None:
+            start = beta
+            while True:
+                log_z0, err0, fraction = self._direct_log_partition(
+                    start, count, rpa, n_direct, rng
+                )
+                if fraction >= min_ess or start < 1e-3 * beta:
+                    break
+                start /= 2
+            if start == beta:
+                return SPAResult(log_z0, "sampled", 0.0, n_direct, err0)
+        else:
+            if not 0 < beta_start < beta:
+                raise ValueError("`beta_start` must be positive and less than `beta`.")
+            if points < 2:
+                raise ValueError("`points` must be at least 2.")
+            start = beta_start
+            log_z0, err0, _ = self._direct_log_partition(
+                start, count, rpa, n_direct, rng
+            )
+        if points < 2:
+            raise ValueError("`points` must be at least 2.")
+        grid = np.linspace(start, beta, points)
+        energy = np.empty(points)
+        error = np.empty(points)
+        breakdown = 0.0
+        for index, value in enumerate(grid):
+            samples = self.sample(
+                value,
+                steps=steps,
+                chains=chains,
+                burn=burn,
+                rpa=rpa,
+                numfields=numfields,
+                seed=int(rng.integers(2**31)),
+            )
+            breakdown = max(breakdown, samples.breakdown)
+            energy[index], error[index] = self.sampled_energy(samples)
+        coefficient = np.zeros(points)
+        coefficient[:-1] += 0.5 * np.diff(grid)
+        coefficient[1:] += 0.5 * np.diff(grid)
+        log_z = log_z0 - float(coefficient @ energy)
+        total = math.sqrt(err0**2 + float(((coefficient * error) ** 2).sum()))
+        return SPAResult(
+            log_z, "sampled", breakdown, n_direct + points * steps * chains, total
+        )
+
+    def _check_samples(self, samples: SPASamples) -> None:
+        """Warn if the RPA is not valid in a relevant part of the samples."""
+        if samples.rpa and samples.breakdown > BREAKDOWN_TOLERANCE:
+            warnings.warn(
+                f"The RPA breaks down in {samples.breakdown:.1%} of the samples "
+                "(the weight of the SPA is used there): the averages are not "
+                "reliable.",
+                SPABreakdownWarning,
+                stacklevel=3,
+            )
+
+    @staticmethod
+    def _chain_average(values: np.ndarray) -> Tuple[float, float]:
+        """Return the mean over samples and its error (spread of the chains)."""
+        per_chain = values.mean(axis=1)
+        error = (
+            per_chain.std(ddof=1) / math.sqrt(len(per_chain))
+            if len(per_chain) > 1
+            else float("nan")
+        )
+        return float(per_chain.mean()), float(error)
+
+    def sampled_expectation(
+        self, samples: SPASamples, operator: Any, delta: float = 1e-3
+    ) -> Tuple[float, float]:
+        r"""Return :math:`\langle A\rangle` per site from the samples.
+
+        The average is :math:`\partial_t\ln Z/(\beta N)` for
+        :math:`h^0\to h^0-tA`, that is, the mean over the samples of
+        :math:`\partial_t\ln W(x;t)/(\beta N)`. The derivative is taken at
+        the same :math:`x` of each sample, so it has no statistical noise: it
+        includes the contribution of the RPA factor and of the fields at the
+        saddle point, and it is the same average as :meth:`expectation`.
+
+        Parameters
+        ----------
+        samples : SPASamples
+            Result of :meth:`sample`.
+        operator : array-like
+            The Hermitian local operator :math:`A`.
+        delta : float, default=1e-3
+            Relative step of the finite difference.
+
+        Returns
+        -------
+        mean, error : float
+            The estimate and its statistical error (from the spread between
+            the chains).
+        """
+        self._check_samples(samples)
+        matrix = _as_matrix(operator)
+        step = delta / (samples.beta * max(np.linalg.norm(matrix, 2), 1e-300))
+        chains, steps, count = samples.x.shape
+        flat = samples.x.reshape(-1, count)
+        up = self._perturbed(local=-step * matrix).log_weight(
+            flat, samples.beta, rpa=samples.rpa
+        )[0]
+        down = self._perturbed(local=step * matrix).log_weight(
+            flat, samples.beta, rpa=samples.rpa
+        )[0]
+        values = ((up - down) / (2 * step)).reshape(chains, steps)
+        mean, error = self._chain_average(values)
+        scale = samples.beta * self.n_sites
+        return mean / scale, error / scale
+
+    def sampled_energy(
+        self, samples: SPASamples, delta: float = 1e-3
+    ) -> Tuple[float, float]:
+        r"""Return the energy of the system from the samples.
+
+        :math:`E=-\partial_\beta\ln Z=-\langle\partial_\beta\ln W(x)\rangle`,
+        with the derivative at fixed :math:`x`.
+
+        Parameters
+        ----------
+        samples : SPASamples
+            Result of :meth:`sample`.
+        delta : float, default=1e-3
+            Relative step in :math:`\beta`.
+
+        Returns
+        -------
+        energy, error : float
+            The estimate and its statistical error.
+        """
+        self._check_samples(samples)
+        chains, steps, count = samples.x.shape
+        flat = samples.x.reshape(-1, count)
+        step = delta * samples.beta
+        up = self.log_weight(flat, samples.beta + step, rpa=samples.rpa)[0]
+        down = self.log_weight(flat, samples.beta - step, rpa=samples.rpa)[0]
+        values = (-(up - down) / (2 * step)).reshape(chains, steps)
+        return self._chain_average(values)
+
+    # ------------------------------------------------------------------
+    # Observables
+    # ------------------------------------------------------------------
+
+    def _perturbed(
+        self,
+        local: Optional[np.ndarray] = None,
+        coupling: Optional[np.ndarray] = None,
+    ) -> "UniformSPAModel":
+        """Return the model with ``local`` added to h0 and ``coupling`` to V.
+
+        The coupling is the one of the pairs of different sites (the terms with
+        equal site are kept in the local Hamiltonian).
+        """
+        bare = self._bare_h0 if local is None else self._bare_h0 + local
+        pair = self._coupling if coupling is None else self._coupling + coupling
+        try:
+            return UniformSPAModel.from_pair_couplings(
+                bare, self._operators, pair, self.n_sites, self._tolerance
+            )
+        except ValueError as error:
+            raise ValueError(
+                "The perturbation makes the coupling have a repulsive mode: the "
+                "operators of this correlation need a positive coupling."
+            ) from error
+
+    def _derivative(self, build, beta, step, **options) -> float:
+        """Centered derivative of ln Z along the perturbation ``build(t)``."""
+        up = build(step).log_partition(beta, **options).log_z
+        down = build(-step).log_partition(beta, **options).log_z
+        return (up - down) / (2 * step)
+
+    def expectation(
+        self,
+        operator: Any,
+        beta: float,
+        delta: float = 1e-3,
+        **options,
+    ) -> float:
+        r"""Return the average of a local operator per site, :math:`\langle A\rangle`.
+
+        It is the derivative of :math:`\ln Z` with respect to a field that
+        couples to :math:`A`: for :math:`h^0\to h^0-tA`,
+        :math:`\partial_t\ln Z=\beta\langle\sum_iA_i\rangle`. Because the
+        derivative is taken of the same approximation, the result is
+        consistent with :meth:`log_partition` (SPA or CSPA), and it needs no
+        other formula for the RPA corrections.
+
+        Parameters
+        ----------
+        operator : array-like
+            The Hermitian local operator :math:`A`, ``(d, d)``.
+        beta : float
+            Inverse temperature.
+        delta : float, default=1e-3
+            Step of the finite difference, in units of
+            :math:`1/(\beta\|A\|)`.
+        **options
+            ``rpa``, ``points``, ``numfields``: see :meth:`log_partition`.
+
+        Returns
+        -------
+        float
+        """
+        matrix = _as_matrix(operator)
+        scale = max(np.linalg.norm(matrix, 2), 1e-300)
+        step = delta / (beta * scale)
+        derivative = self._derivative(
+            lambda t: self._perturbed(local=-t * matrix), beta, step, **options
+        )
+        # h0 -> h0 - t A gives d lnZ / dt = beta <sum_i A_i>.
+        return derivative / (beta * self.n_sites)
+
+    def correlation(
+        self,
+        first: int,
+        second: int,
+        beta: float,
+        delta: float = 1e-3,
+        **options,
+    ) -> float:
+        r"""Return :math:`\langle O^\mu_iO^\nu_j\rangle` for two different sites.
+
+        ``first`` and ``second`` are the indices (:math:`\mu,\nu`) in the list
+        ``operators`` of the model. All the pairs of different sites have the
+        same value. It is the derivative of :math:`\ln Z` with respect to the
+        coupling :math:`J_{\mu\nu}` of the Hamiltonian
+        :math:`-\frac{1}{2N}\sum_{i\neq j}J_{\mu\nu}O^\mu_iO^\nu_j`.
+
+        Parameters
+        ----------
+        first, second : int
+            Indices of the operators.
+        beta : float
+            Inverse temperature.
+        delta : float, default=1e-3
+            Step of the finite difference, relative to the largest coupling.
+        **options
+            ``rpa``, ``points``, ``numfields``: see :meth:`log_partition`.
+
+        Returns
+        -------
+        float
+
+        Raises
+        ------
+        ValueError
+            If the indices are out of range, there is a single site, or the
+            perturbation of the coupling makes it have a repulsive mode (the
+            correlation of operators without a coupling is not available).
+        """
+        size = len(self._operators)
+        if not (0 <= first < size and 0 <= second < size):
+            raise ValueError(f"The indices must be between 0 and {size - 1}.")
+        if self.n_sites < 2:
+            raise ValueError("The correlation needs at least two sites.")
+        direction = np.zeros((size, size))
+        direction[first, second] += 1.0
+        direction[second, first] += 1.0
+        if first == second:
+            direction /= 2
+        step = delta * max(np.abs(self._coupling).max(), 1e-300)
+        derivative = self._derivative(
+            lambda t: self._perturbed(coupling=t * direction), beta, step, **options
+        )
+        factor = 2.0 if first == second else 1.0
+        return factor * derivative / (beta * (self.n_sites - 1))
+
+    def thermodynamics(
+        self, beta: float, delta: float = 1e-2, **options
+    ) -> Dict[str, float]:
+        r"""Return the free energy, energy, entropy and specific heat.
+
+        The derivatives of :math:`\ln Z` with respect to :math:`\beta` are
+        centered finite differences with a relative step ``delta``.
+
+        Parameters
+        ----------
+        beta : float
+            Inverse temperature.
+        delta : float, default=1e-2
+            Relative step in :math:`\beta`.
+        **options
+            ``rpa``, ``points``, ``numfields``: see :meth:`log_partition`.
+
+        Returns
+        -------
+        dict
+            ``log_z``, ``free_energy`` (:math:`-\ln Z/\beta`), ``energy``,
+            ``entropy`` (:math:`\ln Z+\beta E`) and ``specific_heat``
+            (:math:`\beta^2\partial^2_\beta\ln Z`), all of the whole system.
+        """
+        step = delta * beta
+        center = self.log_partition(beta, **options).log_z
+        up = self.log_partition(beta + step, **options).log_z
+        down = self.log_partition(beta - step, **options).log_z
+        energy = -(up - down) / (2 * step)
+        return {
+            "log_z": center,
+            "free_energy": -center / beta,
+            "energy": energy,
+            "entropy": center + beta * energy,
+            "specific_heat": beta**2 * (up - 2 * center + down) / step**2,
+        }
+
+    def _dense_state(self, beta: float):
+        """Return the thermal density matrix and the operator of a site."""
+        n, dim = self.n_sites, self.dim
+        ident = np.eye(dim)
+
+        def site(op, i):
+            mats = [ident] * n
+            mats[i] = op
+            out = mats[0]
+            for mat in mats[1:]:
+                out = np.kron(out, mat)
+            return out
+
+        ham = sum(site(self.h0, i) for i in range(n)).astype(complex)
+        for mode, weight in zip(self.modes, self.weights):
+            total = sum(site(mode, i) for i in range(n))
+            ham = ham - weight / (2 * n) * (total @ total)
+        energies, vectors = np.linalg.eigh(ham)
+        boltz = np.exp(-beta * (energies - energies[0]))
+        rho = (vectors * (boltz / boltz.sum())) @ vectors.conj().T
+        return rho, ham, site
+
+    def exact_expectation(self, factors: Dict[int, Any], beta: float) -> float:
+        r"""Return the exact thermal average of a product operator (small :math:`N`).
+
+        Parameters
+        ----------
+        factors : dict
+            Maps the site (0 to :math:`N-1`) to the local operator at that site.
+        beta : float
+            Inverse temperature.
+
+        Returns
+        -------
+        float
+            The real part of :math:`\mathrm{tr}[\rho\prod_iA_i]`.
+
+        Raises
+        ------
+        ValueError
+            If :math:`d^N` is larger than 4096.
+        """
+        if self.dim**self.n_sites > 2**12:
+            raise ValueError("The Hilbert space is too large for the dense reference.")
+        rho, _, site = self._dense_state(beta)
+        total = np.eye(self.dim**self.n_sites, dtype=complex)
+        for index, matrix in factors.items():
+            total = total @ site(_as_matrix(matrix), index)
+        return float(np.trace(rho @ total).real)
+
+    def exact_energy(self, beta: float) -> float:
+        r"""Return the exact thermal energy (small :math:`N`).
+
+        Parameters
+        ----------
+        beta : float
+            Inverse temperature.
+
+        Returns
+        -------
+        float
+        """
+        rho, ham, _ = self._dense_state(beta)
+        return float(np.trace(rho @ ham).real)
 
     def exact_log_partition(self, beta: float, max_dim: int = 2**12) -> float:
         r"""Return the exact :math:`\ln Z` by diagonalizing :math:`H` (small :math:`N`).

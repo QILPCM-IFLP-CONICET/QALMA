@@ -246,6 +246,9 @@ def test_no_warning_in_the_stable_regime():
         xyz_model(8).log_partition(1 / 0.4)
 
 
+SPIN_ONE_Z = spin_matrices(1.0)[2]
+
+
 def spin_one_model(n_sites=4):
     """Spin 1 with the eight operators of its algebra, all with an attractive coupling."""
     sx, sy, sz = spin_matrices(1.0)
@@ -343,3 +346,206 @@ def test_spin_one_with_eight_modes():
         errors.append(abs(cspa.log_z - exact))
     assert errors[0] < 0.06 and errors[1] < 0.04
     assert errors[1] < errors[0]
+
+
+OBSERVABLE_POINTS = 41
+
+
+def test_thermodynamics_against_the_exact_values():
+    """Energy, entropy and specific heat as derivatives of ln Z."""
+    model = xyz_model(8)
+    beta = 1 / 0.25
+    result = model.thermodynamics(beta, points=OBSERVABLE_POINTS)
+    energy = model.exact_energy(beta)
+    assert result["energy"] == pytest.approx(energy, abs=0.01)
+    entropy = model.exact_log_partition(beta) + beta * energy
+    assert result["entropy"] == pytest.approx(entropy, abs=0.05)
+    assert result["free_energy"] == pytest.approx(-result["log_z"] / beta)
+    assert result["specific_heat"] > 0
+    assert model.energy(beta, points=OBSERVABLE_POINTS) == pytest.approx(
+        result["energy"], abs=2e-3
+    )
+
+
+@pytest.mark.parametrize("temperature", [0.15, 0.4])
+def test_local_expectation_values(temperature):
+    """<S^z> and <S^x> per site: the second vanishes by the parity of the model."""
+    model = xyz_model(8)
+    beta = 1 / temperature
+    options = {"points": OBSERVABLE_POINTS}
+    exact_z = model.exact_expectation({0: SZ}, beta)
+    assert model.expectation(SZ, beta, **options) == pytest.approx(exact_z, abs=0.005)
+    assert model.expectation(SX, beta, **options) == pytest.approx(0.0, abs=1e-6)
+
+
+@pytest.mark.parametrize("temperature", [0.15, 0.4])
+def test_pair_correlations(temperature):
+    """The correlation of two different sites, for equal and different operators."""
+    model = xyz_model(8)
+    beta = 1 / temperature
+    options = {"points": OBSERVABLE_POINTS}
+    for first, second in ((0, 0), (1, 1), (2, 2), (0, 1)):
+        exact = model.exact_expectation(
+            {0: SPIN_HALF[first], 3: SPIN_HALF[second]}, beta
+        )
+        got = model.correlation(first, second, beta, **options)
+        assert got == pytest.approx(exact, abs=0.003), (first, second)
+
+
+def test_energy_is_the_sum_of_the_averages():
+    """E = N <h0> - (N-1)/2 sum J <O O>: the derivatives are consistent."""
+    model = xyz_model(8)
+    beta = 1 / 0.25
+    options = {"points": OBSERVABLE_POINTS}
+    h0_bare = model._bare_h0  # pylint: disable=protected-access
+    coupling = model._coupling  # pylint: disable=protected-access
+    energy = model.n_sites * model.expectation(h0_bare, beta, **options)
+    for a in range(3):
+        for b in range(3):
+            if coupling[a, b] != 0:
+                energy -= (
+                    (model.n_sites - 1)
+                    / 2
+                    * coupling[a, b]
+                    * model.correlation(a, b, beta, **options)
+                )
+    assert energy == pytest.approx(
+        model.thermodynamics(beta, points=OBSERVABLE_POINTS)["energy"], abs=3e-3
+    )
+
+
+def test_observables_with_integrated_dominant_field_only():
+    """One integrated field (the rest at the saddle point) keeps the averages."""
+    model = xyz_model(8)
+    beta = 1 / 0.25
+    exact = model.exact_expectation({0: SZ}, beta)
+    got = model.expectation(SZ, beta, numfields=1, points=OBSERVABLE_POINTS)
+    assert got == pytest.approx(exact, abs=0.01)
+
+
+def test_observables_validation():
+    """Indices, a single site and couplings that would become repulsive."""
+    model = xyz_model(8)
+    with pytest.raises(ValueError, match="indices"):
+        model.correlation(0, 3, 1.0)
+    with pytest.raises(ValueError, match="two sites"):
+        xyz_model(1).correlation(0, 0, 1.0)
+    # The z coupling is null: it cannot be perturbed to both signs.
+    with pytest.raises(ValueError, match="repulsive"):
+        xyz_model(8, v=(1.0, 0.5, 0.0)).correlation(2, 2, 1.0)
+    with pytest.raises(ValueError, match="too large"):
+        xyz_model(20).exact_expectation({0: SZ}, 1.0)
+
+
+def within(estimate, error, target, floor=2e-3):
+    """True if the estimate agrees with the target up to 4 errors."""
+    return abs(estimate - target) < 4 * error + floor
+
+
+def test_metropolis_against_quadrature():
+    """The averages of the samples are those of the quadrature (same weight)."""
+    model = xyz_model(8)
+    beta = 1 / 0.25
+    samples = model.sample(beta, steps=1500, chains=32, seed=7)
+    assert 0.1 < samples.acceptance < 0.6
+    assert samples.rhat < 1.1
+    assert samples.breakdown == 0.0
+    assert samples.x.shape == (32, 1500, 3)
+    energy, error = model.sampled_energy(samples)
+    assert within(energy, error, model.energy(beta, points=41))
+    mean, error = model.sampled_expectation(samples, SZ)
+    assert within(mean, error, model.expectation(SZ, beta, points=41))
+    # The symmetry of the model makes <S^x> vanish.
+    mean, error = model.sampled_expectation(samples, SX)
+    assert within(mean, error, 0.0)
+
+
+def test_metropolis_without_rpa_and_reproducible():
+    """With ``rpa=False`` the SPA is sampled; the seed fixes the chains."""
+    model = xyz_model(8)
+    beta = 1 / 0.4
+    first = model.sample(beta, steps=200, chains=8, burn=100, rpa=False, seed=3)
+    second = model.sample(beta, steps=200, chains=8, burn=100, rpa=False, seed=3)
+    assert np.array_equal(first.x, second.x)
+    mean, error = model.sampled_expectation(first, SZ)
+    reference = model.expectation(SZ, beta, rpa=False, points=41)
+    assert within(mean, error, reference, floor=5e-3)
+
+
+@pytest.mark.parametrize("numfields", [4, 8])
+def test_metropolis_with_more_than_three_fields(numfields):
+    """Spin 1 with eight operators: no limit of the grid, the average is close to the exact one."""
+    model = spin_one_model(4)
+    beta = 1 / 1.5
+    exact = model.exact_expectation({0: SPIN_ONE_Z}, beta)
+    samples = model.sample(
+        beta, steps=250, chains=16, burn=250, numfields=numfields, seed=5
+    )
+    assert samples.x.shape[2] == numfields
+    mean, error = model.sampled_expectation(samples, SPIN_ONE_Z)
+    assert within(mean, error, exact, floor=0.02)
+
+
+def test_metropolis_partial_fields_against_quadrature():
+    """Two sampled fields, the rest at the saddle point: same as the quadrature."""
+    model = spin_one_model(4)
+    beta = 1 / 1.5
+    samples = model.sample(beta, steps=400, chains=16, burn=300, numfields=2, seed=11)
+    mean, error = model.sampled_expectation(samples, SPIN_ONE_Z)
+    reference = model.expectation(SPIN_ONE_Z, beta, numfields=2, points=41)
+    assert within(mean, error, reference)
+
+
+def test_metropolis_validation_and_breakdown_warning():
+    """Arguments, and the warning if the RPA is not valid in many samples."""
+    model = xyz_model(8)
+    with pytest.raises(ValueError, match="positive"):
+        model.sample(1.0, steps=0)
+    with pytest.raises(ValueError, match="numfields"):
+        model.sample(1.0, numfields=4)
+    samples = model.sample(1.0, steps=20, chains=4, burn=20, seed=0)
+    samples.valid[:] = False
+    with pytest.warns(SPABreakdownWarning, match="samples"):
+        model.sampled_energy(samples)
+
+
+def test_sampled_log_partition_direct_at_high_temperature():
+    """Where the Gaussian measure overlaps with the weight no integration is needed."""
+    model = xyz_model(8)
+    result = model.sampled_log_partition(1.0, n_direct=20_000, seed=1)
+    assert result.method == "sampled"
+    assert result.n_points == 20_000
+    quadrature = model.log_partition(1.0, points=41).log_z
+    assert within(result.log_z, result.error, quadrature, floor=5e-3)
+    assert 0 < result.error < 0.02
+
+
+def test_sampled_log_partition_integrates_the_energy_at_low_temperature():
+    """The direct estimate fails at low T: start at a higher T and integrate E."""
+    model = xyz_model(8)
+    beta = 1 / 0.15
+    result = model.sampled_log_partition(beta, points=14, seed=2)
+    assert result.n_points > 50_000
+    quadrature = model.log_partition(beta, points=41).log_z
+    assert within(result.log_z, result.error, quadrature, floor=0.04)
+    # The explicit start gives the same within the errors.
+    other = model.sampled_log_partition(beta, beta_start=1.0, points=14, seed=3)
+    assert within(other.log_z, other.error, quadrature, floor=0.04)
+
+
+def test_sampled_log_partition_with_saddle_point_fields():
+    """Spin 1, two sampled fields: the quadrature with the same weight."""
+    model = spin_one_model(4)
+    beta = 1 / 1.5
+    result = model.sampled_log_partition(beta, numfields=2, points=8, seed=4)
+    quadrature = model.log_partition(beta, numfields=2, points=41).log_z
+    assert within(result.log_z, result.error, quadrature, floor=0.03)
+
+
+def test_sampled_log_partition_validation():
+    """The start must be a higher temperature, with at least two points."""
+    model = xyz_model(8)
+    with pytest.raises(ValueError, match="beta_start"):
+        model.sampled_log_partition(2.0, beta_start=3.0)
+    with pytest.raises(ValueError, match="points"):
+        model.sampled_log_partition(2.0, beta_start=1.0, points=1)

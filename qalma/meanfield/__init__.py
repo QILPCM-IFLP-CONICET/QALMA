@@ -7,7 +7,7 @@ the meanfield approximation.
 from .meanfield import project_meanfield
 from .mfa import variational_mfa
 from .self_consistent_projections import self_consistent_project_meanfield
-from .spa import SPABreakdownWarning, SPAResult, UniformSPAModel
+from .spa import SPABreakdownWarning, SPAResult, SPASamples, UniformSPAModel
 from .symmetry_breaking import symmetry_breaking_mfa
 from .variational import (
     compute_free_energy,
@@ -19,6 +19,7 @@ from .variational import (
 __all__ = [
     "SPABreakdownWarning",
     "SPAResult",
+    "SPASamples",
     "UniformSPAModel",
     "compute_t_score",
     "compute_free_energy",

@@ -26,7 +26,19 @@ New features
   leaves the static fields of the others at their saddle point, with the
   Gaussian integral around it, which allows models with more than three
   attractive modes. Validated against exact diagonalization and the
-  decomposition in total spin multiplets.
+  decomposition in total spin multiplets. The observables
+  (``expectation``, ``correlation`` for pairs of different sites and
+  ``thermodynamics``: energy, entropy, specific heat) are derivatives of
+  :math:`\ln Z` with respect to a field, a coupling or :math:`\beta`, so they
+  are consistent with the SPA or SPA+RPA approximation used.
+  ``UniformSPAModel.sample`` samples the static fields with a Metropolis
+  algorithm (parallel chains, adaptive step, any number of fields), and
+  ``sampled_expectation`` and ``sampled_energy`` average the derivative of
+  :math:`\ln W(x)` at fixed :math:`x` over the samples (``SPASamples``, with
+  ``rhat`` and the acceptance as diagnostics). ``sampled_log_partition``
+  estimates :math:`\ln Z` by Monte Carlo: a direct average over the Gaussian
+  measure of the fields at a high temperature, and the integral of the sampled
+  energy in :math:`\beta` down to the temperature requested.
 * The lattice library adds the ``pyrochlore lattice`` (four sites per cell of
   the face-centered cubic lattice, ``4 L^3`` sites).
 * Long-range interactions: the ``<PAIRTERM>`` element (an extension of the ALPS
