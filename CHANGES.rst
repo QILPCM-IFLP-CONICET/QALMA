@@ -39,6 +39,13 @@ New features
   estimates :math:`\ln Z` by Monte Carlo: a direct average over the Gaussian
   measure of the fields at a high temperature, and the integral of the sampled
   energy in :math:`\beta` down to the temperature requested.
+  The repulsive modes of the coupling (negative eigenvalues) are accepted:
+  they are never integrated but at the saddle point (the repulsive Hartree
+  term), with the Gaussian factor of the fluctuations around it and the RPA
+  with their sign. A model with only repulsive modes is the mean field plus
+  the RPA. The saddle point of the modes that are not integrated is solved
+  with a Newton iteration with backtracking, which converges for steep
+  responses. ``correlation`` also works for a pair without coupling.
 * The lattice library adds the ``pyrochlore lattice`` (four sites per cell of
   the face-centered cubic lattice, ``4 L^3`` sites).
 * Long-range interactions: the ``<PAIRTERM>`` element (an extension of the ALPS

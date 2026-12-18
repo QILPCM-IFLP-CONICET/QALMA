@@ -110,11 +110,9 @@ def test_pair_couplings_build_the_hamiltonian_of_pairs():
 
 
 def test_input_validation():
-    """Non Hermitian operators, repulsive modes and bad shapes are rejected."""
+    """Non Hermitian operators and bad shapes are rejected."""
     with pytest.raises(ValueError, match="Hermitian"):
         UniformSPAModel(SZ, [np.array([[0, 1], [0, 0]])], np.eye(1), 4)
-    with pytest.raises(ValueError, match="repulsive"):
-        UniformSPAModel(SZ, [SX], np.array([[-1.0]]), 4)
     with pytest.raises(ValueError, match="symmetric"):
         UniformSPAModel(SZ, SPIN_HALF, np.eye(2), 4)
     with pytest.raises(ValueError, match="positive"):
@@ -424,15 +422,12 @@ def test_observables_with_integrated_dominant_field_only():
 
 
 def test_observables_validation():
-    """Indices, a single site and couplings that would become repulsive."""
+    """Indices and a single site."""
     model = xyz_model(8)
     with pytest.raises(ValueError, match="indices"):
         model.correlation(0, 3, 1.0)
     with pytest.raises(ValueError, match="two sites"):
         xyz_model(1).correlation(0, 0, 1.0)
-    # The z coupling is null: it cannot be perturbed to both signs.
-    with pytest.raises(ValueError, match="repulsive"):
-        xyz_model(8, v=(1.0, 0.5, 0.0)).correlation(2, 2, 1.0)
     with pytest.raises(ValueError, match="too large"):
         xyz_model(20).exact_expectation({0: SZ}, 1.0)
 
@@ -549,3 +544,114 @@ def test_sampled_log_partition_validation():
         model.sampled_log_partition(2.0, beta_start=3.0)
     with pytest.raises(ValueError, match="points"):
         model.sampled_log_partition(2.0, beta_start=1.0, points=1)
+
+
+def test_repulsive_modes_are_sorted_after_the_attractive_ones():
+    """The attractive modes come first, by decreasing weight."""
+    model = xyz_model(8, v=(1.0, -0.2, 0.5))
+    assert list(model.weights) == pytest.approx([2.0, 1.0, -0.4])
+    assert (model.n_fields, model.n_repulsive) == (2, 1)
+
+
+@pytest.mark.parametrize("temperature", [0.25, 0.5])
+def test_repulsive_mode_at_the_saddle_point(temperature):
+    """The repulsive mode is the mean field plus its Gaussian fluctuations and the RPA."""
+    model = xyz_model(8, v=(1.0, 0.5, -0.2))
+    beta = 1 / temperature
+    exact = model.exact_log_partition(beta)
+    result = model.log_partition(beta, points=41)
+    assert result.method == "cspa"
+    assert result.log_z == pytest.approx(exact, abs=0.02)
+    # The static approximation alone misses the quantum correlation.
+    assert abs(model.log_partition(beta, rpa=False, points=41).log_z - exact) > 0.03
+
+
+def test_repulsive_mode_larger_system_against_the_multiplets():
+    """The error of the repulsive modes decreases with the size of the system."""
+    v = (-0.6, 1.0, 0.5)
+    errors = []
+    for n_sites in (8, 40):
+        model = xyz_model(n_sites, v=v)
+        beta = 1 / 0.25
+        errors.append(
+            abs(
+                model.log_partition(beta, points=41).log_z
+                - exact_by_multiplets(n_sites, v, 0.4, beta)
+            )
+        )
+    assert errors[1] < 0.003 and errors[1] < errors[0]
+
+
+def test_strong_repulsion_at_low_temperature_converges():
+    """The response is steep: the Newton step of the saddle point needs backtracking."""
+    model = xyz_model(8, v=(1.0, 0.5, -1.0))
+    beta = 10.0
+    log_w, valid = model.log_weight(np.zeros((1, 2)), beta, rpa=False)
+    assert valid[0] and log_w[0] < 10.0
+    exact = model.exact_log_partition(beta)
+    assert model.log_partition(beta, points=41).log_z == pytest.approx(exact, abs=0.15)
+
+
+def test_only_repulsive_modes():
+    """With no attractive mode there is nothing to integrate: it is the saddle point."""
+    model = xyz_model(8, v=(-0.4, -0.8, -0.2))
+    beta = 1 / 0.25
+    assert model.n_fields == 0
+    result = model.log_partition(beta)
+    assert result.method == "saddle"
+    assert result.log_z == pytest.approx(model.exact_log_partition(beta), abs=0.02)
+    assert model.sampled_log_partition(beta).method == "saddle"
+    assert model.expectation(SZ, beta) == pytest.approx(
+        model.exact_expectation({0: SZ}, beta), abs=0.003
+    )
+    with pytest.raises(ValueError, match="nothing to sample"):
+        model.sample(beta)
+    with pytest.raises(ValueError, match="numfields"):
+        model.log_partition(beta, numfields=1)
+
+
+def test_observables_with_a_repulsive_mode():
+    """Averages, pair correlations and energy with a repulsive mode."""
+    model = xyz_model(8, v=(1.0, 0.5, -0.2))
+    beta = 1 / 0.25
+    options = {"points": OBSERVABLE_POINTS}
+    assert model.expectation(SZ, beta, **options) == pytest.approx(
+        model.exact_expectation({0: SZ}, beta), abs=0.003
+    )
+    for index in range(3):
+        exact = model.exact_expectation(
+            {0: SPIN_HALF[index], 3: SPIN_HALF[index]}, beta
+        )
+        assert model.correlation(index, index, beta, **options) == pytest.approx(
+            exact, abs=0.003
+        )
+    assert model.thermodynamics(beta, **options)["energy"] == pytest.approx(
+        model.exact_energy(beta), abs=0.01
+    )
+
+
+def test_correlation_of_a_pair_without_coupling():
+    """The derivative with respect to a null coupling is taken to both signs."""
+    model = xyz_model(8, v=(1.0, 0.5, 0.0))
+    beta = 1 / 0.3
+    exact = model.exact_expectation({0: SZ, 3: SZ}, beta)
+    assert model.correlation(2, 2, beta, points=41) == pytest.approx(exact, abs=0.003)
+
+
+def test_metropolis_with_a_repulsive_mode():
+    """Only the attractive modes are sampled; the repulsive one is at the saddle point."""
+    model = xyz_model(8, v=(1.0, 0.5, -0.2))
+    beta = 1 / 0.25
+    samples = model.sample(beta, steps=600, chains=16, burn=200, seed=5)
+    assert samples.x.shape[2] == 2
+    energy, error = model.sampled_energy(samples)
+    assert within(energy, error, model.energy(beta, points=41))
+    result = model.sampled_log_partition(
+        beta, points=8, n_direct=20_000, steps=150, chains=16, burn=150, seed=6
+    )
+    assert within(
+        result.log_z,
+        result.error,
+        model.log_partition(beta, points=41).log_z,
+        floor=0.03,
+    )

@@ -57,17 +57,26 @@ functions of this module warn (:class:`SPABreakdownWarning`) and use the
 saddle point of the static integral (the mean field plus the RPA, as in
 :cite:t:`Canosa2010SPA`).
 
-Only the modes with :math:`v_\nu>0` (attractive) have a static field. Up to
-three fields are integrated on a grid; if there are more attractive modes, or
-to reduce the cost, ``numfields`` integrates the modes of largest weight and
-leaves the static fields of the others at the saddle point of the integral for
-each value of the integrated ones (the mean field of the rest, with its
-Gaussian fluctuations). With more than three fields the integral is sampled
-with a Metropolis algorithm (:meth:`UniformSPAModel.sample`), and the averages
-are the mean over the samples of the derivative of :math:`\ln W(x)` with respect
-to a parameter at fixed :math:`x` (:meth:`UniformSPAModel.sampled_expectation`,
-:meth:`UniformSPAModel.sampled_energy`). The modes with :math:`v_\nu<0` are
-not supported yet.
+Only the modes with :math:`v_\nu>0` (attractive) are integrated over a static
+field. Up to three fields are integrated on a grid; if there are more
+attractive modes, or to reduce the cost, ``numfields`` integrates the modes of
+largest weight and leaves the static fields of the others at the saddle point
+of the integral for each value of the integrated ones (the mean field of the
+rest, with its Gaussian fluctuations). With more than three fields the
+integral is sampled with a Metropolis algorithm
+(:meth:`UniformSPAModel.sample`), and the averages are the mean over the
+samples of the derivative of :math:`\ln W(x)` with respect to a parameter at
+fixed :math:`x` (:meth:`UniformSPAModel.sampled_expectation`,
+:meth:`UniformSPAModel.sampled_energy`).
+
+The repulsive modes (:math:`v_\nu<0`) are never integrated: they are at the
+saddle point, as the non-integrated attractive modes. With
+:math:`x_\nu=v_\nu\langle Q_\nu\rangle` the mean field is the repulsive Hartree
+term, the Gaussian factor of the fluctuations around it is
+:math:`\det(1-\beta V\chi)^{-1/2}=\det(1+\beta|V|\chi)^{-1/2}\le1`
+(always stable), and the RPA includes them with their sign. For a fully
+connected system the repulsive mode is the uniform one, a single collective
+field.
 """
 
 from __future__ import annotations
@@ -218,7 +227,6 @@ class UniformSPAModel:
     ------
     ValueError
         If the shapes are inconsistent, an operator is not Hermitian, or
-        ``coupling`` has a negative eigenvalue (a repulsive mode).
     """
 
     def __init__(
@@ -244,11 +252,6 @@ class UniformSPAModel:
             raise ValueError("`n_sites` must be positive.")
         weights, vectors = np.linalg.eigh(coup)
         scale = max(np.abs(weights).max(), 1e-300)
-        if weights.min() < -tolerance * scale:
-            raise ValueError(
-                "The coupling has repulsive modes (negative eigenvalues), "
-                "which are not supported yet."
-            )
         # Data to rebuild the model with a perturbation (see ``expectation``).
         self._operators = list(ops)
         self._coupling = coup
@@ -257,15 +260,23 @@ class UniformSPAModel:
             for m, n in itertools.product(range(len(ops)), repeat=2)
         ) / (2 * n_sites)
         self._tolerance = tolerance
-        order = np.argsort(-weights)
-        weights, vectors = weights[order], vectors[:, order]
-        keep = weights > tolerance * scale
+        # Attractive modes first, by decreasing weight; then the repulsive ones
+        # by decreasing magnitude (they are never integrated).
+        keep = np.abs(weights) > tolerance * scale
+        order = np.array(
+            sorted(
+                (i for i in range(len(weights)) if keep[i]),
+                key=lambda i: (weights[i] < 0, -abs(weights[i])),
+            ),
+            dtype=int,
+        )
         self.dim = dim
         self.n_sites = int(n_sites)
-        #: Weights :math:`v_\nu>0` of the modes, in decreasing order.
-        self.weights: np.ndarray = weights[keep]
+        #: Weights :math:`v_\nu` of the modes: the attractive ones
+        #: (:math:`v_\nu>0`) in decreasing order and then the repulsive ones.
+        self.weights: np.ndarray = weights[order]
         #: The collective operators :math:`Q_\nu` (local part), ``(m, d, d)``.
-        self.modes: np.ndarray = np.einsum("mk,mij->kij", vectors[:, keep], ops)
+        self.modes: np.ndarray = np.einsum("mk,mij->kij", vectors[:, order], ops)
 
     @classmethod
     def from_pair_couplings(
@@ -307,8 +318,13 @@ class UniformSPAModel:
 
     @property
     def n_fields(self) -> int:
-        """Number of attractive modes (static fields)."""
-        return len(self.weights)
+        """Number of attractive modes (static fields that can be integrated)."""
+        return int((self.weights > 0).sum())
+
+    @property
+    def n_repulsive(self) -> int:
+        """Number of repulsive modes (always at the saddle point)."""
+        return int((self.weights < 0).sum())
 
     # ------------------------------------------------------------------
     # Local problem and weights
@@ -355,7 +371,7 @@ class UniformSPAModel:
         :math:`\det(1-\beta V\chi)^{-1/2}` (its logarithm) and the mask of
         the points where the solution is a stable maximum.
         """
-        count, total = x_dom.shape[1], self.n_fields
+        count, total = x_dom.shape[1], len(self.weights)
         v_rest = self.weights[count:]
         radius = np.array(
             [abs(np.linalg.eigvalsh(m)).max() for m in self.modes[count:]]
@@ -370,11 +386,13 @@ class UniformSPAModel:
                 axis=1
             )
             newton = np.linalg.solve(jac, resid[:, :, None])[:, :, 0]
-            step = np.where((stable > 0.05)[:, None], newton, 0.5 * resid)
-            x_rest = x_rest - step
-            x_rest = np.clip(x_rest, -v_rest * radius, v_rest * radius)
+            good_step = stable > 0.05
+            step = np.where(good_step[:, None], newton, 0.5 * resid)
             if np.abs(resid).max() < 1e-11:
                 break
+            x_rest = self._backtrack(
+                x_dom, x_rest, step, resid, good_step, v_rest, radius, beta, count
+            )
         full = np.concatenate([x_dom, x_rest], axis=1)
         mean, cov = self._rest_response(full, beta, count)
         resid = x_rest - v_rest * mean
@@ -383,6 +401,45 @@ class UniformSPAModel:
         good = (eigs.min(axis=1) > 1e-6) & (np.abs(resid).max(axis=1) < 1e-7)
         log_det = np.log(np.where(good[:, None], eigs, 1.0)).sum(axis=1)
         return full, -0.5 * log_det, good
+
+    def _backtrack(
+        self,
+        x_dom,
+        x_rest,
+        step,
+        resid,
+        descent,
+        v_rest,
+        radius,
+        beta: float,
+        count: int,
+    ) -> np.ndarray:
+        """Move the fields of the rest along the Newton step, halving it if needed.
+
+        The Newton direction of the residual of the saddle-point equations is a
+        descent direction of its norm. A full step may overshoot when the
+        response is steep (a repulsive mode at low temperature), so the step is
+        halved, point by point, until the norm decreases. The steps that are
+        not Newton steps (an unstable point) are taken as they are.
+        """
+        bound = abs(v_rest) * radius
+        new = np.clip(x_rest - step, -bound, bound)
+        todo = descent.copy()
+        norm0 = np.linalg.norm(resid, axis=1)
+        factor = 1.0
+        for _ in range(10):
+            idx = np.flatnonzero(todo)
+            if not len(idx):
+                break
+            trial = np.clip(x_rest[idx] - factor * step[idx], -bound, bound)
+            full = np.concatenate([x_dom[idx], trial], axis=1)
+            mean, _ = self._rest_response(full, beta, count)
+            norm = np.linalg.norm(trial - v_rest * mean, axis=1)
+            accepted = norm < norm0[idx]
+            new[idx] = trial
+            todo[idx[accepted]] = False
+            factor /= 2
+        return new
 
     def _log_rpa(self, eps, vecs, pop, beta: float) -> Tuple[np.ndarray, np.ndarray]:
         r"""Return :math:`\ln C_\mathrm{RPA}` and the mask of points where it is valid."""
@@ -450,13 +507,14 @@ class UniformSPAModel:
         """
         x = np.atleast_2d(np.asarray(x, dtype=float))
         count = x.shape[1]
-        if not 1 <= count <= self.n_fields:
+        if not min(1, self.n_fields) <= count <= self.n_fields:
             raise ValueError(
-                f"The fields must have between 1 and {self.n_fields} components."
+                f"The fields must have between {min(1, self.n_fields)} and "
+                f"{self.n_fields} components."
             )
         extra = np.zeros(len(x))
         stable = np.ones(len(x), dtype=bool)
-        if count < self.n_fields:
+        if count < len(self.weights):
             x, extra, stable = self._solve_rest(x, beta)
         eps, vecs, pop, zloc = self._local_problem(x, beta)
         n = self.n_sites
@@ -478,10 +536,10 @@ class UniformSPAModel:
     def _count(self, numfields: Optional[int], grid: bool = True) -> int:
         """Return the number of integrated fields (validated)."""
         count = self.n_fields if numfields is None else int(numfields)
-        if not 1 <= count <= self.n_fields:
+        if not min(1, self.n_fields) <= count <= self.n_fields:
             raise ValueError(
-                f"`numfields` must be between 1 and {self.n_fields} (the number "
-                "of attractive modes)."
+                f"`numfields` must be between {min(1, self.n_fields)} and "
+                f"{self.n_fields} (the number of attractive modes)."
             )
         if grid and count > MAX_GRID_FIELDS:
             raise NotImplementedError(
@@ -512,6 +570,20 @@ class UniformSPAModel:
         mesh = np.meshgrid(*axes, indexing="ij")
         grid = np.stack([m.ravel() for m in mesh], axis=1)
         return grid, float(np.prod(steps)), float((steps / width).max())
+
+    def _saddle_only(self, beta: float, rpa: bool) -> SPAResult:
+        """Return the result of a model with no attractive mode (nothing to integrate)."""
+        log_w, valid = self.log_weight(np.zeros((1, 0)), beta, rpa=rpa)
+        if rpa and not valid[0]:
+            warnings.warn(
+                "The RPA breaks down (a frequency is imaginary beyond "
+                "beta*|omega| = 2 pi) or the mean field of the repulsive "
+                "modes is unstable.",
+                SPABreakdownWarning,
+                stacklevel=3,
+            )
+        weight = 0.0 if valid[0] or not rpa else 1.0
+        return SPAResult(float(log_w[0]), "saddle", weight, 0)
 
     def log_partition(
         self,
@@ -555,6 +627,8 @@ class UniformSPAModel:
         SPAResult
         """
         count = self._count(numfields)
+        if count == 0:
+            return self._saddle_only(beta, rpa)
         log_z, breakdown, n_points, resolution = self._quadrature(
             beta, rpa, points, chunk, count
         )
@@ -665,6 +739,8 @@ class UniformSPAModel:
         from scipy import ndimage  # pylint: disable=import-outside-toplevel
 
         count = self._count(numfields)
+        if count == 0:
+            return self._saddle_only(beta, True)
         grid, _, _ = self._grid(beta, points, count)
         base, _ = self.log_weight(grid, beta, rpa=False)
         shape = (points,) * count
@@ -826,6 +902,10 @@ class UniformSPAModel:
                 "`steps` and `chains` must be positive, `burn` not negative."
             )
         count = self._count(numfields, grid=False)
+        if count == 0:
+            raise ValueError(
+                "The model has no attractive mode: there is nothing to sample."
+            )
         rng = np.random.default_rng(seed)
         radius = self._box(beta, count)
         width = np.sqrt(self.weights[:count] / (self.n_sites * beta))
@@ -962,6 +1042,8 @@ class UniformSPAModel:
             If ``beta_start`` is not smaller than ``beta`` or ``points < 2``.
         """
         count = self._count(numfields, grid=False)
+        if count == 0:
+            return self._saddle_only(beta, rpa)
         rng = np.random.default_rng(seed)
         if beta_start is None:
             start = beta
@@ -1120,15 +1202,9 @@ class UniformSPAModel:
         """
         bare = self._bare_h0 if local is None else self._bare_h0 + local
         pair = self._coupling if coupling is None else self._coupling + coupling
-        try:
-            return UniformSPAModel.from_pair_couplings(
-                bare, self._operators, pair, self.n_sites, self._tolerance
-            )
-        except ValueError as error:
-            raise ValueError(
-                "The perturbation makes the coupling have a repulsive mode: the "
-                "operators of this correlation need a positive coupling."
-            ) from error
+        return UniformSPAModel.from_pair_couplings(
+            bare, self._operators, pair, self.n_sites, self._tolerance
+        )
 
     def _derivative(self, build, beta, step, **options) -> float:
         """Centered derivative of ln Z along the perturbation ``build(t)``."""
@@ -1211,9 +1287,7 @@ class UniformSPAModel:
         Raises
         ------
         ValueError
-            If the indices are out of range, there is a single site, or the
-            perturbation of the coupling makes it have a repulsive mode (the
-            correlation of operators without a coupling is not available).
+            If the indices are out of range or there is a single site.
         """
         size = len(self._operators)
         if not (0 <= first < size and 0 <= second < size):
@@ -1282,9 +1356,9 @@ class UniformSPAModel:
                 out = np.kron(out, mat)
             return out
 
-        ham = sum(site(self.h0, i) for i in range(n)).astype(complex)
+        ham = np.add.reduce([site(self.h0, i) for i in range(n)]).astype(complex)
         for mode, weight in zip(self.modes, self.weights):
-            total = sum(site(mode, i) for i in range(n))
+            total = np.add.reduce([site(mode, i) for i in range(n)])
             ham = ham - weight / (2 * n) * (total @ total)
         energies, vectors = np.linalg.eigh(ham)
         boltz = np.exp(-beta * (energies - energies[0]))
@@ -1366,9 +1440,9 @@ class UniformSPAModel:
                 out = np.kron(out, mat)
             return out
 
-        ham = sum(site(self.h0, i) for i in range(n))
+        ham = np.add.reduce([site(self.h0, i) for i in range(n)])
         for mode, weight in zip(self.modes, self.weights):
-            total = sum(site(mode, i) for i in range(n))
+            total = np.add.reduce([site(mode, i) for i in range(n)])
             ham = ham - weight / (2 * n) * (total @ total)
         energies = np.linalg.eigvalsh(ham)
         shifted = -beta * (energies - energies[0])
