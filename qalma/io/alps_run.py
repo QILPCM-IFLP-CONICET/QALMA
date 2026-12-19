@@ -24,10 +24,13 @@ environment variable ``ALPS_BIN``, or else the ``PATH``.
 .. note::
 
     The applications of ALPS 2.x can fail and still exit with status 0 (for
-    instance, if a library file is not found). Because of that, the launcher
-    does not trust the exit status: a task has run if its result file is
-    there. Otherwise :class:`AlpsRunError` is raised with the output of the
-    application.
+    instance, if a library file is not found), and they can write a result
+    file and then die (for instance, when the cutoff of the expansion of the
+    quantum Monte Carlo is reached: ``nnonzero reached the maximum value``,
+    exit status 255). Because of that, the launcher checks both: the status
+    must be 0 and the result file of each task must be there. Otherwise
+    :class:`AlpsRunError` is raised with the output of the application
+    (``check=False`` accepts a non zero status).
 
     The executables run in the directory of the job, because ALPS looks for the
     files named in ``LATTICE_LIBRARY`` and ``MODEL_LIBRARY`` relative to the
@@ -129,6 +132,8 @@ class AlpsRun:
     stdout: List[str] = field(default_factory=list)
     #: Standard error of each command.
     stderr: List[str] = field(default_factory=list)
+    #: Exit status of each command.
+    returncodes: List[int] = field(default_factory=list)
     #: Paths of the result files (``.out.h5``) of the tasks.
     result_files: List[str] = field(default_factory=list)
 
@@ -151,11 +156,27 @@ class AlpsRun:
         return found
 
 
+#: Messages of ALPS and what to do about them.
+_HINTS = (
+    (
+        "nnonzero reached the maximum value",
+        "The cutoff of the expansion of the quantum Monte Carlo was reached. "
+        "Give INITIAL_CUTOFF in the parameters of the job (about "
+        "4 * number of sites / temperature + 100 worked for Heisenberg "
+        "models) and a longer THERMALIZATION.",
+    ),
+)
+
+
 def _describe(command: Sequence[str], stdout: str, stderr: str, code: object) -> str:
-    return (
+    text = (
         f"command: {' '.join(command)}\nexit status: {code}\n"
         f"stdout:\n{stdout}\nstderr:\n{stderr}"
     )
+    for message, hint in _HINTS:
+        if message in stdout or message in stderr:
+            text += f"\nhint: {hint}"
+    return text
 
 
 def _run(
@@ -196,6 +217,7 @@ def run_alps_job(
     env: Optional[Mapping[str, str]] = None,
     warn: bool = True,
     resume: bool = False,
+    check: bool = True,
 ) -> AlpsRun:
     """Run an application of ALPS 2.x on a job written by ``export_alps_job``.
 
@@ -238,6 +260,11 @@ def run_alps_job(
         stale result file could be taken for the result of this run, and ALPS
         resumes from the checkpoints it finds. With ``resume=True`` they are
         kept, to continue a run.
+    check : bool, default=True
+        If True, a non zero exit status of the application is an error, even if
+        the result files are there (ALPS writes them before some failures).
+        With ``check=False`` the status is only recorded in
+        :attr:`AlpsRun.returncodes`.
 
     Returns
     -------
@@ -247,8 +274,9 @@ def run_alps_job(
     Raises
     ------
     AlpsRunError
-        If an executable is not found, a command times out, or a task has no
-        result file after the run.
+        If an executable is not found, a command times out, the application
+        exits with a non zero status (``check=True``), or a task has no result
+        file after the run.
     """
     executable = find_alps_application(application, bin_dir)
     directory = job.directory
@@ -264,6 +292,15 @@ def run_alps_job(
     run.commands.append(command)
     run.stdout.append(completed.stdout)
     run.stderr.append(completed.stderr)
+    run.returncodes.append(completed.returncode)
+
+    if check and completed.returncode != 0:
+        raise AlpsRunError(
+            f"{application} failed.\n"
+            + _describe(
+                command, completed.stdout, completed.stderr, completed.returncode
+            )
+        )
 
     expected = [
         os.path.join(directory, f"{job.name}.task{number}.out.h5")

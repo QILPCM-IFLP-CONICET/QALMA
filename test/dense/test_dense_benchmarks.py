@@ -229,7 +229,6 @@ def test_symmetry_breaking_mfa_benchmark(benchmark, length):
         variational_quadratic_mfa(generator, numfields=0, max_self_consistent_steps=100)
         return symmetry_breaking_mfa(
             generator,
-            system,
             numfields=4,
             epsilon=1e-3,
             n_attempts=2,

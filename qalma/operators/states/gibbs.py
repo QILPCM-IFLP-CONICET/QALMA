@@ -85,6 +85,24 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
     # the generator ``k``. It is used only while ``self.k`` is that object.
     _dense_cache: Optional[Tuple[Operator, Qobj]] = None
 
+    def __init_subclass__(cls, **kwargs):
+        """Register the arithmetic of the Gibbs states for each subclass.
+
+        The dispatch of the arithmetic of the operators is done on the exact
+        type of the operands, so a subclass needs its own entries. Here they
+        are copied from the ones of :class:`GibbsDensityOperator`, and the
+        product with a positive number is made to keep the type of the state
+        (see :meth:`DensityOperatorMixin._with_prefactor`).
+        """
+        super().__init_subclass__(**kwargs)
+        # pylint: disable=import-outside-toplevel
+        # The handlers are registered in a module that imports this one.
+        from qalma.operators.states.register_ops._gibbs import (
+            _inherit_gibbs_arithmetic,
+        )
+
+        _inherit_gibbs_arithmetic(cls)
+
     def __init__(
         self,
         k: Operator,
@@ -122,38 +140,6 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
         self.system = system if system is not None else k.system
         self._meanfield = meanfield
 
-    def _with_prefactor(self, prefactor: complex) -> "GibbsDensityOperator":
-        """Return a copy of this state with another ``prefactor``.
-
-        The copy keeps the normalization state of ``self``: if the generator
-        was already shifted by ``log Z``, the free energy and the dense
-        matrix are inherited. Otherwise, the copy normalizes itself the first
-        time that it is needed.
-
-        Parameters
-        ----------
-        prefactor : complex
-            The (positive) prefactor of the new state.
-
-        Returns
-        -------
-        GibbsDensityOperator
-            The new state, that shares the generator with ``self``.
-
-        """
-        result = GibbsDensityOperator(
-            self.k,
-            self.system,
-            prefactor=prefactor,
-            normalized=self.normalized,
-            meanfield=self._meanfield,
-            symmetry_projections=self.symmetry_projections,
-        )
-        result.f_global = self.f_global
-        result._free_energy = self._free_energy  # pylint: disable=protected-access
-        result._dense_cache = self._dense_cache  # pylint: disable=protected-access
-        return result
-
     def __neg__(self):
         """Return the negation of the operator's QuTiP representation."""
         return -(self.to_qutip_operator())
@@ -186,6 +172,8 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
             If ``operand`` is neither a scalar nor an :class:`Operator`.
 
         """
+        if isinstance(operand, (int, float)) and operand > 0:
+            return self._with_prefactor(self.prefactor / operand)
         if isinstance(operand, (int, float, complex)):
             return GibbsDensityOperator(
                 self.k,

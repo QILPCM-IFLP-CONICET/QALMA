@@ -154,11 +154,22 @@ New features
   ``AlpsRunWarning`` and kept in ``AlpsRun.warnings``, and
   ``AlpsResults.average_sign`` is the average sign of a Monte Carlo run.
   ``run_alps_job`` removes the output of earlier runs of the job before running
-  (``resume=True`` keeps it).
+  (``resume=True`` keeps it). It also raises ``AlpsRunError`` when the
+  application exits with a non zero status, even if it wrote the result files
+  first (as ``dirloop_sse`` does when the cutoff of the expansion is reached:
+  ``nnonzero reached the maximum value``, exit status 255), and the message
+  suggests ``INITIAL_CUTOFF`` and ``THERMALIZATION``; ``check=False`` only
+  records the status in ``AlpsRun.returncodes``.
 
 API changes and removals
 ++++++++++++++++++++++++
 
+* The subclasses of ``GibbsDensityOperator`` get the arithmetic of the Gibbs
+  states automatically (``__init_subclass__``): they no longer have to call
+  ``_inherit_gibbs_arithmetic``. ``DensityOperatorMixin._with_prefactor`` is a
+  shallow copy that keeps the type and shares the generator and the caches, so
+  the subclasses do not have to copy their constructor arguments, and
+  ``state / x`` (``x > 0``) keeps the caches of ``state``.
 * ``variational_mfa`` tries four random perturbations by default
   (``n_attempts=4``; it was 1): a single attempt can miss the minimum. It is
   about four times slower.

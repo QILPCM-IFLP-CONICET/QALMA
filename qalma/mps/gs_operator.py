@@ -540,13 +540,6 @@ class MPSGSOperator(DensityOperatorMixin, Operator):
     # ------------------------------------------------------------------
     # Arithmetic helpers
     # ------------------------------------------------------------------
-    def _with_prefactor(self, prefactor: complex) -> "MPSGSOperator":
-        """Copy of the state with a different prefactor, sharing the MPS."""
-        new_state = object.__new__(type(self))
-        new_state.__dict__.update(self.__dict__)
-        new_state.prefactor = prefactor
-        return new_state
-
     def __getstate__(self):
         """State for pickling.
 
