@@ -25,7 +25,11 @@ from qalma.operators.states.gibbs import GibbsProductDensityOperator
 from qalma.operators.states.quadratic_expect import quadratic_form_variance
 from qalma.projections import n_body_projection
 from qalma.qutip_tools.tools import _to_array, safe_exp_and_normalize
-from qalma.settings import DEFAULT_MAX_NUMBER_OF_FIELDS, QALMA_TOLERANCE
+from qalma.settings import (
+    DEFAULT_MAX_NUMBER_OF_FIELDS,
+    DEFAULT_MAX_SELF_CONSISTENT_STEPS,
+    QALMA_TOLERANCE,
+)
 
 from .product_kernel import ProductStateKernel, SearchState, UnsupportedOperatorError
 
@@ -1014,7 +1018,11 @@ def variational_quadratic_mfa(
         The default is None.
     max_self_consistent_steps : int, optional
         Maximum number of self-consistent steps used to improve the solution.
-        The default is 10.
+        The loop stops as soon as the free energy changes by less than the
+        tolerance, so a large limit costs nothing for the states that
+        converge fast. The default is ``DEFAULT_MAX_SELF_CONSISTENT_STEPS``
+        (500): states close to an instability need about 200 steps, and with
+        fewer the result depends on the random start of the optimizer.
     callback_self_consistent_step : Callable, optional
         Function called on each self-consistent round. The default is None.
 
@@ -1032,7 +1040,9 @@ def variational_quadratic_mfa(
     its: int = kwargs.get("its", 1)
     method: Optional[str] = kwargs.get("method", None)
     callback_optimizer = kwargs.get("callback_optimizer", None)
-    max_self_consistent_steps: int = kwargs.get("max_self_consistent_steps", 10)
+    max_self_consistent_steps: int = kwargs.get(
+        "max_self_consistent_steps", DEFAULT_MAX_SELF_CONSISTENT_STEPS
+    )
     callback_self_consistent_step = kwargs.get("callback_self_consistent_step", None)
     ham = ham.hermitian_part()
 

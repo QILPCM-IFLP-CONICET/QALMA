@@ -31,6 +31,10 @@ QALMA_TOLERANCE = float(os.environ.get("QALMA_TOLERANCE", "1.0e-14"))
 
 # Mean field approximation parameters.
 DEFAULT_MAX_NUMBER_OF_FIELDS = 6
+# Maximum number of steps of the self-consistent loop that polishes the
+# variational mean field. The loop stops at the tolerance, so the limit is paid
+# only by states that converge slowly (close to an instability they need ~200).
+DEFAULT_MAX_SELF_CONSISTENT_STEPS = 500
 MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE = 8
 # Size of the quadratic form from which the softest modes are found with a sparse
 # eigensolver instead of a dense diagonalisation.

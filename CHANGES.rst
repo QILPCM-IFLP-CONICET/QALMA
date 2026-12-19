@@ -244,6 +244,14 @@ API changes and removals
 Bug fixes
 +++++++++
 
+* ``variational_quadratic_mfa`` polished the mean field with at most 10
+  self-consistent steps, not enough for states close to an instability (about
+  200 are needed): the loop stopped before converging, and the result, and the
+  RPA free energy built on it, depended on the random start of the optimizer
+  (up to ``1e-2`` in the mean-field free energy, ``3e-4`` in ``ln Z`` of the
+  RPA at moderate temperatures). The default limit is now
+  ``DEFAULT_MAX_SELF_CONSISTENT_STEPS`` (500); the loop stops at the tolerance,
+  so the states that converge fast cost the same.
 * ``graph_from_alps_xml`` reports malformed lattice descriptions with a
   ``ValueError`` that says what is wrong, instead of failing later with an
   ``IndexError``/``NameError`` or building a wrong graph silently. It checks
