@@ -77,3 +77,41 @@ def test_copy_of_a_copy():
     chained = ((state + state) * 2.0) * 0.5
     assert chained.prefactor == pytest.approx(2.0)
     assert _distance(chained.to_qutip(), rho) < 1e-9
+
+
+class _Tagged(GibbsDensityOperator):
+    """A subclass of the Gibbs state, with a cache that survives the copies."""
+
+    tag = "tagged"
+
+
+def test_subclasses_inherit_the_arithmetic():
+    """The arithmetic of the Gibbs state is registered for each subclass."""
+    state = _Tagged(HAMILTONIAN)
+    for result in (2.0 * state, state * 2.0, state / 4.0, state * 3, state + state):
+        assert isinstance(result, _Tagged)
+    assert (2.0 * state).prefactor == 2.0
+    assert (state / 4.0).prefactor == 0.25
+
+
+def test_copies_share_the_generator_and_the_caches():
+    """``_with_prefactor`` is a shallow copy: the generator and the caches are shared."""
+    state = _Tagged(HAMILTONIAN)
+    state.to_qutip()  # fills the dense cache
+    copy = 3.0 * state
+    assert copy.k is state.k
+    assert copy.tag == "tagged"
+    assert copy.free_energy == pytest.approx(state.free_energy)
+    assert copy._dense_cache is state._dense_cache  # pylint: disable=protected-access
+    assert copy.prefactor == 3.0
+    assert state.prefactor == 1.0
+
+
+def test_division_by_a_number_keeps_the_type_and_the_free_energy():
+    """The division by a positive number rescales the prefactor of the same type."""
+    state = GibbsDensityOperator(HAMILTONIAN)
+    free_energy = state.free_energy
+    half = state / 2
+    assert type(half) is GibbsDensityOperator
+    assert half.prefactor == 0.5
+    assert half.free_energy == pytest.approx(free_energy)

@@ -121,6 +121,12 @@ New features
 API changes and removals
 ++++++++++++++++++++++++
 
+* The subclasses of ``GibbsDensityOperator`` get the arithmetic of the Gibbs
+  states automatically (``__init_subclass__``): they no longer have to call
+  ``_inherit_gibbs_arithmetic``. ``DensityOperatorMixin._with_prefactor`` is a
+  shallow copy that keeps the type and shares the generator and the caches, so
+  the subclasses do not have to copy their constructor arguments, and
+  ``state / x`` (``x > 0``) keeps the caches of ``state``.
 * ``variational_mfa`` tries four random perturbations by default
   (``n_attempts=4``; it was 1): a single attempt can miss the minimum. It is
   about four times slower.

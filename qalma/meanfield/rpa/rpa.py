@@ -22,7 +22,6 @@ from qalma.operators.quadratic import QuadraticFormOperator
 from qalma.operators.states.basic import DensityOperatorProtocol
 from qalma.operators.states.block import BlockDensityOperator
 from qalma.operators.states.gibbs import GibbsDensityOperator
-from qalma.operators.states.register_ops._gibbs import _inherit_gibbs_arithmetic
 
 from .bosonized import rpa_bosonized_state
 from .dynamic import _dynamic_correction
@@ -507,31 +506,3 @@ class RPAGibbsDensityOperator(GibbsDensityOperator):
             frozenset(sites_b),
             None if sites_c is None else frozenset(sites_c),
         )
-
-    def _with_prefactor(self, prefactor: complex) -> "RPAGibbsDensityOperator":
-        """Copy of the state with a different prefactor, sharing the structure."""
-        assert isinstance(prefactor, float), "prefactor must be a float."
-        new_state = type(self)(
-            self.k,
-            prefactor=prefactor,
-            normalized=self.normalized,
-            meanfield=self._meanfield,
-            symmetry_projections=self.symmetry_projections,
-            dynamic=self.dynamic,
-            n_tau=self.n_tau,
-            static_gap=self.static_gap,
-            hybrid=self.hybrid,
-            hybrid_options=self.hybrid_options,
-            zero_rtol=self.zero_rtol,
-            environment=self.environment,
-        )
-        new_state._rpa_structure = self._rpa_structure
-        return new_state
-
-    def __truediv__(self, operand):
-        if isinstance(operand, (int, float)) and operand > 0:
-            return self._with_prefactor(self.prefactor / operand)
-        return super().__truediv__(operand)
-
-
-_inherit_gibbs_arithmetic(RPAGibbsDensityOperator)

@@ -91,6 +91,31 @@ class DensityOperatorMixin:
 
     """
 
+    def _with_prefactor(self, prefactor: complex):
+        """Return a copy of the state with another ``prefactor``.
+
+        The copy is shallow: it shares the generator, the mean field and every
+        cache (the free energy, the dense matrix, the data of the RPA, the
+        MPS...) with ``self``. It is valid for the states whose cached data
+        does not depend on the prefactor, which is the case of the states that
+        store the generator of ``rho = prefactor * exp(-K) / Z``. A class whose
+        caches depend on the prefactor overrides this method.
+
+        Parameters
+        ----------
+        prefactor : complex
+            The new prefactor.
+
+        Returns
+        -------
+        DensityOperatorMixin
+            A state of the same type.
+        """
+        new_state = object.__new__(type(self))
+        new_state.__dict__.update(self.__dict__)
+        new_state.prefactor = prefactor
+        return new_state
+
     prefactor: complex
     system: SystemDescriptor
 
