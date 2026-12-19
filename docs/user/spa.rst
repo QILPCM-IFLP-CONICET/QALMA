@@ -235,8 +235,14 @@ Limits
 * The RPA is a second order approximation: it breaks down near a critical
   point and at low temperature (warning and saddle point), and in one
   dimension at low temperature the error is systematic.
-* The cost of the general engine grows with the number of sites, because it
-  does not exploit the equivalent sites.
+* The sites that are equivalent (same local Hamiltonian and operators, and
+  same rows of the coupling matrix: a fully connected system, or a few kinds of
+  sites) are computed once (``equivalent_sites=True``, exact), and the cost
+  depends on the number of classes. A fully connected system of 40 spins takes
+  0.02 s per :math:`\ln Z` instead of 7.5 s. In a ring, a chain or a lattice
+  with translation symmetry every site has its own row of the coupling and
+  there is no reduction: the cost grows with the number of sites (about
+  :math:`N^2` to :math:`N^3` per point of the grid).
 
 References
 ----------

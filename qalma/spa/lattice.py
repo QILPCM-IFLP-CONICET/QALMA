@@ -71,8 +71,10 @@ class _SiteGroup:
     operators: np.ndarray
     #: Operators of the collective modes on each site ``(S, K, d, d)``.
     modes: np.ndarray
-    #: Rows of the operators of each site in the coupling matrix ``(S, m)``.
+    #: Rows of the operators of each site in the reduced coupling matrix ``(S, m)``.
     rows: np.ndarray
+    #: Number of sites of each class, ``(S,)``.
+    multiplicity: np.ndarray
 
 
 class SPALattice(SPAIntegrator):
@@ -96,6 +98,15 @@ class SPALattice(SPAIntegrator):
     tolerance : float, default=1e-10
         Eigenvalues of ``coupling`` below ``tolerance`` times the largest one
         are null: those modes have no static field.
+    equivalent_sites : bool, default=True
+        Compute once the sites that are equivalent, that is, that have the
+        same local Hamiltonian and operators and the same rows of
+        ``coupling``. It is exact (the RPA matrix is reduced to the sector of the
+        vectors that are constant on each class; the others do not
+        contribute), and the cost depends on the number of classes. It
+        applies to the fully connected systems, whose sites are all
+        equivalent, and to the systems with a few kinds of sites. With
+        ``False`` every site is computed (the reference of the tests).
 
     Raises
     ------
@@ -111,7 +122,9 @@ class SPALattice(SPAIntegrator):
         coupling: Any,
         constant: float = 0.0,
         tolerance: float = 1e-10,
+        equivalent_sites: bool = True,
     ) -> None:
+        self._equivalent_sites = equivalent_sites
         self.h0 = [_as_matrix(h) for h in h0]
         if len(operators) != len(self.h0):
             raise ValueError("There must be a list of operators for each site.")
@@ -168,7 +181,12 @@ class SPALattice(SPAIntegrator):
         self._groups = self._group_sites()
 
     @classmethod
-    def from_operator(cls, hamiltonian: Any, tolerance: float = 1e-10) -> "SPALattice":
+    def from_operator(
+        cls,
+        hamiltonian: Any,
+        tolerance: float = 1e-10,
+        equivalent_sites: bool = True,
+    ) -> "SPALattice":
         r"""Build the model of a :class:`qalma.operators.Operator` of one and two sites.
 
         The operator is decomposed with
@@ -180,6 +198,8 @@ class SPALattice(SPAIntegrator):
         hamiltonian : Operator
             The Hermitian operator, with terms on one and two sites only.
         tolerance : float, default=1e-10
+            See :class:`SPALattice`.
+        equivalent_sites : bool, default=True
             See :class:`SPALattice`.
 
         Returns
@@ -193,10 +213,12 @@ class SPALattice(SPAIntegrator):
             Hermitian.
         """
         form = build_quadratic_form_from_operator(hamiltonian)
-        return cls.from_quadratic_form(form, tolerance)
+        return cls.from_quadratic_form(form, tolerance, equivalent_sites)
 
     @classmethod
-    def from_quadratic_form(cls, form: Any, tolerance: float = 1e-10) -> "SPALattice":
+    def from_quadratic_form(
+        cls, form: Any, tolerance: float = 1e-10, equivalent_sites: bool = True
+    ) -> "SPALattice":
         r"""Build the model of a :class:`~qalma.operators.quadratic.QuadraticFormOperator`.
 
         The form :math:`H=L+\sum_\alpha w_\alpha Q_\alpha^2` gives directly the
@@ -280,7 +302,7 @@ class SPALattice(SPAIntegrator):
             coefficients.append(coords @ basis.T)
         u_mat = np.concatenate(coefficients, axis=1)
         coupling = -2.0 * (u_mat.T * weights) @ u_mat
-        return cls(h0, operators, coupling, constant, tolerance)
+        return cls(h0, operators, coupling, constant, tolerance, equivalent_sites)
 
     # ------------------------------------------------------------------
     # Geometry
@@ -294,6 +316,7 @@ class SPALattice(SPAIntegrator):
         pair_coupling: Any,
         n_sites: int,
         tolerance: float = 1e-10,
+        equivalent_sites: bool = True,
     ) -> "SPALattice":
         r"""Build ``n_sites`` identical sites that are coupled all with all.
 
@@ -346,6 +369,7 @@ class SPALattice(SPAIntegrator):
             full,
             0.0,
             tolerance,
+            equivalent_sites,
         )
 
     def _width(self, beta: float, count: int) -> np.ndarray:
@@ -364,28 +388,68 @@ class SPALattice(SPAIntegrator):
     # Local problems
     # ------------------------------------------------------------------
 
-    def _group_sites(self) -> List[_SiteGroup]:
-        """Stack the data of the sites with the same dimension and operators.
+    def _site_classes(self) -> Dict[int, int]:
+        """Return ``{representative: number of sites}`` of the equivalent sites.
 
-        The hot loops work on all the sites of a group at once (arrays with a
-        site axis), instead of a Python loop over the sites.
+        Two sites are equivalent if they have the same local Hamiltonian,
+        operators and rows of the coupling matrix. Then the rows of the
+        modes of the two sites are the same, and the coupling is constant on
+        the class.
         """
+        if not self._equivalent_sites:
+            return {i: 1 for i in range(self.n_sites)}
+        scale = max(np.abs(self._coupling).max(initial=0.0), 1e-300)
+        classes: Dict[Any, int] = {}
+        count: Dict[int, int] = {}
+        for site in range(self.n_sites):
+            rows = self._coupling[self.offsets[site] : self.offsets[site + 1]]
+            key = tuple(
+                (np.round(array / norm, 9) + 0.0).tobytes()
+                for array, norm in (
+                    (self.h0[site], max(np.abs(self.h0[site]).max(), 1e-300)),
+                    (self.operators[site], 1.0),
+                    (rows, scale),
+                )
+            ) + (self.dims[site],)
+            representative = classes.setdefault(key, site)
+            count[representative] = count.get(representative, 0) + 1
+        return count
+
+    def _group_sites(self) -> List[_SiteGroup]:
+        """Stack the representatives of the classes with the same dimension.
+
+        The hot loops work on all the classes of a group at once (arrays with a
+        site axis), instead of a Python loop over the sites, and each class is
+        computed once with the weight of its number of sites. The
+        coupling is reduced to the rows of the representatives.
+        """
+        classes = self._site_classes()
         by_shape: Dict[Tuple[int, int], List[int]] = {}
-        for site, (dim, ops) in enumerate(zip(self.dims, self.operators)):
-            by_shape.setdefault((dim, len(ops)), []).append(site)
+        for site in classes:
+            by_shape.setdefault(
+                (self.dims[site], len(self.operators[site])), []
+            ).append(site)
         groups = []
+        kept_rows: List[np.ndarray] = []
+        start = 0
         for sites in by_shape.values():
+            original = np.stack(
+                [np.arange(self.offsets[i], self.offsets[i + 1]) for i in sites]
+            )
+            kept_rows.append(original.reshape(-1))
             groups.append(
                 _SiteGroup(
                     sites=np.array(sites),
                     h0=np.stack([self.h0[i] for i in sites]),
                     operators=np.stack([self.operators[i] for i in sites]),
                     modes=np.stack([self.site_modes[i] for i in sites]),
-                    rows=np.stack(
-                        [np.arange(self.offsets[i], self.offsets[i + 1]) for i in sites]
-                    ),
+                    rows=start + np.arange(original.size).reshape(original.shape),
+                    multiplicity=np.array([classes[i] for i in sites], dtype=float),
                 )
             )
+            start += original.size
+        rows = np.concatenate(kept_rows) if kept_rows else np.zeros(0, dtype=int)
+        self._reduced_coupling = self._coupling[np.ix_(rows, rows)]
         return groups
 
     def _local_problems(self, x: np.ndarray, beta: float):
@@ -446,9 +510,10 @@ class SPALattice(SPAIntegrator):
             site_mean, site_cov = self._site_kubo(
                 eps, vecs, pop, group.modes[:, first:], beta
             )
-            mean += site_mean.sum(axis=1)
-            cov += site_cov.sum(axis=1) - np.einsum(
-                "gsa,gsb->gab", site_mean, site_mean, optimize=True
+            mult = group.multiplicity
+            mean += np.einsum("gsk,s->gk", site_mean, mult)
+            cov += np.einsum("gsab,s->gab", site_cov, mult) - np.einsum(
+                "gsa,gsb,s->gab", site_mean, site_mean, mult, optimize=True
             )
         return mean, cov
 
@@ -490,25 +555,30 @@ class SPALattice(SPAIntegrator):
             columns = (
                 n_total + np.arange(n_sites)[:, None] * width + np.arange(width)[None]
             )  # (S, 2P)
-            pieces.append((group.rows, columns, q_ext, q_minus, lam, pop_alpha))
+            pieces.append(
+                (group.rows, columns, q_ext, q_minus, lam, pop_alpha)
+                + (np.repeat(group.multiplicity, width),)
+            )
             n_total += n_sites * width
         if not n_total:
             return np.zeros(n_points), np.ones(n_points, dtype=bool)
-        size = int(self.offsets[-1])
+        size = len(self._reduced_coupling)
         q_all = np.zeros((n_points, size, n_total), dtype=complex)
         q_neg = np.zeros_like(q_all)
         lam_ext = np.empty((n_points, n_total))
         p_ext = np.empty((n_points, n_total))
-        for rows, columns, q_ext, q_minus, lam, pop_alpha in pieces:
+        mult_ext = np.empty(n_total)
+        for rows, columns, q_ext, q_minus, lam, pop_alpha, mult in pieces:
+            mult_ext[columns.reshape(-1)] = mult
             index = (slice(None), rows[:, :, None], columns[:, None, :])
             q_all[index] = q_ext
             q_neg[index] = q_minus
             lam_ext[:, columns.reshape(-1)] = lam.reshape(n_points, -1)
             p_ext[:, columns.reshape(-1)] = pop_alpha.reshape(n_points, -1)
         coupling = np.einsum(
-            "gas,ab,gbt->gst", q_neg, self._coupling, q_all, optimize=True
+            "gas,ab,gbt->gst", q_neg, self._reduced_coupling, q_all, optimize=True
         )
-        a_mat = p_ext[:, :, None] * coupling
+        a_mat = p_ext[:, :, None] * coupling * mult_ext[None, None, :]
         idx = np.arange(n_total)
         a_mat[:, idx, idx] += lam_ext
         omegas = np.linalg.eigvals(a_mat)
@@ -526,7 +596,7 @@ class SPALattice(SPAIntegrator):
 
     def _chunk_limit(self, chunk: int) -> int:
         """Bound the arrays of the RPA (about ``size**2`` per point) to ~0.5 GB."""
-        size = int(self.offsets[-1])
+        size = len(self._reduced_coupling)
         return max(1, min(chunk, 16_000_000 // max(size * size, 1)))
 
     def log_weight(
@@ -573,8 +643,8 @@ class SPALattice(SPAIntegrator):
             - beta * self.constant
             + extra
         )
-        for _, eps, _, _, zloc in problems:
-            log_w = log_w + (np.log(zloc) - beta * eps[..., 0]).sum(axis=1)
+        for group, eps, _, _, zloc in problems:
+            log_w = log_w + (np.log(zloc) - beta * eps[..., 0]) @ group.multiplicity
         if not rpa:
             return log_w, stable
         log_c, valid = self._log_rpa(problems, beta)
@@ -596,7 +666,12 @@ class SPALattice(SPAIntegrator):
             h0[site] = h0[site] + matrix
         pair = self._coupling if coupling is None else self._coupling + coupling
         return SPALattice(
-            h0, self.operators, pair, self.constant + constant, self._tolerance
+            h0,
+            self.operators,
+            pair,
+            self.constant + constant,
+            self._tolerance,
+            self._equivalent_sites,
         )
 
     def _decompose(self, site: int, matrix: np.ndarray) -> Tuple[float, np.ndarray]:

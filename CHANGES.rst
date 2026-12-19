@@ -52,6 +52,10 @@ New features
   Gaussian factor of the fluctuations around it and the RPA with their sign.
   The saddle point of the modes that are not integrated is solved with a
   Newton iteration with backtracking, which converges for steep responses.
+  The sites with the same local Hamiltonian and operators and the same rows of
+  the coupling are computed once, with the weight of their number
+  (``equivalent_sites``, exact): a fully connected system costs as a single
+  site.
 * ``qalma.spa.SPAGibbsDensityOperator``: the Gibbs state
   :math:`e^{-K}/\mathrm{Tr}\,e^{-K}` of a generator of one and two sites in the
   SPA or the CSPA, with the interface of ``GibbsDensityOperator``.
