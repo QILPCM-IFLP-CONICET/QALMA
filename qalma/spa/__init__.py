@@ -77,5 +77,12 @@ integrated fields.
 
 from qalma.spa.lattice import SPALattice
 from qalma.spa.results import SPABreakdownWarning, SPAResult, SPASamples
+from qalma.spa.state import SPAGibbsDensityOperator
 
-__all__ = ["SPABreakdownWarning", "SPALattice", "SPAResult", "SPASamples"]
+__all__ = [
+    "SPABreakdownWarning",
+    "SPAGibbsDensityOperator",
+    "SPALattice",
+    "SPAResult",
+    "SPASamples",
+]

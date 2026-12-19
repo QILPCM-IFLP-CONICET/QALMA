@@ -8,6 +8,13 @@ qalma.spa
    :members:
    :show-inheritance:
 
+qalma.spa.state
+---------------
+
+.. automodule:: qalma.spa.state
+   :members:
+   :show-inheritance:
+
 qalma.spa.lattice
 -----------------
 

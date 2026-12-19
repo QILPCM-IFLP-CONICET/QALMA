@@ -52,6 +52,14 @@ New features
   Gaussian factor of the fluctuations around it and the RPA with their sign.
   The saddle point of the modes that are not integrated is solved with a
   Newton iteration with backtracking, which converges for steep responses.
+* ``qalma.spa.SPAGibbsDensityOperator``: the Gibbs state
+  :math:`e^{-K}/\mathrm{Tr}\,e^{-K}` of a generator of one and two sites in the
+  SPA or the CSPA, with the interface of ``GibbsDensityOperator``.
+  ``free_energy`` is the :math:`-\ln Z` of the approximation and ``expect``
+  evaluates the observables of one and two sites as derivatives of
+  :math:`\ln Z`, so they include the RPA fluctuations. ``reduce``,
+  ``partial_trace`` and ``to_qutip`` raise ``NotImplementedError``: the
+  approximation does not give density matrices.
 * The lattice library adds the ``pyrochlore lattice`` (four sites per cell of
   the face-centered cubic lattice, ``4 L^3`` sites).
 * Long-range interactions: the ``<PAIRTERM>`` element (an extension of the ALPS
