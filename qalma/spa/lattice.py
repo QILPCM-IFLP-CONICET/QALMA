@@ -20,6 +20,7 @@ See :mod:`qalma.spa` for the formulas of the approximation.
 from __future__ import annotations
 
 import itertools
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -56,6 +57,22 @@ def _local_parts(operator: Any, index: Dict[Any, int], dims: List[int]):
         else:
             raise ValueError("Unsupported one-body term.")
     return local, scalar
+
+
+@dataclass(frozen=True)
+class _SiteGroup:
+    """Sites with the same local dimension and number of operators, stacked."""
+
+    #: Indices of the sites, ``(S,)``.
+    sites: np.ndarray
+    #: Local Hamiltonians ``(S, d, d)``.
+    h0: np.ndarray
+    #: Local operators ``(S, m, d, d)``.
+    operators: np.ndarray
+    #: Operators of the collective modes on each site ``(S, K, d, d)``.
+    modes: np.ndarray
+    #: Rows of the operators of each site in the coupling matrix ``(S, m)``.
+    rows: np.ndarray
 
 
 class SPALattice(SPAIntegrator):
@@ -148,6 +165,7 @@ class SPALattice(SPAIntegrator):
         self._norms = np.array(
             [[np.linalg.norm(mode, 2) for mode in modes] for modes in self.site_modes]
         ).reshape(self.n_sites, len(self.weights))
+        self._groups = self._group_sites()
 
     @classmethod
     def from_operator(cls, hamiltonian: Any, tolerance: float = 1e-10) -> "SPALattice":
@@ -346,31 +364,71 @@ class SPALattice(SPAIntegrator):
     # Local problems
     # ------------------------------------------------------------------
 
+    def _group_sites(self) -> List[_SiteGroup]:
+        """Stack the data of the sites with the same dimension and operators.
+
+        The hot loops work on all the sites of a group at once (arrays with a
+        site axis), instead of a Python loop over the sites.
+        """
+        by_shape: Dict[Tuple[int, int], List[int]] = {}
+        for site, (dim, ops) in enumerate(zip(self.dims, self.operators)):
+            by_shape.setdefault((dim, len(ops)), []).append(site)
+        groups = []
+        for sites in by_shape.values():
+            groups.append(
+                _SiteGroup(
+                    sites=np.array(sites),
+                    h0=np.stack([self.h0[i] for i in sites]),
+                    operators=np.stack([self.operators[i] for i in sites]),
+                    modes=np.stack([self.site_modes[i] for i in sites]),
+                    rows=np.stack(
+                        [np.arange(self.offsets[i], self.offsets[i + 1]) for i in sites]
+                    ),
+                )
+            )
+        return groups
+
     def _local_problems(self, x: np.ndarray, beta: float):
-        """Diagonalize the local Hamiltonians of every site for the fields ``x``."""
+        """Diagonalize the local Hamiltonians of every site for the fields ``x``.
+
+        Returns, for each group of sites, ``(group, eps, vecs, pop, zloc)`` with
+        the energies ``(G, S, d)``, the eigenvectors ``(G, S, d, d)``, the
+        populations and the partition functions ``(G, S)`` of the ``S`` sites
+        of the group at the ``G`` points.
+        """
         problems = []
-        for h_site, modes in zip(self.h0, self.site_modes):
-            if len(modes):
-                local_h = h_site[None] - np.einsum("gk,kij->gij", x, modes)
+        for group in self._groups:
+            if group.modes.shape[1]:
+                local_h = group.h0[None] - np.einsum(
+                    "gk,skij->gsij", x, group.modes, optimize=True
+                )
             else:
-                local_h = np.broadcast_to(h_site, (len(x),) + h_site.shape)
+                local_h = np.broadcast_to(group.h0, (len(x),) + group.h0.shape)
             eps, vecs = np.linalg.eigh(local_h)
-            shifted = np.exp(-beta * (eps - eps[:, :1]))
-            zloc = shifted.sum(axis=1)
-            problems.append((eps, vecs, shifted / zloc[:, None], zloc))
+            shifted = np.exp(-beta * (eps - eps[..., :1]))
+            zloc = shifted.sum(axis=-1)
+            problems.append((group, eps, vecs, shifted / zloc[..., None], zloc))
         return problems
 
     @staticmethod
     def _site_kubo(eps, vecs, pop, modes, beta: float):
-        """Mean and Kubo-Mori covariance of the operators ``modes`` of one site."""
-        local = np.einsum("gai,kab,gbj->gkij", vecs.conj(), modes, vecs, optimize=True)
-        mean = np.einsum("gkii,gi->gk", local, pop).real
-        delta = beta * (eps[:, None, :] - eps[:, :, None])
-        diff = pop[:, :, None] - pop[:, None, :]
+        """Mean and Kubo-Mori covariance of the operators ``modes`` of each site.
+
+        The arrays have a site axis: ``eps`` ``(G, S, d)``, ``vecs``
+        ``(G, S, d, d)``, ``pop`` ``(G, S, d)``, ``modes`` ``(S, K, d, d)``.
+        """
+        local = np.einsum(
+            "gsai,skab,gsbj->gskij", vecs.conj(), modes, vecs, optimize=True
+        )
+        mean = np.einsum("gskii,gsi->gsk", local, pop).real
+        delta = beta * (eps[:, :, None, :] - eps[:, :, :, None])
+        diff = pop[:, :, :, None] - pop[:, :, None, :]
         small = np.abs(delta) < 1e-9
         safe = np.where(small, 1.0, delta)
-        weight = np.where(small, pop[:, :, None], diff / safe)
-        cov = np.einsum("gakl,gbkl,gkl->gab", local, local.conj(), weight).real
+        weight = np.where(small, pop[:, :, :, None], diff / safe)
+        cov = np.einsum(
+            "gsakl,gsbkl,gskl->gsab", local, local.conj(), weight, optimize=True
+        ).real
         return mean, cov
 
     def _rest_response(self, x_full, beta: float, first: int):
@@ -382,14 +440,16 @@ class SPALattice(SPAIntegrator):
         total = len(self.weights)
         mean = np.zeros((len(x_full), total - first))
         cov = np.zeros((len(x_full), total - first, total - first))
-        for (eps, vecs, pop, _), modes in zip(
-            self._local_problems(x_full, beta), self.site_modes
-        ):
-            if not len(modes):
+        for group, eps, vecs, pop, _ in self._local_problems(x_full, beta):
+            if not group.modes.shape[1]:
                 continue
-            site_mean, site_cov = self._site_kubo(eps, vecs, pop, modes[first:], beta)
-            mean += site_mean
-            cov += site_cov - site_mean[:, :, None] * site_mean[:, None, :]
+            site_mean, site_cov = self._site_kubo(
+                eps, vecs, pop, group.modes[:, first:], beta
+            )
+            mean += site_mean.sum(axis=1)
+            cov += site_cov.sum(axis=1) - np.einsum(
+                "gsa,gsb->gab", site_mean, site_mean, optimize=True
+            )
         return mean, cov
 
     # ------------------------------------------------------------------
@@ -398,51 +458,53 @@ class SPALattice(SPAIntegrator):
 
     def _log_rpa(self, problems, beta: float) -> Tuple[np.ndarray, np.ndarray]:
         r"""Return :math:`\ln C_\mathrm{RPA}` and the mask of points where it is valid."""
-        n_points = len(problems[0][0])
-        blocks_ext: List[np.ndarray] = []
-        blocks_minus: List[np.ndarray] = []
-        lam_list: List[np.ndarray] = []
-        pop_list: List[np.ndarray] = []
-        columns = []
+        n_points = len(problems[0][1])
+        pieces = []
         n_total = 0
-        for (eps, vecs, pop, _), ops in zip(problems, self.operators):
-            dim = eps.shape[1]
+        for group, eps, vecs, pop, _ in problems:
+            dim = eps.shape[-1]
             ia, ib = np.tril_indices(dim, k=-1)
             n_pairs = len(ia)
-            if not n_pairs or not len(ops):
-                columns.append(0)
+            n_ops = group.operators.shape[1]
+            if not n_pairs or not n_ops:
                 continue
+            n_sites = len(group.sites)
             local = np.einsum(
-                "gai,kab,gbj->gkij", vecs.conj(), ops, vecs, optimize=True
+                "gsai,smab,gsbj->gsmij",
+                vecs.conj(),
+                group.operators,
+                vecs,
+                optimize=True,
             )
-            q_ext = np.concatenate([local[:, :, ia, ib], local[:, :, ib, ia]], axis=2)
+            q_ext = np.concatenate(
+                [local[..., ia, ib], local[..., ib, ia]], axis=-1
+            )  # (G, S, m, 2P)
             q_minus = np.concatenate(
-                [q_ext[:, :, n_pairs:], q_ext[:, :, :n_pairs]], axis=2
+                [q_ext[..., n_pairs:], q_ext[..., :n_pairs]], axis=-1
             )
-            lam = eps[:, ia] - eps[:, ib]
-            blocks_ext.append(q_ext)
-            blocks_minus.append(q_minus)
-            lam_list.append(np.concatenate([lam, -lam], axis=1))
-            pop_alpha = pop[:, ia] - pop[:, ib]
-            pop_list.append(np.concatenate([pop_alpha, -pop_alpha], axis=1))
-            columns.append(2 * n_pairs)
-            n_total += 2 * n_pairs
+            lam = eps[..., ia] - eps[..., ib]
+            lam = np.concatenate([lam, -lam], axis=-1)  # (G, S, 2P)
+            pop_alpha = pop[..., ia] - pop[..., ib]
+            pop_alpha = np.concatenate([pop_alpha, -pop_alpha], axis=-1)
+            width = 2 * n_pairs
+            columns = (
+                n_total + np.arange(n_sites)[:, None] * width + np.arange(width)[None]
+            )  # (S, 2P)
+            pieces.append((group.rows, columns, q_ext, q_minus, lam, pop_alpha))
+            n_total += n_sites * width
         if not n_total:
             return np.zeros(n_points), np.ones(n_points, dtype=bool)
         size = int(self.offsets[-1])
         q_all = np.zeros((n_points, size, n_total), dtype=complex)
         q_neg = np.zeros_like(q_all)
-        row = col = used = 0
-        for i, width in enumerate(columns):
-            count = int(self.offsets[i + 1] - self.offsets[i])
-            if width:
-                q_all[:, row : row + count, col : col + width] = blocks_ext[used]
-                q_neg[:, row : row + count, col : col + width] = blocks_minus[used]
-                used += 1
-                col += width
-            row += count
-        lam_ext = np.concatenate(lam_list, axis=1)
-        p_ext = np.concatenate(pop_list, axis=1)
+        lam_ext = np.empty((n_points, n_total))
+        p_ext = np.empty((n_points, n_total))
+        for rows, columns, q_ext, q_minus, lam, pop_alpha in pieces:
+            index = (slice(None), rows[:, :, None], columns[:, None, :])
+            q_all[index] = q_ext
+            q_neg[index] = q_minus
+            lam_ext[:, columns.reshape(-1)] = lam.reshape(n_points, -1)
+            p_ext[:, columns.reshape(-1)] = pop_alpha.reshape(n_points, -1)
         coupling = np.einsum(
             "gas,ab,gbt->gst", q_neg, self._coupling, q_all, optimize=True
         )
@@ -511,8 +573,8 @@ class SPALattice(SPAIntegrator):
             - beta * self.constant
             + extra
         )
-        for eps, _, _, zloc in problems:
-            log_w = log_w + np.log(zloc) - beta * eps[:, 0]
+        for _, eps, _, _, zloc in problems:
+            log_w = log_w + (np.log(zloc) - beta * eps[..., 0]).sum(axis=1)
         if not rpa:
             return log_w, stable
         log_c, valid = self._log_rpa(problems, beta)

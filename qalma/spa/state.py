@@ -26,7 +26,6 @@ from qalma.operators.basic import Operator
 from qalma.operators.product import ScalarOperator
 from qalma.operators.quadratic import QuadraticFormOperator
 from qalma.operators.states.gibbs import GibbsDensityOperator
-from qalma.operators.states.register_ops._gibbs import _inherit_gibbs_arithmetic
 from qalma.spa.lattice import SPALattice
 from qalma.spa.results import SPAResult
 
@@ -154,28 +153,6 @@ class SPAGibbsDensityOperator(GibbsDensityOperator):
             float(np.real(cast(complex, self.expect(ham - self.k)))) + self._free_energy
         )
 
-    def _with_prefactor(self, prefactor: complex) -> "SPAGibbsDensityOperator":
-        """Return a copy with another ``prefactor``, that shares the approximation."""
-        result = SPAGibbsDensityOperator(
-            self.k,
-            prefactor=float(np.real(prefactor)),
-            rpa=self.rpa,
-            points=self.points,
-            numfields=self.numfields,
-            system=self.system,
-        )
-        # pylint: disable=protected-access
-        result._model = self._model
-        result._result = self._result
-        result.normalized = self.normalized
-        result._free_energy = self._free_energy
-        return result
-
-    def __truediv__(self, operand):
-        if isinstance(operand, (int, float)) and operand > 0:
-            return self._with_prefactor(self.prefactor / operand)
-        return super().__truediv__(operand)
-
     # ------------------------------------------------------------------
     # Expectation values
     # ------------------------------------------------------------------
@@ -266,6 +243,3 @@ class SPAGibbsDensityOperator(GibbsDensityOperator):
     def to_qutip(self, block: Optional[Tuple[str, ...]] = None):
         """Not available: the SPA does not give the density matrix."""
         raise NotImplementedError(_NOT_AVAILABLE)
-
-
-_inherit_gibbs_arithmetic(SPAGibbsDensityOperator)

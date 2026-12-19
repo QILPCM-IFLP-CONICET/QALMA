@@ -8,6 +8,8 @@ import pytest
 from qalma.model import build_spin_chain
 from qalma.spa import SPABreakdownWarning, SPALattice
 
+from .test_fully_connected import spin_matrices
+
 pytestmark = pytest.mark.filterwarnings("ignore:The grid is coarser")
 
 SX = np.array([[0, 1], [1, 0]]) / 2
@@ -188,7 +190,9 @@ def test_saddle_of_all_the_modes_is_the_rpa_of_the_gibbs_state():
         -beta * (rest**2 / (2 * model.weights)).sum(axis=1)
         + extra
         - beta * model.constant
-        + sum(np.log(z) - beta * eps[:, 0] for eps, _, _, z in problems)
+        + sum(
+            (np.log(z) - beta * eps[..., 0]).sum(axis=1) for _, eps, _, _, z in problems
+        )
         + log_c
     )
     assert stable.all() and valid.all()
@@ -222,3 +226,32 @@ def test_warning_when_the_modes_that_are_not_integrated_order():
     assert not [w for w in caught if "not integrated" in str(w.message)]
     with pytest.warns(UserWarning, match="not integrated are unstable"):
         model.log_partition(1 / 0.3, rpa=False, numfields=3, points=7)
+
+
+def _mixed_spins(order):
+    """Spins 1/2 and 1 coupled by their Sx, Sz (all with all), sites in ``order``."""
+    spins = [0.5, 1.0, 0.5, 1.0, 0.5]
+    h0, operators = [], []
+    for index in order:
+        matrices = spin_matrices(spins[index])
+        h0.append(0.3 * matrices[2])
+        operators.append([matrices[0], matrices[2]])
+    size = 2 * len(order)
+    coupling = 0.4 * np.ones((size, size))
+    coupling[::2, ::2] *= 1.0
+    return SPALattice(h0, operators, coupling / len(order))
+
+
+@pytest.mark.filterwarnings("ignore:The grid is coarser")
+def test_sites_of_different_dimension_do_not_depend_on_the_order():
+    """The groups of sites with the same dimension are an implementation detail."""
+    beta = 1.5
+    reference = _mixed_spins([0, 1, 2, 3, 4])
+    shuffled = _mixed_spins([3, 0, 4, 1, 2])
+    for options in ({"points": 9}, {"points": 9, "rpa": False}, {"numfields": 1}):
+        got = shuffled.log_partition(beta, **options).log_z
+        want = reference.log_partition(beta, **options).log_z
+        assert got == pytest.approx(want, abs=1e-9)
+    assert reference.exact_log_partition(beta) == pytest.approx(
+        shuffled.exact_log_partition(beta), abs=1e-9
+    )
