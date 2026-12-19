@@ -285,7 +285,13 @@ next-nearest neighbor coupling (``nnn chain lattice``, ``J=1``,
   ``J_prima=0.5`` the application stops with exit status 255 and the message
   ``nnonzero reached the maximum value. Please increase THERMALIZATION or set
   INITIAL_CUTOFF``. Passing ``THERMALIZATION=5000`` and ``INITIAL_CUTOFF=200`` as
-  ``parameters`` of the job is enough here.
+  ``parameters`` of the job is enough here. The application writes the result
+  file before it stops, so :func:`~qalma.io.alps_run.run_alps_job` checks the
+  exit status and raises :class:`~qalma.io.alps_run.AlpsRunError` with this
+  message. The cutoff needed grows with the number of sites :math:`N` and with
+  :math:`1/T`: for Heisenberg chains and square lattices of up to 16 sites at
+  :math:`T\ge0.5`, ``INITIAL_CUTOFF`` of about :math:`4N/T+100` and
+  ``THERMALIZATION=20000`` were enough.
 * With a sign problem (``J_prima=0.5``) the run ends, and the application prints
   ``Warning: hamiltonian has a sign problem``, which
   :func:`~qalma.io.alps_run.run_alps_job` issues as an

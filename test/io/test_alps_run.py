@@ -53,6 +53,13 @@ elif mode == "silent_failure":
 elif mode == "error":
     sys.stderr.write("something went wrong\\n")
     sys.exit(3)
+elif mode == "crash_after_output":
+    prefix = job[: -len(".in.xml")]
+    tasks = sorted(f for f in os.listdir(".") if f.startswith(prefix + ".task") and f.endswith(".in.xml"))
+    for task in tasks:
+        shutil.copy({result!r}, task[: -len(".in.xml")] + ".out.h5")
+    sys.stderr.write("nnonzero reached the maximum value. Please increase THERMALIZATION or set INITIAL_CUTOFF\\n")
+    sys.exit(255)
 """
 
 
@@ -129,6 +136,36 @@ def test_error_status_with_stderr(tmp_path, job):
     with pytest.raises(AlpsRunError, match="something went wrong") as e:
         run_alps_job(job, "fulldiag", bin_dir=tmp_path)
     assert "exit status: 3" in str(e.value)
+
+
+def test_exit_status_is_recorded(tmp_path, job):
+    make_application(tmp_path, "fulldiag")
+    run = run_alps_job(job, "fulldiag", bin_dir=tmp_path)
+    assert run.returncodes == [0]
+
+
+def test_failure_after_writing_the_results(tmp_path, job):
+    """ALPS writes the result files and then dies: it is an error, with a hint."""
+    make_application(tmp_path, "dirloop_sse", mode="crash_after_output")
+    with pytest.raises(AlpsRunError, match="failed") as e:
+        run_alps_job(job, "dirloop_sse", bin_dir=tmp_path)
+    assert "exit status: 255" in str(e.value)
+    assert "hint:" in str(e.value)
+    assert "INITIAL_CUTOFF" in str(e.value)
+
+
+def test_check_false_accepts_a_non_zero_status(tmp_path, job):
+    make_application(tmp_path, "dirloop_sse", mode="crash_after_output")
+    run = run_alps_job(job, "dirloop_sse", bin_dir=tmp_path, check=False)
+    assert run.returncodes == [255]
+    assert len(run.result_files) == 2
+
+
+def test_other_failures_have_no_hint(tmp_path, job):
+    make_application(tmp_path, "fulldiag", mode="error")
+    with pytest.raises(AlpsRunError) as e:
+        run_alps_job(job, "fulldiag", bin_dir=tmp_path)
+    assert "hint:" not in str(e.value)
 
 
 def test_evaluation_of_tasks(tmp_path, job):

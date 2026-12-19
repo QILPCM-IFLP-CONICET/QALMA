@@ -111,7 +111,12 @@ New features
   ``AlpsRunWarning`` and kept in ``AlpsRun.warnings``, and
   ``AlpsResults.average_sign`` is the average sign of a Monte Carlo run.
   ``run_alps_job`` removes the output of earlier runs of the job before running
-  (``resume=True`` keeps it).
+  (``resume=True`` keeps it). It also raises ``AlpsRunError`` when the
+  application exits with a non zero status, even if it wrote the result files
+  first (as ``dirloop_sse`` does when the cutoff of the expansion is reached:
+  ``nnonzero reached the maximum value``, exit status 255), and the message
+  suggests ``INITIAL_CUTOFF`` and ``THERMALIZATION``; ``check=False`` only
+  records the status in ``AlpsRun.returncodes``.
 
 API changes and removals
 ++++++++++++++++++++++++
