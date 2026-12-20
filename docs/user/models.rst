@@ -73,6 +73,25 @@ a group average, not a dephasing in the eigenbasis of the Casimir operator) and
 subspaces; see their documentation, and the section on projections of the
 :doc:`rpa` page for an example.
 
+The operators of a block of sites that are invariant under the symmetries
+of a state are the ones that its reduced state can depend on.
+:func:`~qalma.projections.invariants.invariant_operator_basis` builds an
+orthonormal basis of them, for charges (as the total :math:`S^z`, or the three
+components of the spin for :math:`SU(2)`), parities and time reversal, and
+:func:`~qalma.projections.invariants.conserved_charges` finds which charges
+commute with a Hamiltonian or a generator. For spins :math:`1/2` there are 1,
+5 and 19 invariant operators of one, two and three sites under rotations
+about :math:`z`, instead of 3, 15 and 63 operators without symmetry, and 0, 1
+and 4 under :math:`SU(2)`::
+
+    from qalma.projections.invariants import (
+        conserved_charges, invariant_operator_basis,
+    )
+
+    charges = conserved_charges(hamiltonian)        # ('Sx', 'Sy', 'Sz'), or ('Sz',)
+    basis = invariant_operator_basis(system, ("1[0]", "1[1]"), charges=charges)
+    # the operators are ordered by support: first those of a single site
+
 .. seealso::
 
    :doc:`/api/qalma`, :doc:`/api/projections`
