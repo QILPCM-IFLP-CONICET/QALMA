@@ -125,6 +125,19 @@ and it is the one that gives the best energies in the benchmarks below.
   temperature); the result is then not reliable, and the number of integrated
   fields has to be increased. The warning that the grid is coarser than the
   width of the Gaussian asks for more ``points``.
+* ``numfields`` should not cut a *multiplet*, a set of attractive modes of the
+  same weight (the three components of a Heisenberg interaction, the bond modes
+  of a lattice of clusters, the modes of a momentum shell). Which of the modes
+  of the multiplet are integrated is then arbitrary, since it depends on the
+  basis that the diagonalization of :math:`V` returns: the result breaks the
+  symmetry of the model, and the correlations obtained by differentiating with
+  respect to a coupling (``correlation``) can be wrong, because the
+  perturbation splits the multiplet and changes the modes that are integrated.
+  ``log_partition``, ``saddle_log_partition``, ``sample`` and
+  ``sampled_log_partition`` warn in that case and suggest the numbers of
+  fields that do not cut it: the whole multiplet (through the Metropolis
+  sampling if it has more than three modes) or only the modes of larger
+  weight.
 * In a fully connected system there is a single set of modes: with one or two
   integrated fields the error of :math:`\ln Z` is already of 0.004 to 0.014
   (XYZ, :math:`N=8`), and the cost is the one of a grid of one or two fields.

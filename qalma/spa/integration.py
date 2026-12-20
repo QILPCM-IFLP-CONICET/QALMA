@@ -18,6 +18,7 @@ from scipy import optimize
 
 from qalma.spa.results import (
     BREAKDOWN_TOLERANCE,
+    DEGENERACY_TOLERANCE,
     MAX_GRID_FIELDS,
     MAX_SADDLE_CANDIDATES,
     SPABreakdownWarning,
@@ -86,7 +87,53 @@ class SPAIntegrator:
                 "to integrate the dominant modes and leave the others at the "
                 "saddle point)."
             )
+        self._warn_if_multiplet_is_cut(count)
         return count
+
+    def _cut_multiplet(self, count: int) -> Optional[Tuple[int, int]]:
+        """Return the modes ``(first, last)`` of the multiplet that ``count`` cuts.
+
+        A multiplet is a set of attractive modes of the same weight. It is cut
+        when the last integrated mode and the first one that is not have the
+        same weight. The modes are sorted by decreasing weight, so the
+        multiplet is the range ``first:last``. Returns None if no multiplet is
+        cut.
+        """
+        if not 0 < count < self.n_fields:
+            return None
+        weights = self.weights[: self.n_fields]
+        same = np.abs(weights - weights[count - 1]) <= DEGENERACY_TOLERANCE * weights[0]
+        if not same[count]:
+            return None
+        indices = np.flatnonzero(same)
+        return int(indices[0]), int(indices[-1]) + 1
+
+    def _warn_if_multiplet_is_cut(self, count: int) -> None:
+        """Warn if integrating ``count`` fields takes only part of a multiplet."""
+        cut = self._cut_multiplet(count)
+        if cut is None:
+            return
+        first, last = cut
+        options = [f"`numfields={last}` (the whole multiplet"]
+        if last > MAX_GRID_FIELDS:
+            options[
+                0
+            ] += f", more than {MAX_GRID_FIELDS} fields: use the Metropolis sampling"
+        options[0] += ")"
+        if first > 0:
+            options.append(f"`numfields={first}` (the modes of larger weight only)")
+        warnings.warn(
+            f"`numfields={count}` integrates {count - first} of the {last - first} "
+            f"attractive modes of weight {self.weights[first]:.6g}, which are "
+            "degenerate: which of them are integrated is arbitrary (it depends on "
+            "the basis that the diagonalization returns), the result breaks the "
+            "symmetry of the multiplet, and the correlations obtained by "
+            "differentiating with respect to a coupling can be wrong. Use "
+            + " or ".join(options)
+            + ".",
+            UserWarning,
+            stacklevel=3,
+        )
 
     def _box(self, beta: float, count: int) -> np.ndarray:
         """Return the half widths of the region where the fields are integrated."""
@@ -155,7 +202,9 @@ class SPAIntegrator:
             Number of points evaluated at once (memory).
         numfields : int, optional
             Number of integrated fields (at most three). The default is all
-            the attractive modes.
+            the attractive modes. If it takes only part of a multiplet of
+            modes of the same weight, which of them are integrated is
+            arbitrary and a warning is issued.
 
         Returns
         -------

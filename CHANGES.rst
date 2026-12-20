@@ -30,7 +30,10 @@ New features
   (``SPABreakdownWarning``) and uses the saddle point. ``numfields``
   integrates only the modes of largest weight and leaves the static fields of
   the others at their saddle point, with the Gaussian integral around it,
-  which allows models with more than three attractive modes; if the modes that
+  which allows models with more than three attractive modes (a warning is
+  issued if ``numfields`` takes only part of a multiplet of modes of the same
+  weight: which ones are integrated is then arbitrary, and the correlations
+  can be wrong); if the modes that
   are not integrated are unstable at zero field (they order below that
   temperature) ``log_partition`` warns, because the integral does not
   converge with the grid and more fields have to be integrated. Validated

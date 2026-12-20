@@ -146,7 +146,12 @@ def test_generators_of_three_sites_are_rejected():
 
 
 def test_numfields_option_is_used(ring):
-    """The options are passed to the integral."""
+    """The options are passed to the integral.
+
+    ``numfields=1`` takes one of the three degenerate Neel modes of the ring:
+    the state warns about it.
+    """
     state = SPAGibbsDensityOperator(ring["k"], numfields=1, points=21)
-    assert state.spa_result.n_points == 21
+    with pytest.warns(UserWarning, match="degenerate"):
+        assert state.spa_result.n_points == 21
     assert np.isfinite(state.free_energy)

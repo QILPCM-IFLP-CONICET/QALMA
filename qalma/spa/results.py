@@ -19,6 +19,10 @@ MAX_SADDLE_CANDIDATES = 6
 #: breaks down above which the saddle point is used instead.
 BREAKDOWN_TOLERANCE = 1e-3
 
+#: Relative difference (to the largest weight) below which two modes are taken
+#: as degenerate when ``numfields`` is checked against cutting a multiplet.
+DEGENERACY_TOLERANCE = 1e-6
+
 
 class SPABreakdownWarning(UserWarning):
     """The RPA of the SPA+RPA breaks down in a relevant region of the integral."""
