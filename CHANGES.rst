@@ -11,6 +11,14 @@ Unreleased
 New features
 ++++++++++++
 
+* ``qalma.tomography.maxent_tomography`` reconstructs the Max-Ent state with
+  given expectation values: the exponential of a linear combination of
+  Hermitian operators, :math:`\rho \propto e^{-\sum_a \lambda_a O_a}`. It
+  minimizes the convex dual function with the Newton method and a line search
+  (the Hessian is the Kubo-Mori covariance matrix), and returns a
+  ``TomographyResult`` with the ``GibbsDensityOperator``, the multipliers and
+  the diagnostics (``converged``, ``residual``, ``rank``). Dense backend, for
+  small supports.
 * ``build_system`` takes the argument ``site_order`` (``"lattice"``,
   ``"auto"`` or a list of node names), which fixes the order of the
   Jordan-Wigner strings and, by default, of the chain of the matrix product
