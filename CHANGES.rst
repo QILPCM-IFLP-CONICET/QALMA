@@ -68,6 +68,12 @@ New features
   modes of the coupling (negative eigenvalues) are accepted: they are never
   integrated but at the saddle point (the repulsive Hartree term), with the
   Gaussian factor of the fluctuations around it and the RPA with their sign.
+  ``SPAGibbsDensityOperator.reduce`` (and ``partial_trace``) gives the state of
+  one or two sites, reconstructed with ``qalma.tomography.maxent_tomography``
+  from the expectation values of the operators of the block that are
+  invariant under the symmetries of the state
+  (``qalma.projections.invariants``; the conserved spin components are
+  detected). ``tomography`` gives the multipliers and the diagnostics.
   The saddle point of the modes that are not integrated is solved with a
   Newton iteration with backtracking, which converges for steep responses.
   The sites with the same local Hamiltonian and operators and the same rows of

@@ -12,30 +12,45 @@ state is expected, but
 * ``expect`` is the derivative of :math:`\ln Z` along the observable, so it is
   consistent with the approximation (it includes the RPA fluctuations), and
   works for operators of one and two sites;
-* the reduced states are not available: ``reduce``, ``partial_trace`` and
-  ``to_qutip`` raise ``NotImplementedError``. The SPA does not build the
-  density matrix of a subsystem, only the partition function and its
-  derivatives.
+* ``reduce`` (and ``partial_trace``) gives the state of one or two sites,
+  reconstructed with the Max-Ent principle from the expectation values of the
+  operators of the block that are invariant under the symmetries of the state
+  (:meth:`~SPAGibbsDensityOperator.tomography` gives the diagnostics). The SPA
+  does not build density matrices: for more sites, and for ``to_qutip``,
+  ``NotImplementedError`` is raised.
 """
 
-from typing import Any, Dict, Iterable, Optional, Tuple, Union, cast
+from typing import Any, Dict, Iterable, Optional, Sequence, Tuple, Union, cast
 
 import numpy as np
 
+from qalma.model import SystemDescriptor
 from qalma.operators.basic import Operator
 from qalma.operators.product import ScalarOperator
 from qalma.operators.quadratic import QuadraticFormOperator
 from qalma.operators.states.gibbs import GibbsDensityOperator
+from qalma.projections.invariants import conserved_charges, invariant_operator_basis
 from qalma.spa.lattice import SPALattice
 from qalma.spa.results import SPAResult
+from qalma.tomography import TomographyResult, maxent_tomography
 
 __all__ = ["SPAGibbsDensityOperator"]
 
-_NOT_AVAILABLE = (
-    "The SPA gives the partition function and the expectation values of "
-    "operators of one and two sites, but not the reduced density matrices. "
-    "Use `expect`, or a GibbsDensityOperator with the same generator for the "
-    "reduced states."
+#: Largest number of sites of a reduced state: the SPA gives the expectation
+#: values of operators of one and two sites.
+MAXIMUM_REDUCED_SITES = 2
+
+_TOO_MANY_SITES = (
+    "The SPA gives the expectation values of operators of one and two sites, "
+    "so it reconstructs the reduced states of at most {maximum} sites, and "
+    "{count} were asked. Use a GibbsDensityOperator with the same generator "
+    "for larger reduced states."
+)
+
+_NO_DENSE_STATE = (
+    "The SPA does not give the density matrix of the whole system. Use "
+    "`reduce` for the state of one or two sites, or `expect` for the "
+    "expectation values."
 )
 
 
@@ -229,17 +244,168 @@ class SPAGibbsDensityOperator(GibbsDensityOperator):
         return -float(model._derivative(build, 1.0, delta, **options))
 
     # ------------------------------------------------------------------
-    # Not available
+    # Reduced states
     # ------------------------------------------------------------------
 
-    def partial_trace(self, sites, max_exact_sites: Optional[int] = None):
-        """Not available: the SPA does not give reduced density matrices."""
-        raise NotImplementedError(_NOT_AVAILABLE)
+    def _block(self, sites) -> Tuple[str, ...]:
+        """The sites of a reduction, in the order of the system."""
+        if isinstance(sites, SystemDescriptor):
+            sites = sites.sites
+        order = {name: pos for pos, name in enumerate(self.system.sites)}
+        unknown = [site for site in sites if site not in order]
+        if unknown:
+            raise ValueError(f"sites {unknown} are not in the system.")
+        return tuple(sorted(set(sites), key=order.__getitem__))
+
+    def tomography(
+        self,
+        sites,
+        *,
+        charges: Optional[Sequence[str]] = None,
+        parities: Sequence[str] = (),
+        time_reversal: bool = False,
+        delta: float = 1e-3,
+        tolerance: float = 1e-10,
+        max_steps: int = 100,
+    ) -> TomographyResult:
+        r"""Reconstruct the state of one or two sites from its expectation values.
+
+        The reduced state is the Max-Ent state that has the expectation values
+        of the operators of the block that are invariant under the symmetries
+        of the state (see
+        :func:`~qalma.projections.invariants.invariant_operator_basis`),
+        computed with :meth:`expect` and reconstructed with
+        :func:`~qalma.tomography.maxent_tomography`. If the basis is complete
+        and the state has the symmetry, the Max-Ent state is the
+        reduced state itself. If the SPA state is not symmetric (the fields
+        that are integrated are a subset, and the others are in a saddle
+        point), the result is the symmetric state closest to it.
+
+        Parameters
+        ----------
+        sites : iterable of str or SystemDescriptor
+            The sites of the block, one or two.
+        charges : sequence of str, optional
+            Names of the local operators whose sum is conserved. By default,
+            those among ``Sx``, ``Sy`` and ``Sz`` that commute with the
+            generator (see :func:`~qalma.projections.invariants.conserved_charges`).
+            Pass ``()`` to use no charges.
+        parities : sequence of str, optional
+            Parity-like symmetries (see
+            :func:`~qalma.projections.invariants.invariant_operator_basis`).
+            They are not detected.
+        time_reversal : bool, default=False
+            Whether the state is real (not detected).
+        delta : float, default=1e-3
+            Step of the finite differences of :meth:`expect`.
+        tolerance, max_steps :
+            Options of :func:`~qalma.tomography.maxent_tomography`.
+
+        Returns
+        -------
+        TomographyResult
+            The state, the multipliers and the diagnostics. ``state`` acts over
+            the whole system (maximally mixed over the sites outside the
+            block); :meth:`reduce` gives the state of the block.
+
+        Raises
+        ------
+        NotImplementedError
+            If the block has more than two sites.
+        ValueError
+            If a site is not in the system, or the block is empty.
+        """
+        block = self._block(sites)
+        if not block:
+            raise ValueError("the block has no sites.")
+        if len(block) > MAXIMUM_REDUCED_SITES:
+            raise NotImplementedError(
+                _TOO_MANY_SITES.format(maximum=MAXIMUM_REDUCED_SITES, count=len(block))
+            )
+        if charges is None:
+            charges = conserved_charges(self.k)
+        basis = invariant_operator_basis(
+            self.system,
+            block,
+            charges=charges,
+            parities=parities,
+            time_reversal=time_reversal,
+        )
+        if not basis:
+            # Every operator of the block is broken by the symmetry: the
+            # state is the maximally mixed one.
+            generator = ScalarOperator(0.0, self.system)
+            dimension = int(np.prod([self.system.dimensions[site] for site in block]))
+            return TomographyResult(
+                state=GibbsDensityOperator(generator, system=self.system),
+                generator=generator,
+                multipliers=np.zeros(0),
+                values=np.zeros(0),
+                reproduced=np.zeros(0),
+                residual=0.0,
+                steps=0,
+                converged=True,
+                log_partition=float(np.log(dimension)),
+                rank=0,
+                sites=block,
+            )
+        averages = np.asarray(self.expect(basis, delta=delta), dtype=complex)
+        values = [float(value) for value in np.real(averages) / self.prefactor]
+        return maxent_tomography(
+            basis,
+            values,
+            self.system,
+            sites=block,
+            tolerance=tolerance,
+            max_steps=max_steps,
+        )
 
     def reduce(self, sites, state=None, **kwargs):
-        """Not available: the SPA does not give reduced density matrices."""
-        raise NotImplementedError(_NOT_AVAILABLE)
+        r"""Return the reduced state of one or two sites.
+
+        The SPA does not build the density matrix of a subsystem. It gives the
+        expectation values of the operators of one and two sites, and the
+        reduced state is reconstructed from them with the Max-Ent principle
+        (see :meth:`tomography`, which accepts the options and gives the
+        diagnostics of the reconstruction). It is a positive, normalized state
+        that reproduces the expectation values of the invariant operators of
+        the block, with the precision of :meth:`expect`.
+
+        Parameters
+        ----------
+        sites : iterable of str or SystemDescriptor
+            The sites to keep, one or two.
+        state : optional
+            Ignored. Included for interface compatibility.
+        **kwargs
+            Options of :meth:`tomography` (``charges``, ``parities``,
+            ``time_reversal``, ``delta``, ``tolerance``, ``max_steps``).
+
+        Returns
+        -------
+        GibbsDensityOperator
+            The reduced state, with the system restricted to ``sites``.
+
+        Raises
+        ------
+        NotImplementedError
+            If more than two sites are asked.
+        """
+        del state
+        block = self._block(sites)
+        if not block:
+            return ScalarOperator(self.prefactor, self.system)
+        result = self.tomography(block, **kwargs)
+        subsystem = self.system.subsystem(frozenset(block))
+        return GibbsDensityOperator(
+            result.generator, system=subsystem, prefactor=self.prefactor
+        )
+
+    def partial_trace(self, sites, max_exact_sites: Optional[int] = None):
+        """Alias of :meth:`reduce`; ``max_exact_sites`` is ignored."""
+        del max_exact_sites
+        return self.reduce(sites)
 
     def to_qutip(self, block: Optional[Tuple[str, ...]] = None):
-        """Not available: the SPA does not give the density matrix."""
-        raise NotImplementedError(_NOT_AVAILABLE)
+        """Not available: the SPA does not give the density matrix of the system."""
+        raise NotImplementedError(_NO_DENSE_STATE)

@@ -72,9 +72,11 @@ Entry points
    The Gibbs state :math:`e^{-K}/\mathrm{Tr}\,e^{-K}` of a generator
    :math:`K` (for a Hamiltonian, :math:`K=\beta H`). It has the interface of
    the other Gibbs states: ``free_energy``, ``expect``, ``logm``. ``expect``
-   accepts operators of one and two sites. ``reduce``, ``partial_trace`` and
-   ``to_qutip`` raise ``NotImplementedError``: the approximation gives the
-   partition function and its derivatives, not density matrices.
+   accepts operators of one and two sites. ``reduce`` and ``partial_trace``
+   give the state of one or two sites (see :ref:`spa-reduced-states`).
+   ``to_qutip`` raises ``NotImplementedError``: the approximation gives the
+   partition function and its derivatives, not the density matrix of the
+   system.
 
 :class:`~qalma.spa.SPALattice`
    The model itself, at any :math:`\beta`: ``log_partition``,
@@ -238,6 +240,79 @@ Against the exact value, for fully connected systems (XYZ with a field,
 couplings :math:`(1,0.5,0.2)`), the error of :math:`\ln Z` of the CSPA is
 less than 0.01 for :math:`N\ge20` (0.003 at :math:`N=40`), against -0.03 to
 -0.93 of the SPA alone, and it decreases as :math:`1/N`.
+
+.. _spa-reduced-states:
+
+Reduced states
+--------------
+
+The SPA does not build density matrices, but it gives the expectation values
+of the operators of one and two sites. ``reduce`` uses them to reconstruct the
+state of one or two sites with the Max-Ent principle
+(:mod:`qalma.tomography`): the state that has the expectation values of a set
+of operators and is the exponential of a combination of them. The operators
+are the ones of the block that are invariant under the symmetries of the state
+(:mod:`qalma.projections.invariants`; the conserved components of the spin are
+detected from the generator, and ``charges``, ``parities`` and
+``time_reversal`` give the others), which are the ones the reduced state can
+depend on: for spins :math:`1/2` there is 1 operator of one site and 5 of two
+sites under the rotations about :math:`z`, and none of one site and 1 of two
+sites under :math:`SU(2)`::
+
+    from qalma.spa import SPAGibbsDensityOperator
+
+    state = SPAGibbsDensityOperator(beta * hamiltonian, numfields=3)
+    pair = state.reduce(("1[0]", "1[1]"))      # a GibbsDensityOperator
+    pair.to_qutip(("1[0]", "1[1]"))            # its density matrix
+    result = state.tomography(("1[0]", "1[1]"))  # multipliers, residual, rank
+
+The reduced state is positive and normalized, it reproduces the expectation
+values of the invariant operators with the precision of ``expect`` (and so
+the correlations that ``expect`` gives, including their decay and their sign),
+and its error is the one of the SPA. Heisenberg ring at :math:`T=1`, 3 fields,
+11 points; :math:`\langle S^z_0S^z_j\rangle` of the reduction and exact, and
+the trace distance of the two-site state to the exact one:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Ring, sites
+     - exact
+     - ``reduce``
+     - trace distance
+   * - :math:`N=6`, 0-1
+     - -0.0685
+     - -0.0596
+     - 2.7e-2
+   * - :math:`N=6`, 0-2
+     - +0.0154
+     - +0.0168
+     - 4.5e-3
+   * - :math:`N=8`, 0-1
+     - -0.0682
+     - -0.0592
+     - 2.7e-2
+   * - :math:`N=8`, 0-2
+     - +0.0145
+     - +0.0137
+     - 2.4e-3
+   * - :math:`N=8`, 0-3
+     - -0.0039
+     - -0.0039
+     - 1.5e-5
+
+A site in a field (:math:`U(1)`) is reproduced to 2e-3 in trace distance.
+The cost is one evaluation of the integral for each operator of the basis
+(two for each Hermitian one): about 1 s for a pair of spins :math:`1/2`
+with the symmetry :math:`SU(2)` and 6 s with :math:`U(1)` for 3 fields and 11
+points.
+
+* If the state is symmetric and the basis is complete, the Max-Ent state is
+  the reduced state of the approximation. The SPA state is not exactly
+  symmetric (a subset of the fields is integrated, the others are at the saddle
+  point), and the reconstruction is then the symmetric state closest to it.
+* Three or more sites raise ``NotImplementedError``: the correlations of three
+  bodies are not available.
 
 Limits
 ------

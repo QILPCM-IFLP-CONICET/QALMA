@@ -109,15 +109,10 @@ def test_log_and_variational_free_energy(ring):
     assert shifted.acts_over() == state.acts_over()
 
 
-def test_reductions_are_not_available(ring):
-    """The reduced states and the dense matrix raise ``NotImplementedError``."""
-    state = ring["spa"]
-    with pytest.raises(NotImplementedError, match="reduced"):
-        state.reduce(frozenset(["1[0]"]))
-    with pytest.raises(NotImplementedError, match="reduced"):
-        state.partial_trace(frozenset(["1[0]", "1[1]"]))
-    with pytest.raises(NotImplementedError, match="reduced"):
-        state.to_qutip()
+def test_dense_matrix_is_not_available(ring):
+    """The density matrix of the whole system raises ``NotImplementedError``."""
+    with pytest.raises(NotImplementedError, match="whole system"):
+        ring["spa"].to_qutip()
 
 
 def test_three_site_observables_are_rejected(ring):
