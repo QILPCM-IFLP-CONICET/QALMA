@@ -39,3 +39,8 @@ SPARSE_EIGENSOLVER_MIN_SIZE = 600
 # eigensolver is used. Denser matrices (e.g. all-to-all couplings) are diagonalised
 # densely: factorising them costs as much as a full diagonalisation.
 SPARSE_EIGENSOLVER_MAX_DENSITY = 0.05
+
+# Largest dimension of the Hilbert space of a block of sites for which the basis of
+# operators invariant under a symmetry is built (the linear algebra costs as the
+# sixth power of the dimension).
+MAXIMUM_INVARIANT_BLOCK_DIMENSION = 32
