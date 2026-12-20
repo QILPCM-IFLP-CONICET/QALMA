@@ -30,3 +30,10 @@ qalma.projections.symmetries
    :members:
    :undoc-members:
    :show-inheritance:
+
+qalma.projections.invariants
+-----------------------------
+
+.. automodule:: qalma.projections.invariants
+   :members:
+   :show-inheritance:

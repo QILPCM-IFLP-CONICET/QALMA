@@ -17,6 +17,7 @@ MODULES_WITH_EXAMPLES = [
     "qalma.operators.pauli",
     "qalma.operators.quadratic.build",
     "qalma.operators.states.basic",
+    "qalma.projections.invariants",
     "qalma.projections.symmetries",
     "qalma.tomography",
     "qalma.utils.convexfit",
