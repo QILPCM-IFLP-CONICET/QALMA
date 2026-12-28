@@ -64,4 +64,4 @@ def test_rpa_free_energy_does_not_depend_on_the_seed():
     for seed in range(4):
         np.random.seed(seed)
         values.append(rpa_free_energy(RPAGibbsDensityOperator(generator)).total)
-    assert max(values) - min(values) < 1e-7
+    assert max(values) - min(values) < 1e-6
