@@ -262,8 +262,8 @@ def project_su2(
             f"{op_names} are not valid local operator names for some sites."
         ) from exc
     s_x, s_y, s_z = total
-    if np.linalg.norm(s_y @ s_z - s_z @ s_y - 1j * s_x) > 1e-8 * max(
-        1.0, np.linalg.norm(s_x)
+    if float(np.linalg.norm(s_y @ s_z - s_z @ s_y - 1j * s_x)) > 1e-8 * max(
+        1.0, float(np.linalg.norm(s_x))
     ):
         raise ValueError(
             f"The total operators {op_names} do not satisfy [Sy, Sz]=i Sx."

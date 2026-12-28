@@ -9,6 +9,7 @@ import logging
 from typing import Optional
 
 import numpy as np
+from qutip import Qobj
 
 from qalma.meanfield.gibbs_partial_trace import (
     gibbs_exact_partial_trace,
@@ -18,6 +19,7 @@ from qalma.meanfield.variational import variational_quadratic_mfa
 from qalma.model import SystemDescriptor
 from qalma.operators import Operator
 from qalma.operators.basic import LocalOperator
+from qalma.operators.block import as_operator
 from qalma.operators.quadratic import QuadraticFormOperator
 from qalma.operators.states.basic import DensityOperatorProtocol
 from qalma.operators.states.block import BlockDensityOperator
@@ -136,7 +138,16 @@ class RPAGibbsDensityOperator(GibbsDensityOperator):
     Parameters
     ----------
     k : Operator
-        The generator of the state.
+        The generator of the state, as an :class:`Operator` or a QuTiP
+        operator.
+    system : SystemDescriptor, optional
+        The system. If ``k`` is a QuTiP operator, its tensor factors are the
+        sites of ``system`` in their order. If ``k`` is an :class:`Operator`,
+        the system is ``k.system``, and ``system`` can only be that same
+        system: unlike in :class:`~qalma.operators.states.gibbs.GibbsDensityOperator`,
+        the RPA does not support embedding ``k`` in a larger system. As in
+        :class:`~qalma.operators.states.gibbs.GibbsDensityOperator`, it is the
+        second positional argument.
     prefactor : float, optional
         Normalization prefactor. The default is 1.
     normalized : bool, optional
@@ -173,14 +184,12 @@ class RPAGibbsDensityOperator(GibbsDensityOperator):
         subsystems: it is cheaper for large systems, but it includes the
         fluctuations of the subsystem itself fed back through the
         environment, which makes it less accurate close to instabilities.
-    system : SystemDescriptor | None
-        the system associated to the state. If not None, must coincide with
-        the system of the operator.
     """
 
     def __init__(
         self,
         k: Operator,
+        system: SystemDescriptor | None = None,
         prefactor: float = 1.0,
         normalized: bool = False,
         meanfield=None,
@@ -192,11 +201,17 @@ class RPAGibbsDensityOperator(GibbsDensityOperator):
         hybrid_options: Optional[dict] = None,
         zero_rtol: float = _ZERO_MODE_RTOL,
         environment: str = "isolated",
-        system: SystemDescriptor | None = None,
     ):
-        assert system is None or k.system is system
+        if isinstance(k, Qobj):
+            k, system = as_operator(k, system)
+        elif system is not None and system is not k.system:
+            raise ValueError(
+                "`system` must be the system of `k`: the RPA does not support "
+                "embedding `k` in a larger system, unlike GibbsDensityOperator."
+            )
         super().__init__(
             k,
+            system=system,
             prefactor=prefactor,
             normalized=normalized,
             meanfield=meanfield,

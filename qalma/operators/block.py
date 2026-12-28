@@ -516,3 +516,31 @@ class BlockOperator(Operator):
             prefactor = reduce(lambda x, y: x * y, dims_other, prefactor)
         result = op_tr * prefactor
         return result
+
+
+def as_operator(
+    generator, system: Optional[SystemDescriptor] = None
+) -> Tuple[Operator, SystemDescriptor]:
+    """Return ``generator`` as a QALMA operator, and the system it belongs to.
+
+    ``system`` is optional and it is used only if ``generator`` is a QuTiP
+    operator, whose tensor factors are taken as the sites of ``system`` in
+    their order. If ``system`` is ``None``, a system is built from the
+    dimensions of ``generator``. If ``generator`` is already an
+    :class:`~qalma.operators.Operator`, ``system`` is ignored: the system is
+    the one of the operator.
+
+    Raises
+    ------
+    ValueError
+        If ``generator`` is a QuTiP operator that does not have one factor
+        for each site of ``system``.
+    """
+    if isinstance(generator, _Qobj):
+        if system is not None and len(generator.dims[0]) != len(system.sites):
+            raise ValueError(
+                f"the QuTiP operator has {len(generator.dims[0])} factors, "
+                f"but the system has {len(system.sites)} sites."
+            )
+        generator = BlockOperator(generator, system=system)
+    return generator, generator.system

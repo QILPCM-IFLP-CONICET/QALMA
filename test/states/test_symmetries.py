@@ -224,3 +224,14 @@ def test_positional_partial_is_not_classified_as_a_symmetry():
         "project_parity_like",
         {"op_name": "Sx"},
     )
+
+
+def test_gibbs_density_operator_accepts_qutip_generators():
+    """A QuTiP generator takes its sites from ``system`` (optional)."""
+    from qalma.model import build_spin_chain
+    from qalma.operators.states.gibbs import GibbsDensityOperator
+
+    system = build_spin_chain(3)
+    k_op = 0.7 * system.global_operator("Hamiltonian")
+    from_qutip = GibbsDensityOperator(k_op.to_qutip(tuple(system.sites)), system)
+    assert from_qutip.system is system
