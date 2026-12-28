@@ -272,3 +272,23 @@ def test_reproducibility_with_seed():
     assert (
         abs(f_a - f_b) < 1e-12
     ), f"Same seed produced different free energies: {f_a:.10f} vs {f_b:.10f}"
+
+
+def test_system_is_optional_and_only_used_for_qutip_generators():
+    """``system`` is the second argument, as in ``variational_mfa``. It is
+    used only if ``k`` is a QuTiP operator; otherwise it is ``k.system``."""
+    system = build_system("chain lattice", "spin", L=4)
+    k_op = 0.5 * system.global_operator("Hamiltonian")
+    default = symmetry_breaking_mfa(k_op, numfields=2, seed=1)
+    by_position = symmetry_breaking_mfa(k_op, system, numfields=2, seed=1)
+    other = build_system("chain lattice", "spin", L=2)
+    ignored = symmetry_breaking_mfa(k_op, other, numfields=2, seed=1)
+    k_qutip = k_op.to_qutip(tuple(system.sites))
+    from_qutip = symmetry_breaking_mfa(k_qutip, system, numfields=2, seed=1)
+    for sigma in (default, by_position, ignored, from_qutip):
+        assert sigma.system is system
+        assert compute_free_energy(sigma, k_op) == pytest.approx(
+            compute_free_energy(default, k_op)
+        )
+    with pytest.raises(ValueError):
+        symmetry_breaking_mfa(k_qutip, other, numfields=2)

@@ -221,8 +221,8 @@ def _local_spin_matrices(
             f"{op_names} are not valid local operator names for the site {site}."
         ) from exc
     s_x, s_y, s_z = gens
-    if np.linalg.norm(s_y @ s_z - s_z @ s_y - 1j * s_x) > 1e-8 * max(
-        1.0, np.linalg.norm(s_x)
+    if float(np.linalg.norm(s_y @ s_z - s_z @ s_y - 1j * s_x)) > 1e-8 * max(
+        1.0, float(np.linalg.norm(s_x))
     ):
         raise ValueError(f"The operators {op_names} do not satisfy [Sy, Sz]=i Sx.")
     return gens

@@ -31,6 +31,7 @@ import numpy as np
 
 from qalma.model import SystemDescriptor
 from qalma.operators import LocalOperator, Operator
+from qalma.operators.block import as_operator
 from qalma.operators.states import ProductDensityOperator
 
 from .variational import compute_free_energy, variational_quadratic_mfa
@@ -50,6 +51,7 @@ def _random_hermitian(d: int, rng: np.random.Generator) -> np.ndarray:
 
 def symmetry_breaking_mfa(
     k: Operator,
+    system: Optional[SystemDescriptor] = None,
     numfields: int = 6,
     epsilon: float = 1e-3,
     n_attempts: int = 1,
@@ -95,7 +97,14 @@ def symmetry_breaking_mfa(
     Parameters
     ----------
     k : Operator
-        The generator of the target Gibbs state, i.e. ``beta * H``.
+        The generator of the target Gibbs state, i.e. ``beta * H``, as an
+        :class:`Operator` or a QuTiP operator.
+    system : SystemDescriptor, optional
+        The system. It is used only if ``k`` is a QuTiP operator, whose tensor
+        factors are the sites of ``system`` in their order. If ``k`` is an
+        :class:`Operator`, ``system`` is ignored and the system is
+        ``k.system``. As in :func:`~qalma.meanfield.mfa.variational_mfa`, it
+        is the second positional argument.
     numfields : int, optional
         Number of auxiliary variational fields.  Forwarded to
         :func:`variational_quadratic_mfa` in all rounds.
@@ -169,7 +178,7 @@ def symmetry_breaking_mfa(
     ...     )  # doctest: +SKIP
     ...     sigma_prev = sigma  # doctest: +SKIP
     """
-    system: SystemDescriptor = k.system
+    k, system = as_operator(k, system)
     rng = np.random.default_rng(seed)
     sites = list(system.sites.keys())
 
