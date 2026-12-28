@@ -293,7 +293,7 @@ def test_gibbs_dense_cache_matches_the_uncomputed_state(monkeypatch, block_index
     state, _ = _chain_gibbs()
     block = _blocks(sorted(state.system.sites))[block_index]
     with monkeypatch.context() as ctx:
-        ctx.setattr(settings, "MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE", 0)
+        ctx.setattr(settings, "DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE", 0)
         reference_state, _ = _chain_gibbs()
         reference = reference_state.to_qutip(block)
         assert reference_state._dense_cache is None  # pylint: disable=W0212
@@ -353,8 +353,8 @@ def test_gibbs_dense_cache_is_recomputed_when_the_generator_changes():
 
 def test_gibbs_dense_cache_is_not_used_above_the_threshold(monkeypatch):
     """The states of more sites than
-    ``settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` do not keep their matrix."""
-    monkeypatch.setattr(settings, "MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE", 3)
+    ``settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` do not keep their matrix."""
+    monkeypatch.setattr(settings, "DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE", 3)
     state, _ = _chain_gibbs(4)
     result = state.to_qutip()
     assert state._dense_cache is None  # pylint: disable=W0212

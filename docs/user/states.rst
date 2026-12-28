@@ -101,7 +101,7 @@ trace of a large system uses the self-consistent mean-field Gibbs
 approximation (:doc:`/api/meanfield`), and returns a state that can be
 evaluated with ``expect``. Reductions that involve at most
 ``max_exact_sites`` sites (by default
-``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE``) are computed exactly;
+``qalma.settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE``) are computed exactly;
 ``max_exact_sites=0`` always uses the approximation. Reductions beyond mean
 field are provided by :class:`~qalma.meanfield.rpa.RPAGibbsDensityOperator`
 (see :doc:`rpa`).
