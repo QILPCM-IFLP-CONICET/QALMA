@@ -1011,3 +1011,24 @@ def test_hybrid_zero_modes_with_classical_modes_is_rejected():
         assert "classical" in str(error)
     else:
         raise AssertionError("A ValueError was expected")
+
+
+def test_constructor_signature_matches_gibbs_density_operator():
+    """``system`` is optional and the second positional argument, as in the
+    parent class. It only matters if ``k`` is a QuTiP operator."""
+    system = build_spin_chain(4)
+    k_op = 0.5 * system.global_operator("Hamiltonian")
+    assert RPAGibbsDensityOperator(k_op, system).system is system
+    assert RPAGibbsDensityOperator(k_op).system is system
+    # With an Operator, ``system`` can only be the system of ``k``.
+    with pytest.raises(ValueError):
+        RPAGibbsDensityOperator(k_op, build_spin_chain(2))
+    state = RPAGibbsDensityOperator(k_op, system, prefactor=2.0, normalized=True)
+    assert state.prefactor == 2.0 and state.normalized
+    # With a QuTiP operator, the factors are the sites of ``system``.
+    k_qutip = k_op.to_qutip(tuple(system.sites))
+    from_qutip = RPAGibbsDensityOperator(k_qutip, system)
+    assert from_qutip.system is system
+    assert from_qutip.rpa_free_energy().total == pytest.approx(
+        RPAGibbsDensityOperator(k_op).rpa_free_energy().total
+    )

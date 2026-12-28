@@ -36,9 +36,13 @@ def variational_mfa(
     Parameters
     ----------
     k : Operator
-        The generator of the Gibbs state, i.e. ``beta * H``.
+        The generator of the Gibbs state, i.e. ``beta * H``, as an
+        :class:`Operator` or a QuTiP operator.
     system : SystemDescriptor, optional
-        The system. The default is ``k.system``.
+        The system. It is used only if ``k`` is a QuTiP operator, whose tensor
+        factors are the sites of ``system`` in their order. If ``k`` is an
+        :class:`Operator`, ``system`` is ignored and the system is
+        ``k.system``.
     numfields : int, optional
         Number of auxiliary fields. The default is 6.
     n_attempts : int, optional
@@ -61,12 +65,9 @@ def variational_mfa(
     ProductDensityOperator
         The best variational product state found.
     """
-    if system is None:
-        system = k.system
-    if system is None:
-        raise ValueError("`system` is required when `k` has no system.")
     return symmetry_breaking_mfa(
         k,
+        system,
         numfields=numfields,
         n_attempts=n_attempts,
         sigma_ref=sigma_ref,

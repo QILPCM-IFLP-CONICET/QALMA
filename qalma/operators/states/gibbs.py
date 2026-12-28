@@ -18,6 +18,7 @@ from qalma.operators.basic import (
     LocalOperator,
     Operator,
 )
+from qalma.operators.block import as_operator
 from qalma.operators.product import (
     ScalarOperator,
 )
@@ -44,11 +45,16 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
 
     Parameters
     ----------
-    k : Operator
+    k : Operator or qutip.Qobj
         The generator operator :math:`K`. The Gibbs state is
         :math:`\rho \propto e^{-K}`.
     system : SystemDescriptor or None, optional
-        Descriptor of the full lattice system. Defaults to ``k.system``.
+        Descriptor of the full lattice system. If ``k`` is a QuTiP operator,
+        its tensor factors are the sites of ``system`` in their order (if it
+        is ``None``, a system is built from the dimensions of ``k``). If ``k``
+        is an :class:`Operator`, ``system`` defaults to ``k.system``, and it
+        can be a larger system where the sites not acted by ``k`` are in the
+        identity state.
     prefactor : float, optional
         Positive scalar weight :math:`\lambda`. Default is ``1.0``.
     normalized : bool, optional
@@ -112,6 +118,8 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
         meanfield=None,
         symmetry_projections: Tuple[Callable, ...] = tuple(),
     ):
+        if isinstance(k, Qobj):
+            k, system = as_operator(k, system)
         if symmetry_projections:
             # pylint: disable=import-outside-toplevel
             from qalma.projections.symmetries import _check_symmetry_projections
