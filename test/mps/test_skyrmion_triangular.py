@@ -5,7 +5,7 @@ The model is the spin-1/2 Heisenberg antiferromagnet on the triangular lattice
 with in-plane Dzyaloshinskii-Moriya interaction (DMI) in a perpendicular field,
 as in Eq. (2) of I. Corte, F. Holik, L. Rebón and F. A. Gómez Albarracín,
 "Quantum skyrmions in the antiferromagnetic triangular lattice",
-`arXiv:2601.18737 <https://arxiv.org/abs/2601.18737>`_ (2026):
+`Phys. Rev. B 114, 204406`_ (2026):
 
 .. math::
 
