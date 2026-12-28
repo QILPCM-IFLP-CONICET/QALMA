@@ -38,8 +38,11 @@ Basic usage
 
 .. code-block:: python
 
+   from qalma import build_system
    from qalma.meanfield import variational_quadratic_mfa, compute_free_energy
 
+   system = build_system("open chain lattice", "spin", L=8)
+   ham = system.global_operator("Hamiltonian")
    beta = 2.0
 
    # Plain self-consistent solution (numfields=0)
@@ -183,7 +186,13 @@ When the exact free energy :math:`F_{\rm exact} = -\log Z` is available
 
 .. code-block:: python
 
-   # exact_f_exact = -log Tr[exp(-beta*H)], computed by full diagonalisation
+   import numpy as np
+   from scipy.special import logsumexp
+
+   # -log Tr[exp(-beta*H)], by full diagonalisation
+   energies = (beta * ham).to_qutip().eigenenergies()
+   exact_f_exact = -logsumexp(-energies)
+
    tscore, mean_F, var_F = compute_t_score(sigma, beta * ham, exact_f_exact)
 
 The argument ``exact_f_exact`` must be in the same units as ``beta * ham``,
@@ -285,7 +294,13 @@ density matrix:
 
 .. code-block:: python
 
+   from qalma import build_system
+   from qalma.meanfield import variational_mfa
    from qalma.projections import su2_restored_statistics, su2_orbit_scale
+
+   system = build_system("open chain lattice", "spin", L=10)
+   ham = system.global_operator("Hamiltonian")
+   beta, system_size = 2.0, len(system.sites)
 
    sigma = variational_mfa(beta * ham)
    stats = su2_restored_statistics(sigma, beta * ham)

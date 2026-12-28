@@ -21,7 +21,9 @@ __all__ = [
 
 
 def convex_fit_derivative(
-    data: List[Tuple[float, float]], convexity: float = -1.0
+    data: List[Tuple[float, float]],
+    convexity: float = -1.0,
+    prefactor: float | None = None,
 ) -> List[float]:
     """Fit a convex (or concave) spline and return its first derivative.
 
@@ -38,6 +40,10 @@ def convex_fit_derivative(
         second derivative is non-negative), and ``-1.`` assumes a concave
         function (the second derivative is non-positive). By default,
         ``-1.``.
+    prefactor: float, optional
+        If given, a prefactor that multiplies the derivative. Typically,
+        `prefactor=-beta` converts the derivatives into expectation
+        values.
 
     Returns
     -------
@@ -139,6 +145,10 @@ def convex_fit_derivative(
     # 6. Evaluate the first derivative
     spline_deriv1_func = convex_spline_func.derivative(nu=1)
     deriv_values_at_original_x = spline_deriv1_func(x)
+
+    # 7. Multiply by the prefactor, if given:
+    if prefactor is not None:
+        deriv_values_at_original_x *= prefactor
 
     # The spline was evaluated over the sorted x. Restore the order of the input.
     result = np.empty_like(deriv_values_at_original_x)

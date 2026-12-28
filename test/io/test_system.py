@@ -114,8 +114,8 @@ def test_system_is_plain_data(tmp_path):
 
 
 def test_custom_parameters_must_be_data(tmp_path):
-    system = build_system_from_dims({"a": 2})
-    system.spec["parms"]["callback"] = len
+    with pytest.warns(UserWarning, match="callback"):
+        system = build_system_from_dims({"a": 2}).with_parms(callback=len)
     with h5py.File(tmp_path / "system.h5", "w") as h5file:
         with pytest.raises(TypeError, match="cannot be stored as JSON"):
             write_system(h5file.create_group("system"), system)

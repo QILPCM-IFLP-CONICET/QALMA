@@ -83,12 +83,41 @@ instance, a crafted file) is reported when its operator is first requested,
 and not when the system is loaded. An operator that cannot be evaluated is
 remembered, and ``global_operator`` returns ``None`` for it.
 
+Parameters and parameter sweeps
++++++++++++++++++++++++++++++++
+
+The parameters of a system (couplings, fields...) are read-only:
+``system.spec["parms"]`` raises ``TypeError`` if it is modified. The operators
+that a system builds are kept in its caches, so a change in place would leave
+them with the previous values. To work with other values, build a new system
+with :meth:`~qalma.model.SystemDescriptor.with_parms`, which leaves the
+original untouched::
+
+    system = build_system("open chain lattice", "spin", L=6, Jz=1.0, Jxy=1.0)
+    for jz in (0.0, 0.5, 1.0, 1.5):
+        swept = system.with_parms(Jz=jz)
+        ham = swept.global_operator("Hamiltonian")
+
+The new system shares the graph, the model and the local spaces, so creating
+it takes a few milliseconds; only the operators are evaluated again, when they
+are requested. The parameters that define the graph or the local spaces (the
+size of the lattice, the lattice constants, the spin of the sites) are fixed
+when they are built, and cannot be changed with ``with_parms``: call
+:func:`~qalma.model.build_system` again.
+
+Operators of different systems can be combined (for instance, the difference
+between the Hamiltonians at two values of a coupling); the result is
+associated with the system of the first operand.
+
 Subsystems
 ----------
 
 QALMA supports partial traces and reductions over subsystems. A subsystem
 is created with::
 
+    from qalma import build_system
+
+    system = build_system("open chain lattice", "spin", L=4)
     sub = system.subsystem(frozenset({"1[0]", "1[1]"}))
 
 which returns a new :class:`~qalma.model.SystemDescriptor` containing only
@@ -107,7 +136,10 @@ list available models and geometries::
 
 Custom parameters are passed via the ``parms`` dictionary::
 
-    model = model_from_alps_xml(name="Heisenberg", parms={"S": "1", "Jz": 1.0})
+    from qalma.alpsmodels import model_from_alps_xml
+    from qalma.geometry import graph_from_alps_xml
+
+    model = model_from_alps_xml(name="spin", parms={"local_S": "1", "Jz": 1.0})
     graph = graph_from_alps_xml(name="square lattice", parms={"L": 4, "W": 4})
 
 Site coordinates
@@ -196,6 +228,44 @@ block.
 ``build_system(..., qubit_split=True)`` forces the representation for any
 model whose sites are products of two-level quantum numbers (e.g. spin 1/2
 chains, as qubits without strings), and ``qubit_split=False`` disables it.
+
+.. _site_order:
+
+Order of the sites
+------------------
+
+The argument ``site_order`` of :func:`~qalma.model.build_system` sets the
+order of the nodes of the graph in ``system.sites``. This order fixes the
+Jordan-Wigner strings of the fermions, and the chain of the matrix product
+states (:doc:`mps_ground_state`). It takes the values:
+
+``"lattice"`` (default)
+   The order in which the lattice defines the nodes. The chain of the matrix
+   product states is then the natural order of the names.
+
+``"auto"``
+   An order in which the nodes linked by a bond are close to each other, also
+   used by default for the matrix product states.
+
+a list of node names
+   That order, also used by default for the matrix product states::
+
+      build_system("open square lattice", "fermion Hubbard", L=3, W=2,
+                   site_order=["1[0, 0]", "1[0, 1]", "1[1, 0]",
+                               "1[1, 1]", "1[2, 0]", "1[2, 1]"])
+
+The automatic order minimizes :math:`\sum_b c_b^2`, where :math:`c_b` is the
+number of bonds of the graph cut by the :math:`b`-th bond of the chain. The
+search starts from the spectral order of the graph and from the natural and
+lattice orders, and moves one node at a time while the cost decreases. It is a
+heuristic: the cost does not decide the accuracy of a DMRG, and the minimum
+is not warranted. It takes into account the bonds of the graph, but not the
+couplings of ``<PAIRTERM>``.
+
+The physics does not depend on the order. However, the Pauli strings that
+represent a fermionic operator do, and hence operators of two systems that
+order their fermionic sites differently cannot be combined: such an operation
+raises ``ValueError``.
 
 .. seealso::
 

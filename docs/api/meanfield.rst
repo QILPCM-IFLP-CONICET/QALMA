@@ -100,6 +100,8 @@ system gives the entropies and negativities of the bosonic RPA state
 
 .. autofunction:: qalma.meanfield.rpa.rpa_structure.build_rpa_boson_system
 
+.. autodata:: qalma.meanfield.rpa.environment.ENVIRONMENTS
+
 .. autofunction:: qalma.meanfield.rpa.environment.rpa_zero_modes
 
 .. autofunction:: qalma.meanfield.rpa.environment.environment_modes

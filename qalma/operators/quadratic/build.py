@@ -679,7 +679,7 @@ def build_quadratic_form_from_operator(
     # For non-hermitian, convert the hermitian
     # and the anti-hermitian parts, and sum both.
     if not isherm:
-        return sum(
+        terms_ah = [
             build_quadratic_form_from_operator(
                 op,
                 simplify=True,
@@ -694,7 +694,8 @@ def build_quadratic_form_from_operator(
                 (operator.hermitian_part(), 1.0, sort_fn),
                 ((operator * (-1j)).hermitian_part(), 1.0j, sort_imag_fn),
             )
-        )
+        ]
+        return sum(terms_ah, np.zeros_like(terms_ah[0]))
 
     # Process hermitian operators
     # Classify terms

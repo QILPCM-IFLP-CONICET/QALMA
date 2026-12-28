@@ -85,6 +85,24 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
     # the generator ``k``. It is used only while ``self.k`` is that object.
     _dense_cache: Optional[Tuple[Operator, Qobj]] = None
 
+    def __init_subclass__(cls, **kwargs):
+        """Register the arithmetic of the Gibbs states for each subclass.
+
+        The dispatch of the arithmetic of the operators is done on the exact
+        type of the operands, so a subclass needs its own entries. Here they
+        are copied from the ones of :class:`GibbsDensityOperator`, and the
+        product with a positive number is made to keep the type of the state
+        (see :meth:`DensityOperatorMixin._with_prefactor`).
+        """
+        super().__init_subclass__(**kwargs)
+        # pylint: disable=import-outside-toplevel
+        # The handlers are registered in a module that imports this one.
+        from qalma.operators.states.register_ops._gibbs import (
+            _inherit_gibbs_arithmetic,
+        )
+
+        _inherit_gibbs_arithmetic(cls)
+
     def __init__(
         self,
         k: Operator,
@@ -122,38 +140,6 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
         self.system = system if system is not None else k.system
         self._meanfield = meanfield
 
-    def _with_prefactor(self, prefactor: complex) -> "GibbsDensityOperator":
-        """Return a copy of this state with another ``prefactor``.
-
-        The copy keeps the normalization state of ``self``: if the generator
-        was already shifted by ``log Z``, the free energy and the dense
-        matrix are inherited. Otherwise, the copy normalizes itself the first
-        time that it is needed.
-
-        Parameters
-        ----------
-        prefactor : complex
-            The (positive) prefactor of the new state.
-
-        Returns
-        -------
-        GibbsDensityOperator
-            The new state, that shares the generator with ``self``.
-
-        """
-        result = GibbsDensityOperator(
-            self.k,
-            self.system,
-            prefactor=prefactor,
-            normalized=self.normalized,
-            meanfield=self._meanfield,
-            symmetry_projections=self.symmetry_projections,
-        )
-        result.f_global = self.f_global
-        result._free_energy = self._free_energy  # pylint: disable=protected-access
-        result._dense_cache = self._dense_cache  # pylint: disable=protected-access
-        return result
-
     def __neg__(self):
         """Return the negation of the operator's QuTiP representation."""
         return -(self.to_qutip_operator())
@@ -186,6 +172,8 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
             If ``operand`` is neither a scalar nor an :class:`Operator`.
 
         """
+        if isinstance(operand, (int, float)) and operand > 0:
+            return self._with_prefactor(self.prefactor / operand)
         if isinstance(operand, (int, float, complex)):
             return GibbsDensityOperator(
                 self.k,
@@ -778,3 +766,34 @@ class GibbsProductDensityOperator(DensityOperatorMixin, Operator):
         """
         check_block_sites(self.system, block)
         return self.to_product_state().to_qutip(block)
+
+    def variational_free_energy(self, ham: Operator) -> float:
+        r"""Compute the variational free energy of ``ham`` under this state.
+
+        Overrides the base-class implementation with an analytic shortcut:
+        after normalization :math:`\mathrm{Tr}(e^{-K}) = 1`, so
+        :math:`\log\rho = -K` exactly and
+
+        .. math::
+
+            F_{\rm var}[\rho, H]
+                = \mathrm{Tr}[\rho\,(H + \log\rho)]
+                = \mathrm{Tr}[\rho\,(H - K)].
+
+        This avoids building the explicit :math:`H + \log\rho` operator.
+
+        Parameters
+        ----------
+        ham : Operator
+            The generator :math:`H` of the target Gibbs state.
+
+        Returns
+        -------
+        float
+            :math:`\mathrm{Tr}[\rho\,(H - K)]`.
+
+        """
+        k_by_site_qutip = (k.to_qutip((site,)) for site, k in self.k_by_site.items())
+        local_states = ((local_k, (-local_k).expm()) for local_k in k_by_site_qutip)
+        local_entropy = sum((k * rho).tr() / rho.tr() for k, rho in local_states)
+        return float(np.real(cast(complex, self.expect(ham)))) - local_entropy

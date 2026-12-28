@@ -14,16 +14,19 @@ corresponding dimensions as values.
 ``build_spin_chain`` is a short-cut to build a spin chain lattice.
 """
 
+import copy
 import itertools
 import logging
 import pickle
 import re
 import warnings
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple, Union
 
 import numpy as np
 import qutip  # type: ignore[import-untyped]
 
+from qalma._ewald import EwaldSummation
+from qalma._site_order import graph_weights, natural_sort, optimal_order
 from qalma.alpsmodels import ModelDescriptor, qutip_model_from_dims
 from qalma.geometry import GraphDescriptor
 from qalma.settings import LATTICE_LIB_FILE, MODEL_LIB_FILE
@@ -72,19 +75,52 @@ _RESERVED_NAMES = frozenset(
 )
 
 
-def _site_positions(graph: GraphDescriptor) -> Dict[str, np.ndarray]:
-    """Positions of the sites as 3D vectors, to evaluate long-range terms."""
+def _period_vectors(graph: GraphDescriptor) -> np.ndarray:
+    """Translations, as rows of 3D vectors, that leave a periodic graph invariant."""
     lattice = graph.lattice
+    periods = []
     if lattice is not None:
         if "boundary" not in lattice:
             raise ValueError(
                 "The graph does not record its boundary conditions: build it again."
             )
-        if "periodic" in lattice["boundary"]:
-            raise NotImplementedError(
-                "Long-range terms are not implemented for periodic boundary "
-                "conditions."
-            )
+        for vector, extent, boundary in zip(
+            lattice.get("basis", ()), lattice["extents"], lattice["boundary"]
+        ):
+            if boundary == "periodic":
+                period = np.zeros(3)
+                period[: len(vector)] = vector
+                periods.append(extent * period)
+        if len(periods) != lattice["boundary"].count("periodic"):
+            raise ValueError("The periodic directions of the lattice have no basis.")
+    return np.array(periods).reshape(-1, 3)
+
+
+def _minimal_images(delta: np.ndarray, periods: np.ndarray) -> List[np.ndarray]:
+    """The shortest displacements among ``delta`` plus integer combinations of periods.
+
+    There is more than one when several periodic images are at the same distance.
+    """
+    if not periods.size:
+        return [delta]
+    dual = np.linalg.pinv(periods)
+    delta = delta - np.round(delta @ dual) @ periods
+    # An image n not longer than delta satisfies |n . periods| <= 2 |delta|,
+    # which bounds each component of n, also for oblique cells.
+    bounds = np.floor(
+        2 * np.linalg.norm(delta) * np.linalg.norm(dual, axis=0) + 1e-8
+    ).astype(int)
+    images = [
+        delta + np.array(shift) @ periods
+        for shift in itertools.product(*(range(-b, b + 1) for b in bounds))
+    ]
+    lengths = [np.linalg.norm(image) for image in images]
+    limit = min(lengths) * (1 + 1e-8)
+    return [image for image, length in zip(images, lengths) if length <= limit]
+
+
+def _site_positions(graph: GraphDescriptor) -> Dict[str, np.ndarray]:
+    """Positions of the sites as 3D vectors, to evaluate long-range terms."""
     positions = {}
     for name, attr in graph.nodes.items():
         coords = attr.get("coords")
@@ -308,6 +344,33 @@ def _rest_site_basis(rest, rest_values, parent_basis) -> dict:
     }
 
 
+class _ReadOnlyParameters(dict):
+    """The parameters of a system: a ``dict`` that cannot be modified.
+
+    The operators that a system builds (and caches) depend on its parameters,
+    so changing them in place would leave stale operators in the caches and
+    operators that report a system whose parameters are not the ones they were
+    built with. To work with other values, use
+    :meth:`SystemDescriptor.with_parms`.
+
+    ``copy()`` returns an ordinary, modifiable ``dict``.
+    """
+
+    def _read_only(self, *args, **kwargs):
+        raise TypeError(
+            "The parameters of a SystemDescriptor are read-only. "
+            "Use ``system.with_parms(...)`` to get a system with other values."
+        )
+
+    __setitem__ = __delitem__ = __ior__ = _read_only
+    clear = pop = popitem = setdefault = update = _read_only
+
+    def __reduce__(self):
+        # The default reduction of a ``dict`` subclass fills it with
+        # ``__setitem__``.
+        return (_ReadOnlyParameters, (dict(self),))
+
+
 class _GlobalOperators(dict):
     """Cache of the global operators of a system, which loads them on demand.
 
@@ -376,6 +439,8 @@ class SystemDescriptor:
     _subsystems_cache: dict
     # Jordan-Wigner string of each qubit, as (code, sign); built on demand.
     _jw_strings: Optional[Dict[str, Tuple[int, float]]]
+    # Order of the sites of the system a subsystem was taken from.
+    _root_order: Tuple[str, ...]
     dimensions: dict
     name: str
     sites: dict
@@ -415,7 +480,11 @@ class SystemDescriptor:
             model_parms.update(parms)
             parms = model_parms
 
-        self.spec = {"graph": graph, "model": model, "parms": parms}
+        self.spec = {
+            "graph": graph,
+            "model": model,
+            "parms": _ReadOnlyParameters(parms),
+        }
         self.name = f"{self.spec['model'].name} on {self.spec['graph'].name}"
         site_basis = model.site_basis
         try:
@@ -532,7 +601,24 @@ class SystemDescriptor:
             if descr != other.sites[site]:
                 return False
 
-        return True
+        return self._same_fermion_order(other)
+
+    def _same_fermion_order(self, other) -> bool:
+        """Check that the fermionic qubits of both systems have the same order.
+
+        The order fixes the Jordan-Wigner strings: operators defined with
+        different orders cannot be combined.
+        """
+        if not getattr(self, "qubit_representation", False):
+            return True
+        other_sites = other.sites
+        common = [
+            name
+            for name, basis in self.sites.items()
+            if basis.get("fermionic", False) and name in other_sites
+        ]
+        common_set = set(common)
+        return common == [name for name in other_sites if name in common_set]
 
     def __repr__(self):
         """Build repr str."""
@@ -584,6 +670,10 @@ class SystemDescriptor:
                     state_dict["physical_sites"], state_dict.get("qubit_split", None)
                 )
             state_dict["_site_splits"] = layout or {}
+        # Systems pickled before the parameters became read-only.
+        spec = state_dict["spec"]
+        if not isinstance(spec["parms"], _ReadOnlyParameters):
+            spec["parms"] = _ReadOnlyParameters(spec["parms"])
         state_dict["_jw_strings"] = None
         state_dict["operators"] = {
             "site_operators": {},
@@ -594,6 +684,77 @@ class SystemDescriptor:
         state_dict["_constraints_loaded"] = False
         state_dict["_unavailable_global_ops"] = set()
         self.__dict__.update(state_dict)
+
+    def with_parms(self, changes: Optional[dict] = None, /, **kwargs):
+        """Return a copy of the system with other values of some parameters.
+
+        The parameters of a system are read-only: the operators that it
+        builds depend on them, and it keeps them in caches. To explore a range
+        of values (a parameter sweep), build a new system for each one::
+
+            for coupling in (0.5, 1.0, 1.5):
+                hamiltonian = system.with_parms(Jz=coupling).global_operator(
+                    "Hamiltonian"
+                )
+
+        The new system shares the graph, the model and the local spaces with
+        this one, so it is cheap to build; its operators are evaluated when
+        they are requested. The original system is not modified.
+
+        Parameters
+        ----------
+        changes : dict, optional
+            Parameters to change, as a dictionary. It is useful for names that
+            are not valid keyword arguments.
+        **kwargs
+            Parameters to change. They take precedence over ``changes``.
+
+        Returns
+        -------
+        SystemDescriptor
+            A system with the same graph, model and sites, and the parameters
+            of this one updated with the given values.
+
+        Notes
+        -----
+        The graph and the local spaces of the model are built when the system
+        is created, so the parameters that define them (the size of the
+        lattice, the lattice constants, the spin of the sites...) cannot be
+        changed with this method: their values would be updated, but the graph
+        and the sites would not. Build a new system with
+        :func:`~qalma.model.build_system` to change them.
+
+        A name that is not a parameter of the system is added to them, with a
+        warning, since it is often a misspelled name.
+
+        The parameters of the system are ``system.spec["parms"]``. The graph
+        and the model keep, as information, the values with which they were
+        built, and the operators do not depend on them; because of that, the
+        new system is not ``==`` to one built from scratch with the same
+        parameters, although both build the same operators.
+        """
+        new_parms = dict(changes) if changes else {}
+        new_parms.update(kwargs)
+        current = self.spec["parms"]
+        unknown = sorted(name for name in new_parms if name not in current)
+        if unknown:
+            warnings.warn(
+                f"{unknown} are not parameters of the system {self.name!r}.",
+                stacklevel=2,
+            )
+        parms = dict(current)
+        parms.update(new_parms)
+        result = SystemDescriptor(
+            self.spec["graph"],
+            self.spec["model"],
+            parms,
+            sites=dict(self.sites),
+            qubit_split=self.qubit_split,
+        )
+        root_order = self.__dict__.get("_root_order")
+        if root_order is not None:
+            result._root_order = root_order
+        return result
 
     def subsystem(self, sites: frozenset):
         """Build a subsystem including the sites listed in sites."""
@@ -629,11 +790,13 @@ class SystemDescriptor:
                 _load_operators=False,
                 qubit_split=self.qubit_split,
             )
+            result._root_order = self._root_sites
             return self._subsystems_cache.setdefault(sites, result)
         graph = self.spec["graph"].subgraph(sites)
         result = SystemDescriptor(
             graph, model, parms, _load_operators=False, qubit_split=self.qubit_split
         )
+        result._root_order = self._root_sites
         return self._subsystems_cache.setdefault(sites, result)
 
     def _load_site_operators(self):
@@ -739,10 +902,21 @@ class SystemDescriptor:
             )
         return False
 
+    @property
+    def _root_sites(self) -> Tuple[str, ...]:
+        """Sites of the system this one is a subsystem of (or its own)."""
+        return self.__dict__.get("_root_order") or tuple(self.sites)
+
     def union(self, system):
         """Return a SystemDescritor containing system and self."""
         if system is None or system is self:
             return self
+        if not self._same_fermion_order(system):
+            raise ValueError(
+                "The systems order their fermionic sites in different ways, so "
+                "their Jordan-Wigner strings are not compatible. Build both with "
+                "the same ``site_order``."
+            )
         if all(site in self.sites for site in system.sites):
             return self
         if all(site in system.sites for site in self.sites):
@@ -756,10 +930,26 @@ class SystemDescriptor:
         union_graph = self.spec["graph"] + system.spec["graph"]
         sites = self.sites.copy()
         sites.update(system.sites)
+        # Subsystems of the same system are joined in the order they have
+        # there, so the Jordan-Wigner strings are preserved.
+        root = self._root_sites
+        if root == system._root_sites:
+            sites = {name: sites[name] for name in root if name in sites}
+            parents = self.qubit_parent if self.qubit_representation else {}
+            parents = {
+                **parents,
+                **(system.qubit_parent if system.qubit_representation else {}),
+            }
+            union_graph.nodes = {
+                node: union_graph.nodes[node]
+                for node in dict.fromkeys(parents.get(name, name) for name in sites)
+            }
         # raise NotImplementedError("Union of disjoint systems are not implemented.")
         result = SystemDescriptor(
             union_graph, model, parms, sites, qubit_split=self.qubit_split
         )
+        if root == system._root_sites:
+            result._root_order = root
         result._subsystems_cache[frozenset(self.sites)] = self
         result._subsystems_cache[frozenset(system.sites)] = system
 
@@ -1408,12 +1598,12 @@ class SystemDescriptor:
         The expression is evaluated once for each unordered pair of sites of
         the required types, with the variables ``r``, ``dx``, ``dy``, ``dz``,
         ``nx``, ``ny`` and ``nz`` of the displacement from the source to the
-        target, and the site parameters of both.
+        target, and the site parameters of both. Along periodic directions the
+        displacement is the one to the closest image of the target (flat torus);
+        if several images are at the same distance, the term is their average.
 
         Raises
         ------
-        NotImplementedError
-            If the lattice has periodic boundary conditions.
         ValueError
             If the positions of the sites are not defined, the expression
             cannot be evaluated, or it is not invariant under the exchange of
@@ -1423,7 +1613,28 @@ class SystemDescriptor:
         from qalma.operators import ScalarOperator, SumOperator
         from qalma.operators.coupling import dense_block
 
+        convention = term_spec.get("periodic") or "minimum-image"
+        if convention not in ("minimum-image", "ewald"):
+            raise ValueError(f"Unknown periodic convention <<{convention}>>.")
+        kernel = term_spec.get("kernel")
+        ewald = None
+        if convention == "ewald":
+            if kernel not in ("coulomb", "dipolar"):
+                raise ValueError(
+                    'periodic="ewald" requires kernel="coulomb" or kernel="dipolar".'
+                )
+            if term_spec.get("rmax") is not None:
+                raise ValueError('periodic="ewald" cannot be combined with rmax.')
+            surface = term_spec.get("surface")
+            if surface is not None and kernel != "dipolar":
+                raise ValueError(
+                    'The attribute surface only applies to kernel="dipolar".'
+                )
+            ewald = EwaldSummation(_period_vectors(graph), surface or "tinfoil")
+        elif kernel is not None or term_spec.get("surface") is not None:
+            raise ValueError('kernel and surface require periodic="ewald".')
         positions = _site_positions(graph)
+        periods = _period_vectors(graph)
         t_parm = dict(term_spec.get("parms", {}))
         t_parm.update(parms or {})
         t_parm = _reduce_parameters(t_parm)
@@ -1468,16 +1679,10 @@ class SystemDescriptor:
                 values[name] = value
             return values
 
-        def evaluate(src, dst, delta, src_values, dst_values):
-            """Evaluate the term for the source ``src`` and the target ``dst``."""
-            distance = float(np.linalg.norm(delta))
-            if distance == 0:
-                raise ValueError(f"The sites {src} and {dst} are at the same place.")
+        def evaluate_with(src, dst, variables, src_values, dst_values):
+            """Evaluate the expression with the given ``r``, ``d*`` and ``n*``."""
             pair_parm = dict(t_parm)
-            pair_parm["r"] = distance
-            for axis, component in zip("xyz", delta):
-                pair_parm[f"d{axis}"] = float(component)
-                pair_parm[f"n{axis}"] = float(component) / distance
+            pair_parm.update(variables)
             for suffix, values in (("src", src_values), ("dst", dst_values)):
                 pair_parm.update(
                     {f"{name}__{suffix}": val for name, val in values.items()}
@@ -1492,6 +1697,91 @@ class SystemDescriptor:
             if isinstance(result, (int, float, complex, np.number)):
                 return ScalarOperator(result, self)
             return result
+
+        def evaluate(src, dst, delta, src_values, dst_values):
+            """Evaluate the term for the source ``src`` and the target ``dst``."""
+            distance = float(np.linalg.norm(delta))
+            if distance == 0:
+                raise ValueError(f"The sites {src} and {dst} are at the same place.")
+            variables = {"r": distance}
+            for axis, component in zip("xyz", delta):
+                variables[f"d{axis}"] = float(component)
+                variables[f"n{axis}"] = float(component) / distance
+            return evaluate_with(src, dst, variables, src_values, dst_values)
+
+        def probe(src, dst, src_values, dst_values, distance, direction):
+            """Evaluate at ``r=distance`` with the vector ``n=direction``."""
+            variables = {"r": distance}
+            for axis, component in zip("xyz", direction):
+                variables[f"n{axis}"] = float(component)
+                variables[f"d{axis}"] = float(component) * distance
+            return evaluate_with(src, dst, variables, src_values, dst_values)
+
+        def lattice_sum(src, dst, phi, tensor, src_values, dst_values):
+            """Operator of the term with the kernel replaced by its lattice sum."""
+            args = (src, dst, src_values, dst_values)
+            zero = np.zeros(3)
+            base = probe(*args, 1.0, zero)
+            if kernel == "coulomb":
+                return base * phi
+            axes = np.eye(3)
+            diag = [(base - probe(*args, 1.0, axes[a])) * (1 / 3) for a in range(3)]
+            result = None
+            for a in range(3):
+                piece = diag[a] * (-tensor[a, a])
+                result = piece if result is None else result + piece
+            for a, b in ((0, 1), (0, 2), (1, 2)):
+                cross = (base - probe(*args, 1.0, axes[a] + axes[b])) * (1 / 3)
+                cross = cross - diag[a] - diag[b]
+                result = result + cross * (-tensor[a, b])
+            return result
+
+        def check_lattice_kernel(src, dst, src_values, dst_values):
+            """Check that the expression has the form of the ``kernel``."""
+            block = self.site_qubits[src] + self.site_qubits[dst]
+            args = (src, dst, src_values, dst_values)
+
+            def matrix(operator):
+                return operator.to_qutip(block).full()
+
+            direction = np.array([0.3, -0.4, 0.5])
+            at_one = matrix(probe(*args, 1.0, direction))
+            scale = max(1.0, np.abs(at_one).max())
+            power = 1 if kernel == "coulomb" else 3
+            at_two = matrix(probe(*args, 2.0, direction))
+            error = np.abs(at_two * 2**power - at_one).max()
+            if kernel == "coulomb":
+                error = max(
+                    error,
+                    np.abs(matrix(probe(*args, 1.0, np.zeros(3))) - at_one).max(),
+                )
+            else:
+                axes = np.eye(3)
+                base = matrix(probe(*args, 1.0, np.zeros(3)))
+                diag = [
+                    (base - matrix(probe(*args, 1.0, axes[a]))) / 3 for a in range(3)
+                ]
+                rebuilt = base - 3 * sum(direction[a] ** 2 * diag[a] for a in range(3))
+                for a, b in ((0, 1), (0, 2), (1, 2)):
+                    cross = (base - matrix(probe(*args, 1.0, axes[a] + axes[b]))) / 3
+                    rebuilt = rebuilt - 3 * direction[a] * direction[b] * (
+                        cross - diag[a] - diag[b]
+                    )
+                error = max(
+                    error,
+                    np.abs(rebuilt - at_one).max(),
+                    np.abs(base - sum(diag)).max(),
+                )
+            if error > 1e-9 * scale:
+                shape = (
+                    "c/r"
+                    if kernel == "coulomb"
+                    else "(A - 3 (n.K.n))/r^3 with A the trace of K"
+                )
+                raise ValueError(
+                    f"Pair term <<{expr}>> does not have the form {shape} of "
+                    f'kernel="{kernel}".'
+                )
 
         def check_exchange_symmetry(src, dst):
             """Compare the term with the one with the two sites exchanged.
@@ -1532,8 +1822,19 @@ class SystemDescriptor:
                 if types not in checked:
                     check_exchange_symmetry(src, dst)
                     checked.add(types)
-            delta = positions[dst] - positions[src]
-            if rmax is not None and np.linalg.norm(delta) > rmax * (1 + 1e-10):
+            if ewald is not None:
+                src_values, dst_values = site_values(src), site_values(dst)
+                types = ("kernel", graph.nodes[src]["type"], graph.nodes[dst]["type"])
+                if types not in checked:
+                    check_lattice_kernel(src, dst, src_values, dst_values)
+                    checked.add(types)
+                phi, tensor = ewald.pair(positions[dst] - positions[src])
+                term = lattice_sum(src, dst, phi, tensor, src_values, dst_values)
+                if term:
+                    terms.append(term.simplify())
+                continue
+            deltas = _minimal_images(positions[dst] - positions[src], periods)
+            if rmax is not None and np.linalg.norm(deltas[0]) > rmax * (1 + 1e-10):
                 continue
             term = evaluate(src, dst, delta, site_values(src), site_values(dst))
             if builder is not None and len(term.acts_over()) == 2:
@@ -1543,6 +1844,18 @@ class SystemDescriptor:
                 continue
             if term:
                 terms.append(term)
+
+        if ewald is not None:
+            # Interaction of every site with its own images
+            phi, tensor = ewald.self_image()
+            for node in graph.nodes:
+                if not (allowed(node, source_type) and allowed(node, target_type)):
+                    continue
+                values = site_values(node)
+                term = lattice_sum(node, node, phi, tensor, values, values)
+                term = (term * 0.5).simplify()
+                if term:
+                    terms.append(term)
 
         if not terms:
             return ScalarOperator(0.0, self)
@@ -1739,6 +2052,7 @@ def build_system(
     lattice_lib_file: str = LATTICE_LIB_FILE,
     qubit_split: Optional[bool] = None,
     geometry_name: str | None = None,
+    site_order: Union[str, Sequence[str]] = "lattice",
     **kwargs,
 ) -> SystemDescriptor:
     """Build a SystemDescriptor from a model and a lattice geometry.
@@ -1784,6 +2098,21 @@ def build_system(
         If None, the default behavior of :class:`SystemDescriptor` is
         used. In particular, fermionic models whose local Hilbert spaces
         admit such a decomposition are represented using qubits.
+
+    site_order : str or sequence of str, default="lattice"
+        Order of the nodes of the graph, which fixes the order of the
+        Jordan-Wigner strings of the fermions.
+
+        * ``"lattice"``: the order in which the graph defines them. The chain
+          of the matrix product states uses, by default, the natural order of
+          the names.
+        * ``"auto"``: an order in which the nodes linked by a bond are close
+          to each other (spectral order of the graph, improved by moving one
+          node at a time).
+        * a sequence with all the node names, in the desired order.
+
+        With ``"auto"`` or an explicit sequence, the same order is used by
+        default for the chain of the matrix product states.
 
     **kwargs
         Additional model and geometry parameters. These are passed to
@@ -1831,7 +2160,41 @@ def build_system(
         raise ValueError(
             f"``graph`` attribute must be a str or a GraphDescriptor. Got {type(graph)}."
         )
+    graph_spec = _order_graph(graph_spec, site_order)
     return SystemDescriptor(graph_spec, model, parms, qubit_split=qubit_split)
+
+
+def _order_graph(
+    graph: GraphDescriptor, site_order: Union[str, Sequence[str]]
+) -> GraphDescriptor:
+    """Return ``graph`` with its nodes in the order given by ``site_order``."""
+    if isinstance(site_order, str) and site_order == "lattice":
+        return graph
+    nodes = list(graph.nodes)
+    if isinstance(site_order, str):
+        if site_order != "auto":
+            raise ValueError(
+                "site_order must be 'lattice', 'auto' or a sequence of node "
+                f"names. Got {site_order!r}."
+            )
+        weights = graph_weights(
+            nodes, (bond[:2] for bonds in graph.edges.values() for bond in bonds)
+        )
+        position = {node: pos for pos, node in enumerate(nodes)}
+        natural = [position[node] for node in natural_sort(nodes)]
+        order = optimal_order(weights, (natural, list(range(len(nodes)))))
+        names = [nodes[pos] for pos in order]
+    else:
+        names = list(site_order)
+        if len(names) != len(nodes) or set(names) != set(nodes):
+            raise ValueError(
+                "site_order must contain each node of the graph exactly once."
+            )
+    result = copy.copy(graph)
+    result.nodes = {name: graph.nodes[name] for name in names}
+    result.subgraphs = {}
+    result.chain_order = True
+    return result
 
 
 def build_system_from_dims(dims_by_name: Dict[str, int]) -> SystemDescriptor:

@@ -118,7 +118,10 @@ the data layer of QuTiP used for the matrix in memory.
 In a system whose sites are split (fermionic models through the
 Jordan-Wigner transformation, see :doc:`systems`), the table of sites lists
 the subsites, like ``1[0]:Nup`` or ``1[0]:Sz``, and their local bases are
-the entries of ``extra_site_basis``. The nodes of the graph are the physical sites. If the
+the entries of ``extra_site_basis``. The nodes of the graph are the physical sites.
+They are listed in the order of the system, and ``graph`` has the key
+``chain_order`` (``true``) if that order was chosen with ``site_order`` (see
+:ref:`site_order`). If the
 split was forced or disabled when the system was built, ``spec`` has the key
 ``qubit_split`` (``true`` or ``false``); otherwise QALMA decides it again
 from the model when the system is loaded.
@@ -337,6 +340,24 @@ it is stored as a dataset of bytes with ``py_type = "pickle"``.
 Reading a file without QALMA
 ----------------------------
 
+The first block writes an example file with QALMA; the second one reads it with
+``h5py`` only.
+
+.. code-block:: python
+
+    import numpy as np
+    from qalma import build_system
+    from qalma.evolution import adaptive_maxent_evolution
+
+    system = build_system("open chain lattice", "spin", L=4)
+    H = system.global_operator("Hamiltonian")
+    k0 = sum(system.site_operator("Sx", f"1[{i}]") for i in range(4)).simplify()
+    sim = adaptive_maxent_evolution(
+        H, k0, np.linspace(0, 1, 10), order=2, n_body=2,
+        e_ops={"energy": H}, store_states=True,
+    )
+    sim.save_hdf5("my_simulation.h5")
+
 .. code-block:: python
 
     import json
@@ -349,9 +370,10 @@ Reading a file without QALMA
         spec = json.loads(f["system/spec"].asstr()[()])
         sites = [name.decode() for name in f["system/sites"]["name"]]
 
-        # Terms of the generator of the first state, a sum of products
-        # (for a "pauli_sum", read "codes" and "coeffs" instead)
-        k = f["states/000000/k"]
+        # Terms of the first generator, a sum of products (for a "pauli_sum",
+        # read "codes" and "coeffs" instead; for a Gibbs state, the generator
+        # is in the subgroup "k")
+        k = f["states/000000"]
         offsets = k["offsets"][()]
         for t, prefactor in enumerate(k["prefactors"][()]):
             factors = {

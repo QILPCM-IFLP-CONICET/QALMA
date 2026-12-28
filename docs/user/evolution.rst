@@ -48,9 +48,18 @@ Adaptive Max-Ent evolution
 The main entry point is :func:`~qalma.evolution.maxent_evol.adaptive_maxent_evolution`::
 
     import numpy as np
+    from qalma import build_system
     from qalma.evolution import adaptive_maxent_evolution
 
-    t_span = np.linspace(0, 5, 100)
+    system = build_system("open chain lattice", "spin", L=6, Jz=1, Jxy=0.5)
+    ham = system.global_operator("Hamiltonian")
+    Sz_total = system.global_operator("Sz")
+    # initial state: spins in a field along x, with a gradient
+    k0 = sum(
+        (1 + 0.2 * i) * system.site_operator("Sx", f"1[{i}]") for i in range(6)
+    ).simplify()
+
+    t_span = np.linspace(0, 2, 40)
     sim = adaptive_maxent_evolution(
         ham,          # Hamiltonian
         k0,           # initial generator K(0)
@@ -185,6 +194,7 @@ files::
 when it is accessed, avoiding memory saturation for long simulations.
 States can also be added to the file as they are computed::
 
+    k_t, t = k0, 2.1                 # a new state and its time
     sim2.states.append(k_t)          # written to the file
     sim2.time_span.append(t)
     sim2.save_hdf5()                 # update parameters, stats, expect_ops, time_span

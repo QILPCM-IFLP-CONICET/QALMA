@@ -50,14 +50,10 @@ Quick start
    from qalma import build_system
    from qalma.mps import MPSGSOperator
 
-   n_sites = 12
-   system = build_system("open chain lattice", "spin", L=n_sites)
+   system = build_system("open chain lattice", "spin", L=12)
    H = system.global_operator("Hamiltonian")
 
-   # The order of the sites along the MPS (see the next section).
-   order = [f"1[{i}]" for i in range(n_sites)]
-
-   rho = MPSGSOperator(H, permutation=order, chi_max=32)
+   rho = MPSGSOperator(H, chi_max=32)
    print(rho.energy)      # -5.14209063   (exact: -5.14209063)
    print(rho)             # MPSGSOperator(12 sites, max bond=32, E0=-5.1420906)
 
@@ -106,18 +102,29 @@ Order of the sites along the chain
 ----------------------------------
 
 An MPS is a chain, but the sites of a QALMA system are labelled by names.
-By default, the chain follows the **lexicographic** order of the names, and
-this is often a poor choice: for a chain with the sites ``"1[0]"``, ...,
-``"1[11]"`` the lexicographic order is ``"1[0]", "1[10]", "1[11]", "1[1]",
-"1[2]"``, ..., and for a two-dimensional lattice it depends on how the
-coordinates are written. The argument ``permutation`` fixes it::
+By default, the chain follows the **natural** order of the names, where the
+numbers are compared by their value: ``"1[2]"`` comes before ``"1[10]"``. If
+the order of the system was chosen with the argument ``site_order`` of
+:func:`~qalma.model.build_system` (see :ref:`site_order`), the chain follows
+the order of ``system.sites``.
+
+The argument ``permutation`` of the state sets another order. It takes a list
+with the names of the sites, or a list of integers:
+
+.. code-block:: text
 
    permutation[p] = i      # position p of the chain holds the i-th site
                            # (in lexicographic order of the names)
 
-A list with the names of the sites in the desired order is also accepted,
-which is usually clearer. The attribute ``order`` of the state shows the order
-in use.
+With ``permutation="auto"``, the order is computed from the couplings of the
+Hamiltonian, so that the sites that interact strongly are close along the
+chain::
+
+   rho = MPSGSOperator(H, permutation="auto", chi_max=32)
+
+The attribute ``order`` of the state shows the order in use. The automatic
+order is a heuristic (see :ref:`site_order`), meant for spins and bosons; for
+fermions, use ``site_order`` (:ref:`mps_fermions`).
 
 The order matters for the cost and the accuracy, not for the result: two
 orders give the same state if the bond dimension is large enough. For an
@@ -127,30 +134,34 @@ open chain of 40 spins with ``chi_max=32``:
 
    system = build_system("open chain lattice", "spin", L=40)
    H = system.global_operator("Hamiltonian")
-   natural = [f"1[{i}]" for i in range(40)]
+   lexicographic = sorted(system.sites)     # "1[0]", "1[10]", "1[11]", ...
 
-   MPSGSOperator(H, permutation=natural, chi_max=32)   # E0 = -17.54147207
-   MPSGSOperator(H, chi_max=32)                        # E0 = -17.48637053
+   MPSGSOperator(H, chi_max=32)                              # E0 = -17.54147207
+   MPSGSOperator(H, permutation=lexicographic, chi_max=32)   # E0 = -17.48637053
 
 With the natural order the DMRG converges in 5 sweeps (about 8 s on a laptop)
 with a truncation error of :math:`3\times10^{-8}`. With the lexicographic
 order it does not converge in 10 sweeps (about 45 s), with a truncation error
 of :math:`5\times10^{-4}`, and the energy is wrong in the second decimal.
 The reason is that terms between sites that are neighbours in the lattice but
-far apart in the chain add channels to every bond of the MPO between them, and
+far apart in the chain increase the bond dimension of the MPO between them, and
 that the entanglement across the cuts of the chain is larger.
 
 For lattices in two dimensions, the order should minimize the number of
 lattice bonds that cross every cut of the chain. For an :math:`L\times W`
 lattice, this means to run along the longer side so that a cut crosses the
 shorter one. For example, for the ``"open square lattice"`` with ``L=4`` and
-``W=3``, whose sites are named ``"1[x, y]"``, the lexicographic order runs over
+``W=3``, whose sites are named ``"1[x, y]"``, the natural order runs over
 the columns of three sites, which is a good choice, while a *snake* that runs
 over the rows of four sites is slightly worse. Both give the exact energy
-``-6.69168019`` with ``chi_max=64``, but with ``chi_max=32`` the lexicographic
+``-6.69168019`` with ``chi_max=64``, but with ``chi_max=32`` the column
 order has an error of :math:`10^{-4}` and converges in 3 sweeps, while the
 snake has an error of :math:`7\times10^{-4}` and does not converge in 30 sweeps.
-When in doubt, compare a few orders on a small instance of the problem.
+The natural order is a good choice when the first coordinate runs along the
+longer side; otherwise, use ``permutation="auto"``. For example, for spins on
+a 4x10 lattice with ``chi_max=32`` and six sweeps, the automatic order gives
+an energy of ``-23.97`` and the natural one ``-22.80``. When in doubt, compare
+a few orders on a small instance of the problem.
 
 Controlling the accuracy
 ------------------------
@@ -174,6 +185,9 @@ keyword arguments of ``solve``:
 ``mps0``
    Initial state, as an :class:`~qalma.mps.mps.MPS`.
 
+``mpo_tol`` (``1e-12``)
+   Accuracy of the MPO of the Hamiltonian, see :ref:`mps_long_range`.
+
 After the DMRG runs, ``rho.energy`` is the energy of the state and
 ``rho.dmrg_info`` is a dictionary with ``energies`` (one per sweep),
 ``converged``, ``sweeps``, ``max_truncation`` (the largest discarded weight in
@@ -182,7 +196,7 @@ converge.
 
 .. code-block:: python
 
-   rho = MPSGSOperator(H, permutation=natural, chi_max=32,
+   rho = MPSGSOperator(H, chi_max=32,
                        dmrg_options={"max_sweeps": 10, "tol": 1e-8})
    rho.solve()
    rho.dmrg_info["converged"], rho.dmrg_info["max_truncation"]
@@ -195,6 +209,35 @@ energy in a state that did not converge. As a reference, with
 :math:`10^{-4}` and a truncation of :math:`2\times10^{-5}`; with
 ``chi_max=64``, which is exact for 12 spins, the error is of the order of
 the round-off.
+
+.. _mps_long_range:
+
+Long-range interactions
+-----------------------
+
+The bond dimension of the MPO is what limits the cost of the DMRG for
+Hamiltonians that couple many pairs of sites, like the ones built with
+``<PAIRTERM>``, or fermionic ones. The two-body terms are compressed together: the number of
+channels on a bond is the rank of the couplings between the sites on its two
+sides (see :func:`~qalma.mps.mpo.build_mpo`). It stays small for uniform or
+exponentially decaying couplings, and grows slowly with the length of the chain
+for smooth ones: for the dipolar model on an open chain of 40 spins it is 35.
+
+Small singular values can also be dropped, which gives an approximate MPO with a
+smaller bond dimension. ``mpo_tol`` is the threshold relative to the largest
+singular value of each bond. For that dipolar chain, ``mpo_tol=1e-5`` reduces
+the bond dimension to 17 and changes the ground state energy by about
+:math:`6\times10^{-6}`:
+
+.. code-block:: python
+
+   rho = MPSGSOperator(H, chi_max=32, dmrg_options={"mpo_tol": 1e-5})
+
+Products of local operators on three or more sites, like the Jordan-Wigner
+strings of the fermions, are compressed too: terms that start or end alike
+share channels. For the Hubbard model on an open 10x4 lattice, the bond
+dimension is 33. Only the terms on three or more sites given as dense matrices
+keep their own channels.
 
 Bringing your own MPS
 ---------------------
@@ -213,8 +256,13 @@ the same ``permutation`` as before:
    import numpy as np
    from qalma.mps import MPS, MPSGSOperator
 
-   tensors = [...]                       # from your DMRG code
+   system = build_system("open chain lattice", "spin", L=12)
+   H = system.global_operator("Hamiltonian")
+
+   # Here, all the spins in the same state. Use the tensors of your DMRG code.
+   tensors = [np.array([1.0, 0.0]).reshape(1, 2, 1) for _ in range(12)]
    mps = MPS(tensors)
+   order = [f"1[{i}]" for i in range(12)]   # site names, in the order of the MPS
    rho = MPSGSOperator.from_mps(mps, system, permutation=order, hamiltonian=H)
 
 ``MPS.from_dense`` builds an MPS from a state vector, which is useful for
@@ -243,9 +291,8 @@ like any other site.
    system = build_system("open chain lattice", "spinless fermions",
                          L=32, t=1, V=0, mu=0.3)
    H = system.global_operator("Hamiltonian")
-   order = [f"1[{i}]" for i in range(32)]
 
-   rho = MPSGSOperator(H, permutation=order, chi_max=32)
+   rho = MPSGSOperator(H, chi_max=32)
    rho.energy        # -25.0365941   (free fermions, exact: -25.0365944)
 
    c_dag = fermion_creation(system, "1[2]")
@@ -265,9 +312,9 @@ Some points to keep in mind:
   dimension.** Terms that are products of local operators are never written as
   dense matrices over their support: the MPO is built from their local
   factors and the expectation values are contracted with the MPS. But every
-  string that crosses a cut adds a channel to the MPO. The hopping between the
-  ends of a periodic ring is a string over the whole ring, and in two
-  dimensions the bonds between sites that are not neighbours in the
+  independent string that crosses a cut adds a channel to the MPO. The hopping
+  between the ends of a periodic ring is a string over the whole ring, and in
+  two dimensions the bonds between sites that are not neighbours in the
   Jordan-Wigner order are strings as long as their distance in that order.
   This is one more reason to prefer open boundaries.
 * **The order of the sites does not change the result.** The signs of the
@@ -275,7 +322,18 @@ Some points to keep in mind:
   ``permutation`` changes only the cost, not the state. For a Hubbard chain of
   4 sites, three different orders give the same energy to :math:`10^{-14}`.
   The order used by the Jordan-Wigner transformation is fixed when the system
-  is built, and it is not the order of the MPS.
+  is built.
+* **Use the same order for the Jordan-Wigner strings and for the MPS.** The
+  state of the qubits is more entangled when the two orders differ. Choose
+  the order when the system is built, with ``site_order``
+  (:ref:`site_order`), and do not set ``permutation``::
+
+     system = build_system("open square lattice", "fermion Hubbard",
+                           L=5, W=2, t=1, U=4, mu=2, site_order="auto")
+
+  In this lattice, the default order of the Jordan-Wigner transformation runs
+  along the longer side. With ``chi_max=24`` and six sweeps, the energy is
+  ``-26.263`` with ``site_order="auto"``, and ``-26.049`` without it.
 * **The number of particles is not fixed.** The DMRG looks for the ground
   state in the whole Fock space, and the sector is selected by the chemical
   potential ``mu`` of the Hamiltonian.

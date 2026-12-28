@@ -22,7 +22,6 @@ from qalma.operators.quadratic import QuadraticFormOperator
 from qalma.operators.states.basic import DensityOperatorProtocol
 from qalma.operators.states.block import BlockDensityOperator
 from qalma.operators.states.gibbs import GibbsDensityOperator
-from qalma.operators.states.register_ops._gibbs import _inherit_gibbs_arithmetic
 
 from .bosonized import rpa_bosonized_state
 from .dynamic import _dynamic_correction
@@ -107,6 +106,7 @@ def rpa_generator_correction(
         if abs(l_a) < 1e-14:
             continue
         q_a = sum(c * op for c, op in zip(v_a, d_ops) if abs(c) > 1e-14)
+        assert q_a != 0
         basis.append(q_a.simplify())
         weights.append(-0.5 * l_a)
     return QuadraticFormOperator(tuple(basis), tuple(weights), system)
@@ -137,8 +137,6 @@ class RPAGibbsDensityOperator(GibbsDensityOperator):
     ----------
     k : Operator
         The generator of the state.
-    system : SystemDescriptor, optional
-        The system on which the state acts.
     prefactor : float, optional
         Normalization prefactor. The default is 1.
     normalized : bool, optional
@@ -175,12 +173,14 @@ class RPAGibbsDensityOperator(GibbsDensityOperator):
         subsystems: it is cheaper for large systems, but it includes the
         fluctuations of the subsystem itself fed back through the
         environment, which makes it less accurate close to instabilities.
+    system : SystemDescriptor | None
+        the system associated to the state. If not None, must coincide with
+        the system of the operator.
     """
 
     def __init__(
         self,
         k: Operator,
-        system: Optional[SystemDescriptor] = None,
         prefactor: float = 1.0,
         normalized: bool = False,
         meanfield=None,
@@ -192,10 +192,11 @@ class RPAGibbsDensityOperator(GibbsDensityOperator):
         hybrid_options: Optional[dict] = None,
         zero_rtol: float = _ZERO_MODE_RTOL,
         environment: str = "isolated",
+        system: SystemDescriptor | None = None,
     ):
+        assert system is None or k.system is system
         super().__init__(
             k,
-            system=system,
             prefactor=prefactor,
             normalized=normalized,
             meanfield=meanfield,
@@ -505,32 +506,3 @@ class RPAGibbsDensityOperator(GibbsDensityOperator):
             frozenset(sites_b),
             None if sites_c is None else frozenset(sites_c),
         )
-
-    def _with_prefactor(self, prefactor: complex) -> "RPAGibbsDensityOperator":
-        """Copy of the state with a different prefactor, sharing the structure."""
-        assert isinstance(prefactor, float), "prefactor must be a float."
-        new_state = type(self)(
-            self.k,
-            system=self.system,
-            prefactor=prefactor,
-            normalized=self.normalized,
-            meanfield=self._meanfield,
-            symmetry_projections=self.symmetry_projections,
-            dynamic=self.dynamic,
-            n_tau=self.n_tau,
-            static_gap=self.static_gap,
-            hybrid=self.hybrid,
-            hybrid_options=self.hybrid_options,
-            zero_rtol=self.zero_rtol,
-            environment=self.environment,
-        )
-        new_state._rpa_structure = self._rpa_structure
-        return new_state
-
-    def __truediv__(self, operand):
-        if isinstance(operand, (int, float)) and operand > 0:
-            return self._with_prefactor(self.prefactor / operand)
-        return super().__truediv__(operand)
-
-
-_inherit_gibbs_arithmetic(RPAGibbsDensityOperator)

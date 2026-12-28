@@ -20,6 +20,13 @@ Top-level: model, geometry and ALPS helpers
    :undoc-members:
    :show-inheritance:
 
+Max-Ent tomography
+------------------
+
+.. automodule:: qalma.tomography
+   :members:
+   :show-inheritance:
+
 Subpackage reference
 --------------------
 

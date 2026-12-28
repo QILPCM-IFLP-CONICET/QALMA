@@ -417,8 +417,12 @@ def simplify_qutip_sums(sum_operator: SumOperator) -> Operator:
             terms.append(q_terms[0])
             continue
         changed = True
+        # TODO: consider use `functools.reduce(add, (q_term.to_qutip(block_tuple) for q_term in q_terms) )`
         new_qterm = sum(q_term.to_qutip(block_tuple) for q_term in q_terms)
         # Reinforce hermiticity if the operator is hermitian, but the term isn't.
+        assert not isinstance(
+            new_qterm, int
+        ), "q_terms should have at least an element."
         if isherm and not new_qterm.isherm:
             new_qterm = (new_qterm + new_qterm.dag()) * 0.5
 

@@ -50,7 +50,6 @@ def _random_hermitian(d: int, rng: np.random.Generator) -> np.ndarray:
 
 def symmetry_breaking_mfa(
     k: Operator,
-    system: SystemDescriptor,
     numfields: int = 6,
     epsilon: float = 1e-3,
     n_attempts: int = 1,
@@ -97,9 +96,6 @@ def symmetry_breaking_mfa(
     ----------
     k : Operator
         The generator of the target Gibbs state, i.e. ``beta * H``.
-    system : SystemDescriptor
-        The lattice system.  Used to read site dimensions and to
-        construct the local perturbation operator.
     numfields : int, optional
         Number of auxiliary variational fields.  Forwarded to
         :func:`variational_quadratic_mfa` in all rounds.
@@ -150,7 +146,7 @@ def symmetry_breaking_mfa(
     >>> ham = system.global_operator("Hamiltonian")
     >>> beta = 4.0
     >>> sigma = symmetry_breaking_mfa(
-    ...     beta * ham, system,
+    ...     beta * ham,
     ...     numfields=6, epsilon=1e-3, n_attempts=3, seed=42,
     ... )
     >>> sigma_mixed = ProductDensityOperator({}, system=system)
@@ -173,7 +169,7 @@ def symmetry_breaking_mfa(
     ...     )  # doctest: +SKIP
     ...     sigma_prev = sigma  # doctest: +SKIP
     """
-
+    system: SystemDescriptor = k.system
     rng = np.random.default_rng(seed)
     sites = list(system.sites.keys())
 

@@ -200,4 +200,6 @@ Output::
    True
 
 With the default ``convexity=-1`` the fit is concave, and with
-``convexity=1`` it is convex.
+``convexity=1`` it is convex. The function also takes the optional
+parameter ``prefactor``, useful to convert derivatives into
+expectation values.

@@ -11,16 +11,43 @@ Unreleased
 New features
 ++++++++++++
 
+* ``qalma.tomography.maxent_tomography`` reconstructs the Max-Ent state with
+  given expectation values: the exponential of a linear combination of
+  Hermitian operators, :math:`\rho \propto e^{-\sum_a \lambda_a O_a}`. It
+  minimizes the convex dual function with the Newton method and a line search
+  (the Hessian is the Kubo-Mori covariance matrix), and returns a
+  ``TomographyResult`` with the ``GibbsDensityOperator``, the multipliers and
+  the diagnostics (``converged``, ``residual``, ``rank``). Dense backend, for
+  small supports.
+* ``qalma.projections.invariants`` builds an orthonormal basis of the
+  operators of a block of sites that are invariant under the symmetries of a
+  state (additive charges such as the total ``Sz``, the three components of the
+  spin for SU(2), parities, and time reversal), ordered by support, with
+  ``invariant_operator_basis``; ``conserved_charges`` finds which charges
+  commute with a Hamiltonian or a Gibbs generator. They are the operators from
+  which the reduced state of a block of a symmetric state is reconstructed.
+* ``build_system`` takes the argument ``site_order`` (``"lattice"``,
+  ``"auto"`` or a list of node names), which fixes the order of the
+  Jordan-Wigner strings and, by default, of the chain of the matrix product
+  states.
+* ``MPSGSOperator`` accepts ``permutation="auto"``, an order of the chain
+  computed from the couplings of the Hamiltonian.
+* The lattice library adds the ``pyrochlore lattice`` (four sites per cell of
+  the face-centered cubic lattice, ``4 L^3`` sites).
 * Long-range interactions: the ``<PAIRTERM>`` element (an extension of the ALPS
   format) couples pairs of sites chosen by their type, with expressions that
   depend on the displacement between the sites and on site parameters. The
   library adds the ``dipolar``, ``coulomb density`` and ``yukawa density``
   terms and the models ``dipolar spin``, ``coulomb boson Hubbard`` and
-  ``yukawa boson Hubbard``. Only open boundary conditions for now.
+  ``yukawa boson Hubbard``. Periodic lattices use the minimum image convention.
 * ``SystemDescriptor.global_operator(name, compact=True)`` stores the two-body
   terms as a coupling matrix, in the new ``CouplingOperator``. It takes less
   memory for highly connected systems, and the t-score and the RPA are much
   faster. HDF5 files store it with the tag ``coupling``.
+* ``<PAIRTERM periodic="ewald" kernel="coulomb">`` and ``kernel="dipolar"``:
+  Ewald summation over all the periodic copies of the sample, for lattices
+  periodic in the three directions (oblique cells included). The dipolar sum
+  accepts ``surface="tinfoil"`` (default) or ``"vacuum"``.
 * The variance used by ``compute_t_score`` and ``compute_variance`` in product
   states takes a time linear in the number of terms for one and two-body
   operators (it grew as :math:`N^3` for all-to-all interactions).
@@ -79,10 +106,63 @@ New features
   ``TypeError``/``ValueError`` for invalid input; the covariance scalar product
   accepts ``qutip.Qobj`` operands; ``build_quadratic_form_from_operator`` and
   ``decompose_matrix`` accept ``extend_degenerate=True``.
+* ``qalma.io.alps``: export of a system to the input files of the legacy
+  ALPS 2.x applications (``fulldiag``, ``dirloop_sse``, ``loop``, ...).
+  ``export_alps_job`` writes the job (``.in.xml``) and task files, and, when
+  the lattice is not the one of the ALPS library, a lattice library with the
+  graph written out (``graph_to_alps_xml``). ALPS has no long range terms,
+  terms of three or more bodies, nor the parameter ``Alpha`` of the ``spin``
+  model: those systems raise ``AlpsExportError``. The geometry can be exported
+  on its own when the model cannot (``export_alps_geometry``), if the graph has
+  no loops and no site parameters (``check_alps_graph_representable``), and
+  ``export_alps_lattice_library`` writes the lattices of the QALMA library that
+  have no loops, with their parameters, as a library for ALPS.
+  ``export_alps_model_library`` does the same with the models that have no
+  long range or loop terms. ``qalma.io.alps_run.run_alps_job`` runs an
+  application of ALPS 2.x on the exported job (as a subprocess, so that ALPS
+  can live in its own environment) and ``qalma.io.alps_results.read_alps_results``
+  reads the HDF5 results of a task: the observables of Monte Carlo runs, or the
+  spectrum of a diagonalization.
+  ``qalma.io.alps_sign.check_sign_problem`` applies the test of ``checksign`` of
+  ALPS (sign problem of the quantum Monte Carlo) to the Hamiltonian of a system,
+  and ``run_alps_checksign`` runs ``checksign`` itself.
+  The warnings that ALPS prints (for instance, a sign problem) are issued as
+  ``AlpsRunWarning`` and kept in ``AlpsRun.warnings``, and
+  ``AlpsResults.average_sign`` is the average sign of a Monte Carlo run.
+  ``run_alps_job`` removes the output of earlier runs of the job before running
+  (``resume=True`` keeps it). It also raises ``AlpsRunError`` when the
+  application exits with a non zero status, even if it wrote the result files
+  first (as ``dirloop_sse`` does when the cutoff of the expansion is reached:
+  ``nnonzero reached the maximum value``, exit status 255), and the message
+  suggests ``INITIAL_CUTOFF`` and ``THERMALIZATION``; ``check=False`` only
+  records the status in ``AlpsRun.returncodes``.
 
 API changes and removals
 ++++++++++++++++++++++++
 
+* The subclasses of ``GibbsDensityOperator`` get the arithmetic of the Gibbs
+  states automatically (``__init_subclass__``): they no longer have to call
+  ``_inherit_gibbs_arithmetic``. ``DensityOperatorMixin._with_prefactor`` is a
+  shallow copy that keeps the type and shares the generator and the caches, so
+  the subclasses do not have to copy their constructor arguments, and
+  ``state / x`` (``x > 0``) keeps the caches of ``state``.
+* ``variational_mfa`` tries four random perturbations by default
+  (``n_attempts=4``; it was 1): a single attempt can miss the minimum. It is
+  about four times slower.
+* The default order of the chain of ``MPSGSOperator`` is now the natural order
+  of the site names (``"1[2]"`` before ``"1[10]"``) instead of the
+  lexicographic one. This also applies to ``from_mps`` without
+  ``permutation``. The integers of ``permutation`` still refer to the
+  lexicographic order.
+* Combining operators of systems that order their fermionic sites differently
+  raises ``ValueError``, and such systems are not equal.
+* The parameters of a system, ``system.spec["parms"]``, are read-only:
+  modifying them raises ``TypeError``. The operators of the system are cached,
+  so a change in place left operators evaluated with the previous values.
+  ``SystemDescriptor.with_parms(**changes)`` returns a new system with other
+  values of the parameters, which is how to run a parameter sweep. It shares
+  the graph, the model and the sites with the original, so it is cheap. It
+  cannot change the parameters that define the graph or the local spaces.
 * ``build_system``: the parameter ``geometry_name`` was renamed to ``graph``
   (it also accepts a ``GraphDescriptor``). ``geometry_name`` still works, with a
   ``DeprecationWarning``.
@@ -136,6 +216,29 @@ API changes and removals
 Bug fixes
 +++++++++
 
+* ``graph_from_alps_xml`` reports malformed lattice descriptions with a
+  ``ValueError`` that says what is wrong, instead of failing later with an
+  ``IndexError``/``NameError`` or building a wrong graph silently. It checks
+  that the dimension of the ``<UNITCELL>`` is that of its ``<LATTICE>``, the
+  number of components of the offsets, that edges and loops refer to defined
+  vertices, the ``vertices`` attribute, undefined ``ref`` (a typo in a lattice
+  or unit cell name gave an empty graph), the range of ``dimension`` in
+  ``<EXTENT>``/``<BOUNDARY>``, non-integer or non-positive sizes (and missing
+  parameters) and the boundary types (``"periodc"`` was taken as open). It
+  warns about missing ``<EXTENT>``, vertices with and without coordinates in
+  the same cell, edges that link a site with itself and geometries defined
+  twice in a library.
+* Comparing two ``GraphDescriptor`` (or ``SystemDescriptor``) objects built
+  separately raised ``ValueError`` when the nodes had coordinates.
+* ``GraphDescriptor.subgraph`` keeps the order of the nodes (it depended on the
+  hashes of their names), so the order of the sites of a subsystem is
+  reproducible.
+* Lattices built over the face-centered cubic, body-centered cubic or
+  hexagonal Bravais lattices could not be loaded (``SyntaxError``) because of
+  repeated blanks in the lattice library.
+* The basis vectors of the ``oblique lattice`` and ``centered rectangular
+  lattice`` Bravais lattices were wrong (**lattices defined over them** get
+  new coordinates).
 * A basis with two site types referring to the same ``<SITEBASIS>`` could not be
   loaded.
 
@@ -215,8 +318,9 @@ Performance
   ``build_system`` evaluates the parameters once per bond type and builds only the
   bond operators named in each term.
 * Known limit: for all-to-all couplings (Lipkin) the number of terms grows as
-  ``N^2``, so construction and memory grow as ``N^2`` (8.7 GB at 1024 sites) and
-  ``compute_t_score`` as ``N^3`` (94 s at 128 sites).
+  ``N^2``, and so do the construction time and the memory (8 s at 128 sites;
+  about 500 s and 9 GB at 1024 sites). At 128 sites, ``variational_mfa`` takes
+  2 s and ``compute_t_score`` 0.6 s.
 * ``GibbsDensityOperator`` keeps its dense matrix for states of at most
   ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` sites (8 by default);
   ``expect`` of a Hamiltonian on 8 sites goes from 300 ms to 50 ms.
@@ -334,7 +438,10 @@ Matrix product states (experimental)
 * ``MPSGSOperator``: ground state of a Hamiltonian stored as a matrix
   product state, computed with a built-in two-site DMRG that needs only
   NumPy and SciPy. It assumes a non-degenerate ground state, and accepts
-  an explicit ordering of the sites along the chain.
+  an explicit ordering of the sites along the chain. The terms of the
+  Hamiltonian are compressed together in the MPO, so that its bond dimension
+  stays moderate also for long-range interactions and for the Jordan-Wigner
+  strings of the fermions.
 
 Input and output
 ++++++++++++++++

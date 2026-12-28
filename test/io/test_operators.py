@@ -76,15 +76,15 @@ PACKED_SUM = SumOperator(
 )
 CASES["sum of products"] = PACKED_SUM
 CASES["rpa gibbs"] = RPAGibbsDensityOperator(
-    HAMILTONIAN, SYSTEM, n_tau=8, hybrid_options={"n_modes": 2}
+    HAMILTONIAN, n_tau=8, hybrid_options={"n_modes": 2}
 )
 CASES["mps ground state"] = MPSGSOperator(
-    HAMILTONIAN, SYSTEM, chi_max=16, prefactor=0.5, dmrg_options={"seed": 3}
+    HAMILTONIAN, chi_max=16, prefactor=0.5, dmrg_options={"seed": 3}
 ).solve()
 CASES["mps ground state, unsolved"] = MPSGSOperator(
-    HAMILTONIAN, SYSTEM, dmrg_options={"seed": 3}
+    HAMILTONIAN, dmrg_options={"seed": 3}
 )
-CASES["gibbs, weight 0"] = GibbsDensityOperator(HAMILTONIAN, SYSTEM, prefactor=0)
+CASES["gibbs, weight 0"] = GibbsDensityOperator(HAMILTONIAN, prefactor=0)
 CASES["product state, weight 0"] = ProductDensityOperator({}, 0, system=SYSTEM)
 CASES["qutip state"] = TEST_CASES_STATES["gibbs_H"].to_qutip_operator() * 0.5
 CASES["qutip, scalar"] = BlockOperator(3.0, SYSTEM)
@@ -101,9 +101,7 @@ CASES["pauli string"] = PauliStringOperator(
     {SITES[0]: "X", SITES[2]: "Y"}, 0.5j, SYSTEM
 )
 CASES["pauli sum"] = to_pauli_sum(HAMILTONIAN)
-CASES["gibbs, pauli generator"] = GibbsDensityOperator(
-    to_pauli_sum(HAMILTONIAN), SYSTEM
-)
+CASES["gibbs, pauli generator"] = GibbsDensityOperator(to_pauli_sum(HAMILTONIAN))
 CASES["tensor product"] = TensorProductOperator(
     0b11, {SITES[1]: np.array([[0.5, 1.0], [1.0, -0.5]])}, 0.25, SYSTEM
 )
@@ -348,7 +346,7 @@ def assert_same_projections(loaded, original):
     "cls", [GibbsDensityOperator, RPAGibbsDensityOperator], ids=lambda c: c.__name__
 )
 def test_symmetry_projections_are_stored_by_name(tmp_path, cls):
-    state = cls(HAMILTONIAN, SYSTEM, symmetry_projections=STORABLE_PROJECTIONS)
+    state = cls(HAMILTONIAN, symmetry_projections=STORABLE_PROJECTIONS)
     filename = tmp_path / "state.h5"
     with warnings.catch_warnings():
         warnings.simplefilter("error", IncompleteStateWarning)
@@ -367,7 +365,7 @@ def test_symmetry_projections_are_stored_by_name(tmp_path, cls):
     # The loaded projections act as the original ones.
     sites = frozenset(SITES[:2])
     for proj, other in zip(STORABLE_PROJECTIONS, loaded.symmetry_projections):
-        reduced = GibbsDensityOperator(HAMILTONIAN, SYSTEM).partial_trace(sites)
+        reduced = GibbsDensityOperator(HAMILTONIAN).partial_trace(sites)
         assert check_operator_equality(
             proj(reduced).to_qutip(), other(reduced).to_qutip(), 1e-12
         )
@@ -384,7 +382,7 @@ def test_only_unknown_projections_are_dropped(tmp_path):
         lambda state: state,
         partial(_user_projection, op_name="Sx"),
     )
-    state = GibbsDensityOperator(HAMILTONIAN, SYSTEM, symmetry_projections=projections)
+    state = GibbsDensityOperator(HAMILTONIAN, symmetry_projections=projections)
     filename = tmp_path / "state.h5"
     with pytest.warns(IncompleteStateWarning, match="lambda.*_user_projection"):
         save_operators(filename, {"rho": state})
@@ -404,7 +402,7 @@ def test_only_unknown_projections_are_dropped(tmp_path):
 )
 def test_invalid_symmetry_projections(tmp_path, specs):
     filename = tmp_path / "state.h5"
-    save_operators(filename, {"rho": GibbsDensityOperator(HAMILTONIAN, SYSTEM)})
+    save_operators(filename, {"rho": GibbsDensityOperator(HAMILTONIAN)})
     with h5py.File(filename, "r+") as h5file:
         h5file["operators/rho"].attrs["symmetry_projections"] = specs
     with pytest.raises(HDF5FormatError, match="symmetry"):
@@ -412,7 +410,7 @@ def test_invalid_symmetry_projections(tmp_path, specs):
 
 
 def test_meanfield_cache_is_stored(tmp_path):
-    state = GibbsDensityOperator(HAMILTONIAN, SYSTEM)
+    state = GibbsDensityOperator(HAMILTONIAN)
     state.partial_trace(frozenset(SITES[:1]), max_exact_sites=0)
     assert state._meanfield is not None
     loaded = roundtrip(state, tmp_path)
@@ -647,7 +645,7 @@ def test_low_level_functions(tmp_path):
 
 
 def test_rpa_environment_is_stored(tmp_path):
-    state = RPAGibbsDensityOperator(HAMILTONIAN, SYSTEM, environment="global")
+    state = RPAGibbsDensityOperator(HAMILTONIAN, environment="global")
     assert roundtrip(state, tmp_path).environment == "global"
     # files without the attribute use the default
     filename = tmp_path / "operator.h5"

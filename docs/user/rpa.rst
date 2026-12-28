@@ -228,8 +228,8 @@ equivalent mean-field solutions::
     system.spec["model"].site_basis["0"]["operators"]["ParityX"] = qutip.sigmax()
     parity = (partial(project_parity_like, op_name="ParityX"),)
 
-    meanfield = symmetry_breaking_mfa(k, system, numfields=6, n_attempts=3)
-    state = RPAGibbsDensityOperator(k, system, meanfield=meanfield,
+    meanfield = symmetry_breaking_mfa(k, numfields=6, n_attempts=3)
+    state = RPAGibbsDensityOperator(k, meanfield=meanfield,
                                     symmetry_projections=parity)
     estimate = state.rpa_free_energy()
     estimate.total        # F_RPA, also given by state.free_energy
@@ -270,7 +270,7 @@ local charges with integer-spaced spectra (period :math:`2\pi`)::
     from qalma.projections import project_conserved_quantity
 
     u1 = (partial(project_conserved_quantity, op_name="Sz"),)
-    state = RPAGibbsDensityOperator(k, system, meanfield=meanfield,
+    state = RPAGibbsDensityOperator(k, meanfield=meanfield,
                                     symmetry_projections=u1)
     state.free_energy
 
@@ -290,6 +290,84 @@ issued below ``STABILITY_WARNING = 0.25``. In the tests, margins above 0.4
 gave errors several times smaller than the mean field, and margins below 0.2
 gave large overcorrections, notably in one-dimensional chains near their
 mean-field transitions.
+
+.. _rpa-free-energy-instability:
+
+Example: the Heisenberg chain near the mean-field transition
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A frequent source of confusion when testing the free energy against the exact
+value on small systems is to choose a temperature at which the mean field is
+marginally stable. Consider the antiferromagnetic Heisenberg chain with
+:math:`J=1` and :math:`z=2` neighbors, in a longitudinal field,
+:math:`K=\beta(H+B\sum_iS^z_i)`. The paramagnetic mean field becomes unstable
+towards Néel order when :math:`\beta zJ\,S(S+1)/3=1`, that is, at
+:math:`\beta=2`. At that point the mean field is (almost) the maximally mixed
+state and the stability margin is close to zero, so the Gaussian corrections
+diverge, instead of converging to the exact result::
+
+    import numpy as np
+    from functools import partial
+    from qalma.meanfield import symmetry_breaking_mfa, compute_free_energy
+    from qalma.meanfield.rpa import RPAGibbsDensityOperator
+    from qalma.model import build_system
+    from qalma.operators.states import GibbsDensityOperator
+    from qalma.projections import project_conserved_quantity
+
+    system = build_system(L=6)
+    sz_total = sum(system.site_operator("Sz", s) for s in system.sites)
+    u1 = (partial(project_conserved_quantity, op_name="Sz"),)
+    for beta in (0.5, 1.0, 2.0, 4.0):
+        k = (system.global_operator("Hamiltonian") + 0.5 * sz_total) * beta
+        exact = compute_free_energy(GibbsDensityOperator(k), k)
+        meanfield = symmetry_breaking_mfa(k, numfields=6, n_attempts=10)
+        state = RPAGibbsDensityOperator(k, meanfield=meanfield,
+                                        symmetry_projections=u1)
+        estimate = state.rpa_free_energy()
+        print(beta, exact, estimate.mean_field, estimate.total,
+              estimate.stability)
+
+For :math:`L=6` and :math:`B=0.5`, this gives
+
+.. list-table::
+   :header-rows: 1
+
+   * - :math:`\beta`
+     - :math:`F_\mathrm{exact}`
+     - :math:`F_\mathrm{MF}`
+     - :math:`F_\mathrm{RPA}`
+     - stability margin
+   * - 0.5
+     - -4.344
+     - -4.196
+     - -4.338
+     - 0.75
+   * - 1.0
+     - -4.876
+     - -4.284
+     - -4.884
+     - 0.51
+   * - 2.0
+     - -6.700
+     - -4.532
+     - -9.557
+     - 0.02
+   * - 4.0
+     - -11.691
+     - -6.868
+     - -11.990
+     - 0.10
+
+For :math:`\beta\le 1` the error of the RPA is between :math:`10^{-3}` and
+:math:`10^{-2}`, against 0.15 to 0.6 for the mean field. At :math:`\beta=2`
+the margin is :math:`\sim 10^{-3}` to :math:`10^{-1}` for any field
+:math:`B\le 1`, and the dynamic and static terms overcorrect by more than the
+whole mean-field error. This is the expected behavior of the Gaussian
+approximation, not a failure of the solver: to validate the RPA free energy
+use temperatures (or fields) with a stability margin above :math:`\sim 0.4`,
+or work in the ordered phase (:math:`\beta=4` above) declaring the broken
+symmetry in ``symmetry_projections``. The warning issued below
+``STABILITY_WARNING`` signals this situation.
 
 On an Ising chain in a transverse field with :math:`L=8`, the error of the
 estimate is :math:`5\times10^{-4}` at high temperature, against

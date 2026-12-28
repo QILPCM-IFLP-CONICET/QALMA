@@ -65,7 +65,7 @@ def _string_keys(mapping: dict, what: str) -> dict:
 
 def _graph_to_spec(graph: GraphDescriptor) -> dict:
     """Describe a graph with JSON types."""
-    return {
+    spec = {
         "name": graph.name,
         "nodes": {
             name: {
@@ -82,6 +82,9 @@ def _graph_to_spec(graph: GraphDescriptor) -> dict:
         "lattice": to_jsonable(graph.lattice),
         "parms": to_jsonable(graph.parms),
     }
+    if graph.chain_order:
+        spec["chain_order"] = True
+    return spec
 
 
 def _graph_from_spec(spec: dict) -> GraphDescriptor:
@@ -97,7 +100,7 @@ def _graph_from_spec(spec: dict) -> GraphDescriptor:
         edge_type: [from_jsonable(edge, "tuple") for edge in edge_list]
         for edge_type, edge_list in spec["edges"].items()
     }
-    return GraphDescriptor(
+    graph = GraphDescriptor(
         name=spec["name"],
         nodes=nodes,
         edges=edges,
@@ -105,6 +108,8 @@ def _graph_from_spec(spec: dict) -> GraphDescriptor:
         lattice=from_jsonable(spec["lattice"]),
         parms=from_jsonable(spec["parms"]),
     )
+    graph.chain_order = bool(spec.get("chain_order", False))
+    return graph
 
 
 # ---------------------------------------------------------------------------

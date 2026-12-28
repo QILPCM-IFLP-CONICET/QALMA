@@ -143,7 +143,11 @@ def build_hermitian_basis(
     t = np.array([row * s ** (-0.5) for row, s in zip(vd_mat, s_mat) if s > 1e-10])
     # and build the hermitian, orthogonalized basis
     new_basis = [
-        sum(c * op for c, op in zip(row, new_basis)) for row, s in zip(t, s_mat)
+        b_e
+        for b_e in (
+            sum(c * op for c, op in zip(row, new_basis)) for row, s in zip(t, s_mat)
+        )
+        if isinstance(b_e, Operator)
     ]
     # Then, we build the change back to the hermitian basis
     q = np.array([row * s ** (0.5) for row, s in zip(u_mat.T, s_mat) if s > 1e-10]).T

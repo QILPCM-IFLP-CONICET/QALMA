@@ -52,6 +52,127 @@ def list_geometries_in_alps_xml(filename: str = LATTICE_LIB_FILE) -> Tuple[str, 
     return tuple(result)
 
 
+_BOUNDARY_TYPES = ("open", "periodic")
+
+
+def _resolve_ref(node: ET.Element, root: ET.Element) -> ET.Element:
+    """Like ``find_ref``, but fail if the reference is not defined.
+
+    ``find_ref`` returns the node itself when ``ref`` is not found, which
+    silently produces an empty lattice or unit cell if the name has a typo.
+    """
+    ref = node.attrib.get("ref")
+    resolved = find_ref(node, root)
+    if ref is not None and resolved is node:
+        available = [n.attrib.get("name", "") for n in root.findall("./" + node.tag)]
+        raise ValueError(
+            f"<{node.tag} ref={ref!r}> refers to a {node.tag} that is not "
+            f"defined in the library. Available: {', '.join(map(repr, available))}."
+        )
+    return resolved
+
+
+def _parse_offset(
+    text: Optional[str], dimension: int, where: str, pad: bool = False
+) -> List[int]:
+    """Parse the ``offset`` attribute of a vertex reference.
+
+    The offset is a list of integers, one for each direction of the lattice.
+    An empty offset means no displacement. If ``pad`` is true, a shorter
+    offset is completed with zeros. Otherwise, the number of components must
+    be ``dimension``.
+    """
+    if not text or not text.strip():
+        return dimension * [0]
+    try:
+        offset = [int(c) for c in text.split()]
+    except ValueError:
+        raise ValueError(
+            f"{where}: offset {text!r} must be a list of integers separated by blanks."
+        ) from None
+    too_short = len(offset) < dimension and not pad
+    if too_short or len(offset) > dimension:
+        raise ValueError(
+            f"{where}: offset {text!r} has {len(offset)} component(s), but the "
+            f"unit cell has dimension {dimension}: give one integer for each "
+            "direction of the lattice. If the offsets are right, check that the "
+            "dimension of the <UNITCELL> is that of the lattice it is built over."
+        )
+    return offset + (dimension - len(offset)) * [0]
+
+
+def _direction_index(items: dict, dim: int, tag: str, cell_name: str) -> int:
+    """Zero-based index of the direction given by the ``dimension`` attribute."""
+    text = items.get("dimension", "1")
+    try:
+        direction = int(text)
+    except ValueError:
+        raise ValueError(
+            f"<{tag} dimension={text!r}>: the dimension must be an integer."
+        ) from None
+    if not 1 <= direction <= dim:
+        raise ValueError(
+            f'<{tag} dimension="{direction}"> is out of range: the unit cell '
+            f"{cell_name!r} has dimension {dim}, so the directions are "
+            f"1..{dim}. The dimension of the unit cell must be that of the "
+            "lattice it is built over."
+        )
+    return direction - 1
+
+
+def _check_unitcell(unitcell: dict, node: ET.Element) -> None:
+    """Check the consistency of a unit cell descriptor.
+
+    Raises ``ValueError`` if the number of vertices is not the one declared
+    or if edges or loops refer to vertices that are not defined, and warns
+    if only some vertices have coordinates.
+    """
+    cell_name = unitcell["name"]
+    vertices = unitcell["vertices"]
+    declared = node.attrib.get("vertices")
+    if declared is not None:
+        try:
+            n_declared = int(declared)
+        except ValueError:
+            raise ValueError(
+                f"UNITCELL {cell_name!r}: vertices={declared!r} is not an integer."
+            ) from None
+        if n_declared != len(vertices):
+            raise ValueError(
+                f"UNITCELL {cell_name!r} declares vertices={declared!r}, "
+                f"but it defines {len(vertices)} <VERTEX> elements."
+            )
+
+    known = ", ".join(vertices) or "none"
+
+    def check_vertex(vertex: str, where: str):
+        if vertex not in vertices:
+            raise ValueError(
+                f"UNITCELL {cell_name!r}: {where} refers to the vertex "
+                f"{vertex!r}, which is not defined. Vertices are numbered from "
+                f"1 in the order of the <VERTEX> elements. Defined vertices: {known}."
+            )
+
+    for e_type, edge_list in unitcell["edges"].items():
+        for edge in edge_list:
+            check_vertex(edge["src"], f"<EDGE type={e_type!r}> (source)")
+            check_vertex(edge["tgt"], f"<EDGE type={e_type!r}> (target)")
+    for l_type, loop_list in unitcell["loops"].items():
+        for loop in loop_list:
+            for loop_node in loop["nodes"]:
+                check_vertex(loop_node["vertex"], f"<LOOP type={l_type!r}>")
+
+    with_coords = [name for name, attrs in vertices.items() if attrs.get("coords")]
+    if 0 < len(with_coords) < len(vertices):
+        missing = [name for name in vertices if name not in with_coords]
+        logger.warning(
+            "UNITCELL %r: only some vertices have <COORDINATE>. Vertices "
+            "without coordinates: %s.",
+            cell_name,
+            ", ".join(missing),
+        )
+
+
 def graph_from_alps_xml(
     filename: str = LATTICE_LIB_FILE,
     name: str = "rectangular lattice",
@@ -133,12 +254,12 @@ def graph_from_alps_xml(
 
         """
         if text:
-            coords_expr = [c for c in text.split(" ") if c != ""]
+            coords_expr = text.split()
             try:
                 values = parms if node_parms is None else node_parms
                 return [eval_expr(c.strip(), values) for c in coords_expr]
             except SyntaxError:
-                logger.error(coords_expr, "are not valid coordinates.")
+                logger.error("%s are not valid coordinates.", coords_expr)
                 raise
         return None
 
@@ -195,9 +316,7 @@ def graph_from_alps_xml(
 
         for b_desc in node.findall("./RECIPROCALBASIS"):
             for vec in b_desc.findall("./VECTOR"):
-                coords = [
-                    eval_expr(coord.strip(), parms) for coord in vec.text.split(" ")
-                ]
+                coords = process_coordinates(vec.text, parms)
                 reciprocal_basis.append(coords)
 
         return lattice
@@ -205,17 +324,23 @@ def graph_from_alps_xml(
     def process_latticegraph(node, parms):
         """Process a <LATTICEGRAPH> node."""
         parms = process_parms(node, parms)
+        graph_name = node.attrib.get("name", "")
         unitcell = []
+        lattice = None
         vertices = {}
         edges = {}
         loops = {}
 
         for uc_desc in node.findall("./UNITCELL"):
             assert len(unitcell) == 0, "UNITCELL already defined."
-            uc_desc = find_ref(uc_desc, lattices)
+            uc_desc = _resolve_ref(uc_desc, lattices)
             unitcell = process_unitcell(uc_desc, parms)
 
+        if not unitcell:
+            raise ValueError(f"LATTICEGRAPH {graph_name!r} has no <UNITCELL>.")
+
         dim = unitcell["dimension"]
+        cell_name = unitcell["name"]
 
         for fl_desc in node.findall("./FINITELATTICE"):
             parms = process_parms(fl_desc, parms)
@@ -226,22 +351,69 @@ def graph_from_alps_xml(
                 for bc_desc in fl_desc.findall("./BOUNDARY"):
                     bc_items = bc_desc.attrib
                     if "dimension" in bc_items:
-                        c_dim = int(bc_items.get("dimension", 1)) - 1
+                        c_dim = _direction_index(bc_items, dim, "BOUNDARY", cell_name)
                         bcs[c_dim] = bc_items.get("type", bcs[c_dim])
                     else:
                         bcs = dim * [bc_items.get("type", bcs[0])]
 
+                for bc in bcs:
+                    if bc not in _BOUNDARY_TYPES:
+                        # Any other value would be treated as open
+                        raise ValueError(
+                            f"<BOUNDARY type={bc!r}> is not valid. Use one of: "
+                            f"{', '.join(_BOUNDARY_TYPES)}."
+                        )
+
                 extents = dim * [1]
+                sized = set()
                 for ext in fl_desc.findall("./EXTENT"):
                     ext_items = ext.attrib
-                    c_dim = int(ext_items.get("dimension", 1)) - 1
+                    c_dim = _direction_index(ext_items, dim, "EXTENT", cell_name)
                     size = ext_items.get("size", extents[c_dim])
                     while size in parms:
                         size = parms[size]
-                    extents[c_dim] = int(size)
+                    try:
+                        extents[c_dim] = int(size)
+                    except (TypeError, ValueError):
+                        raise ValueError(
+                            f'<EXTENT dimension="{c_dim + 1}" size={size!r}>: '
+                            "the size must be an integer or the name of a "
+                            f"parameter. Parameters given: {sorted(parms)}."
+                        ) from None
+                    if extents[c_dim] < 1:
+                        raise ValueError(
+                            f'<EXTENT dimension="{c_dim + 1}">: the size must be '
+                            f"positive, not {extents[c_dim]}."
+                        )
+                    sized.add(c_dim)
+                for c_dim in range(dim):
+                    if c_dim not in sized:
+                        logger.warning(
+                            "LATTICEGRAPH %r: no <EXTENT> for dimension %d. "
+                            "Using size 1.",
+                            graph_name,
+                            c_dim + 1,
+                        )
 
             for lat_entry in fl_desc.findall("./LATTICE"):
-                lattice = process_lattice(find_ref(lat_entry, lattices), parms)
+                lattice = process_lattice(_resolve_ref(lat_entry, lattices), parms)
+
+        if lattice is None:
+            raise ValueError(
+                f"LATTICEGRAPH {graph_name!r} needs a <FINITELATTICE> "
+                "containing a <LATTICE>."
+            )
+
+        lattice_dim = lattice["dimension"] or len(lattice["basis"])
+        if lattice_dim != dim:
+            raise ValueError(
+                f"The unit cell {cell_name!r} has dimension {dim}, but the "
+                f"lattice {lattice['name']!r} has dimension {lattice_dim}. "
+                "The dimension of the unit cell is that of the lattice, not "
+                "the number of components of the coordinates of its vertices "
+                "(which may be larger). It also sets the number of components "
+                "of the offsets of the edges."
+            )
 
         # Size and boundary conditions, needed to evaluate distances
         lattice["extents"] = list(extents)
@@ -318,6 +490,15 @@ def graph_from_alps_xml(
                         f"{tgt_name}{tgt}",
                     )
                     bonds.append(new_bond)
+            n_self = sum(1 for bond_src, bond_tgt in bonds if bond_src == bond_tgt)
+            if n_self:
+                logger.warning(
+                    "LATTICEGRAPH %r: %d edge(s) of type %r link a site with "
+                    "itself. This happens when a periodic direction has size 1.",
+                    graph_name,
+                    n_self,
+                    e_type,
+                )
             edges[e_type] = bonds
 
         return GraphDescriptor(
@@ -376,10 +557,12 @@ def graph_from_alps_xml(
             e_tgt = tgt_items.get("vertex", e_tgt)
             e_offset_tgt = tgt_items.get("offset", e_offset_tgt)
 
-        e_offset_src = e_offset_src.split(" ") if e_offset_src else dimension * ["0"]
-        e_offset_tgt = e_offset_tgt.split(" ") if e_offset_tgt else dimension * ["0"]
-        e_offset_src = [int(c) for c in e_offset_src]
-        e_offset_tgt = [int(c) for c in e_offset_tgt]
+        e_offset_src = _parse_offset(
+            e_offset_src, dimension, f"<EDGE type={e_type!r}> source {e_src!r}"
+        )
+        e_offset_tgt = _parse_offset(
+            e_offset_tgt, dimension, f"<EDGE type={e_type!r}> target {e_tgt!r}"
+        )
 
         result = {
             "type": e_type,
@@ -450,10 +633,12 @@ def graph_from_alps_xml(
         for node in l_desc.findall("./NODE"):
             node_items = node.attrib
             l_src = node_items.get("vertex", "")
-            l_offset = [
-                int(c) for c in node_items.get("offset", "").split(" ") if c != ""
-            ]
-            l_offset = l_offset + (dimension - len(l_offset)) * [0]
+            l_offset = _parse_offset(
+                node_items.get("offset", ""),
+                dimension,
+                f"<LOOP type={l_type!r}> node {l_src!r}",
+                pad=True,
+            )
             nodes.append({"vertex": l_src, "offset": l_offset})
 
         return {"type": l_type, "nodes": nodes}
@@ -505,6 +690,8 @@ def graph_from_alps_xml(
             loop_type_list = loops.get(l_type, [])
             loop_type_list.append(loop_dict)
             loops[l_type] = loop_type_list
+
+        _check_unitcell(unitcell, node)
         return unitcell
 
     def process_vertex(node, node_parms):
@@ -519,6 +706,20 @@ def graph_from_alps_xml(
         for coord_desc in node.findall("./COORDINATE"):
             v_attributes["coords"] = process_coordinates(coord_desc.text, node_parms)
         return v_attributes
+
+    n_defined = sum(
+        1
+        for tag in ("GRAPH", "LATTICEGRAPH")
+        for desc in lattices.findall("./" + tag)
+        if desc.attrib.get("name") == name
+    )
+    if n_defined > 1:
+        logger.warning(
+            "The library %s defines %d geometries called %r. Using the first one.",
+            filename,
+            n_defined,
+            name,
+        )
 
     # Try to find a graph
     for graph_desc in lattices.findall("./GRAPH"):
@@ -596,6 +797,22 @@ def _layout_energy_and_gradient(free_coords, fixed_coords, n_free, pairs, trap):
     return energy, grad_free.ravel()
 
 
+def _same_nodes(nodes: dict, other: dict) -> bool:
+    """Compare the nodes of two graphs, whose coordinates can be arrays."""
+    if nodes.keys() != other.keys():
+        return False
+    return all(_same_node(attrs, other[name]) for name, attrs in nodes.items())
+
+
+def _same_node(attrs: Optional[dict], other: Optional[dict]) -> bool:
+    """Compare the attributes of two nodes."""
+    if attrs is None or other is None:
+        return attrs is other
+    return attrs.keys() == other.keys() and all(
+        np.array_equal(val, other[key]) for key, val in attrs.items()
+    )
+
+
 class GraphDescriptor:
     """A description of a Graph."""
 
@@ -604,6 +821,10 @@ class GraphDescriptor:
     edges: dict
     parms: dict
     subgraphs: dict
+    #: ``True`` if the order of the nodes was chosen to be the order of the
+    #: chain of the matrix product states (see ``site_order`` in
+    #: :func:`qalma.model.build_system`).
+    chain_order: bool = False
 
     def __init__(
         self,
@@ -666,7 +887,7 @@ class GraphDescriptor:
         assert isinstance(other, GraphDescriptor)
         if self.name != other.name:
             return False
-        if self.nodes != other.nodes:
+        if not _same_nodes(self.nodes, other.nodes):
             return False
         if self.edges != other.edges:
             return False
@@ -892,8 +1113,11 @@ class GraphDescriptor:
         if subgraph is not None:
             return subgraph
 
-        nodes = self.nodes
-        nodes = {n: nodes[n] for n in node_set}
+        missing = node_set.difference(self.nodes)
+        if missing:
+            raise KeyError(sorted(missing)[0])
+        # Keep the nodes in the same order as in ``self``.
+        nodes = {n: attrs for n, attrs in self.nodes.items() if n in node_set}
         edges = {
             t: [
                 (
@@ -915,6 +1139,7 @@ class GraphDescriptor:
         subgraph = GraphDescriptor(
             name, nodes, edges, loops, lattice=self.lattice, parms=self.parms
         )
+        subgraph.chain_order = self.chain_order
         self.subgraphs[node_set] = subgraph
         return subgraph
 
@@ -931,7 +1156,9 @@ class GraphDescriptor:
         if self.subgraphs.get(node_set, None) is other:
             return True
         self_nodes = self.nodes
-        if all(self_nodes.get(node, None) == other_nodes[node] for node in node_set):
+        if all(
+            _same_node(self_nodes.get(node), other_nodes[node]) for node in node_set
+        ):
             self.subgraphs[node_set] = other
             return True
 
@@ -940,7 +1167,7 @@ class GraphDescriptor:
             [
                 (self_nodes.get(node, None), other_nodes[node])
                 for node in node_set
-                if not self_nodes.get(node, None) == other_nodes[node]
+                if not _same_node(self_nodes.get(node), other_nodes[node])
             ],
         )
         return False
@@ -953,7 +1180,7 @@ class GraphDescriptor:
         nodes = self.nodes.copy()
         intersection = [site for site in nodes if site in other.nodes]
         assert all(
-            nodes[site] == other_nodes[site] for site in intersection
+            _same_node(nodes[site], other_nodes[site]) for site in intersection
         ), "nodes in the intersection should be equal"
         nodes.update(other_nodes)
         edges = self.edges.copy()
@@ -968,6 +1195,7 @@ class GraphDescriptor:
             lattice=self.lattice if self.lattice == other.lattice else None,
             parms=self.parms if self.parms == other.parms else None,
         )
+        result.chain_order = self.chain_order and other.chain_order
         result.subgraphs[frozenset(self.nodes)] = self
         result.subgraphs[frozenset(other.nodes)] = other
         return result

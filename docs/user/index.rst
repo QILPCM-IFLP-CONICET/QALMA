@@ -14,6 +14,7 @@ to build and simulate many-body quantum systems.
    states
    correlations
    scalar_products
+   tomography
    evolution
    hdf5_format
    meanfield_variational
