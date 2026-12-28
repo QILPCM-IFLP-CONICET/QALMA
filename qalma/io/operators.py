@@ -24,6 +24,7 @@ import qutip  # type: ignore[import-untyped]
 from qalma.model import SystemDescriptor
 from qalma.operators import (
     BlockOperator,
+    CouplingOperator,
     LocalOperator,
     OneBodyOperator,
     Operator,
@@ -1293,6 +1294,28 @@ def _read_mps_gs(group, system, context):
     return state
 
 
+def _write_coupling(group, operator: CouplingOperator, context) -> None:
+    group.create_dataset(
+        "sites",
+        data=np.array([context.site(s) for s in operator.local_basis], np.int32),
+    )
+    group.create_dataset("matrix", data=operator.matrix, compression="gzip")
+    basis = group.create_group("basis")
+    for pos, elements in enumerate(operator.local_basis.values()):
+        basis.create_dataset(index_name(pos), data=elements)
+
+
+def _read_coupling(group, system, context) -> CouplingOperator:
+    local_basis = {
+        context.site_name(int(index), group.name): np.asarray(
+            group["basis"][index_name(pos)][()], dtype=complex
+        )
+        for pos, index in enumerate(group["sites"][()])
+    }
+    return CouplingOperator(local_basis, group["matrix"][()], system)
+
+
+_register("coupling", CouplingOperator, _write_coupling, _read_coupling)
 _register("scalar", ScalarOperator, _write_scalar, _read_scalar)
 _register("local", LocalOperator, _write_local, _read_local)
 _register("product", ProductOperator, _write_product, _read_product)

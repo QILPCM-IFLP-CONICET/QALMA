@@ -13,9 +13,10 @@ from numpy.random import random_sample as _random_sample
 from qutip import Qobj  # type: ignore[import-untyped]
 from scipy.optimize import minimize as _minimize
 
-from qalma.model import SystemDescriptor
-from qalma.operators import OneBodyOperator, Operator
+from qalma.operators import LocalOperator, OneBodyOperator, Operator
 from qalma.operators.arithmetic import SumOperator
+from qalma.operators.coupling import CouplingOperator, split_coupling
+from qalma.model import SystemDescriptor
 from qalma.operators.block import as_operator as _as_operator
 from qalma.operators.quadratic import (
     QuadraticFormOperator,
@@ -284,7 +285,33 @@ def _local_variance(sigma: ProductDensityOperator, f_hat: Operator) -> float:
         if variance is not None:
             return variance
         f_hat = f_hat.as_sum_of_products()
+    split = split_coupling(f_hat)
+    if split is not None:
+        coupling, rest = split
+        # one-site fluctuations, including the mean field of the couplings
+        local_terms = list(rest)
+        field = coupling.mean_field(coupling.local_means(sigma))
+        for site, matrix in field.items():
+            qobj = Qobj(matrix, dims=[[len(matrix)], [len(matrix)]])
+            local_terms.append(LocalOperator(site, qobj, coupling.system))
+        one_body = _two_body_variance(sigma, local_terms)
+        assert one_body is not None
+        return one_body + coupling.fluctuation_variance(sigma)
     terms = _flatten_sum(f_hat)
+    if any(isinstance(term, CouplingOperator) for term in terms):
+        terms = _flatten_sum(
+            SumOperator(
+                tuple(
+                    (
+                        term.as_sum_of_products()
+                        if isinstance(term, CouplingOperator)
+                        else term
+                    )
+                    for term in terms
+                ),
+                f_hat.system,
+            )
+        )
     variance = _two_body_variance(sigma, terms)
     if variance is not None:
         return variance

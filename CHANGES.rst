@@ -40,6 +40,10 @@ New features
   library adds the ``dipolar``, ``coulomb density`` and ``yukawa density``
   terms and the models ``dipolar spin``, ``coulomb boson Hubbard`` and
   ``yukawa boson Hubbard``. Periodic lattices use the minimum image convention.
+* ``SystemDescriptor.global_operator(name, compact=True)`` stores the two-body
+  terms as a coupling matrix, in the new ``CouplingOperator``. It takes less
+  memory for highly connected systems, and the t-score and the RPA are much
+  faster. HDF5 files store it with the tag ``coupling``.
 * ``<PAIRTERM periodic="ewald" kernel="coulomb">`` and ``kernel="dipolar"``:
   Ewald summation over all the periodic copies of the sample, for lattices
   periodic in the three directions (oblique cells included). The dipolar sum

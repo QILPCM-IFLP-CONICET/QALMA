@@ -19,6 +19,7 @@ from qalma.operators.basic import (
     LocalOperator,
 )
 from qalma.operators.block import BlockOperator
+from qalma.operators.coupling import CouplingOperator
 from qalma.operators.product import (
     ProductOperator,
     ScalarOperator,
@@ -178,6 +179,9 @@ class ProductDensityOperator(DensityOperatorMixin, ProductOperator):
 
         if isinstance(obs_objs, BlockOperator):
             return self._expect_block(obs_objs)
+
+        if isinstance(obs_objs, CouplingOperator):
+            return obs_objs.expect_product(self)
 
         if isinstance(obs_objs, QuadraticFormOperator):
             value = quadratic_form_expect(self, obs_objs)
