@@ -46,7 +46,7 @@ The RPA factor is real while the :math:`\omega_\alpha` are real or purely
 imaginary with :math:`\beta|\omega_\alpha|<2\pi`, that is, until
 :math:`\omega_\alpha^2+\omega_1^2` vanishes for the first Matsubara frequency
 :math:`\omega_1=2\pi/\beta`. Beyond that point the CSPA breaks down: the
-functions of this package warn (:class:`SPABreakdownWarning`) and use the
+functions of this package warn (:class:`~qalma.spa.results.SPABreakdownWarning`) and use the
 saddle point of the static integral (the mean field plus the RPA, as in
 :cite:t:`Canosa2010SPA`).
 
@@ -57,10 +57,10 @@ largest weight and leaves the static fields of the others at the saddle point
 of the integral for each value of the integrated ones (the mean field of the
 rest, with its Gaussian fluctuations :math:`\det(1-\beta V\chi)^{-1/2}`). With
 more than three fields the integral is sampled with a Metropolis algorithm
-(:meth:`SPALattice.sample`), and the averages are the mean over the samples of
+(:meth:`~qalma.spa.lattice.SPALattice.sample`), and the averages are the mean over the samples of
 the derivative of :math:`\ln W(x)` with respect to a parameter at fixed
-:math:`x` (:meth:`SPALattice.sampled_expectation`,
-:meth:`SPALattice.sampled_energy`).
+:math:`x` (:meth:`~qalma.spa.lattice.SPALattice.sampled_expectation`,
+:meth:`~qalma.spa.lattice.SPALattice.sampled_energy`).
 
 The repulsive modes (:math:`v_\nu<0`) are never integrated: they are at the
 saddle point, as the non-integrated attractive modes. With
