@@ -737,8 +737,8 @@ class SPALattice(SPAIntegrator):
         """
         matrix = _as_matrix(operator)
         sites = self._sites(site)
-        scale = max(np.linalg.norm(matrix, 2), 1e-300)
-        step = delta / (beta * scale)
+        scale: float = max(float(np.linalg.norm(matrix, 2)), 1e-300)
+        step: float = delta / (beta * scale)
         derivative = self._derivative(
             lambda t: self._perturbed(local={i: -t * matrix for i in sites}),
             beta,
@@ -784,7 +784,9 @@ class SPALattice(SPAIntegrator):
         self._check_samples(samples)
         matrix = _as_matrix(operator)
         sites = self._sites(site)
-        step = delta / (samples.beta * max(np.linalg.norm(matrix, 2), 1e-300))
+        step: float = delta / (
+            samples.beta * max(float(np.linalg.norm(matrix, 2)), 1e-300)
+        )
         chains, steps, count = samples.x.shape
         flat = samples.x.reshape(-1, count)
         up = self._perturbed(local={i: -step * matrix for i in sites}).log_weight(
