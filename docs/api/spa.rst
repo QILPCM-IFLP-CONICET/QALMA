@@ -7,6 +7,7 @@ qalma.spa
 .. automodule:: qalma.spa
    :members:
    :show-inheritance:
+   :no-index:
 
 qalma.spa.state
 ---------------
