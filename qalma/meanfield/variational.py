@@ -13,8 +13,10 @@ from numpy.random import random_sample as _random_sample
 from qutip import Qobj  # type: ignore[import-untyped]
 from scipy.optimize import minimize as _minimize
 
+from qalma.model import SystemDescriptor
 from qalma.operators import OneBodyOperator, Operator
 from qalma.operators.arithmetic import SumOperator
+from qalma.operators.block import as_operator as _as_operator
 from qalma.operators.quadratic import (
     QuadraticFormOperator,
     build_quadratic_form_from_operator,
@@ -956,6 +958,7 @@ def _variational_quadratic_mfa_arrays(
 
 def variational_quadratic_mfa(
     ham: Operator,
+    system: Optional[SystemDescriptor] = None,
     numfields: int = DEFAULT_MAX_NUMBER_OF_FIELDS,
     sigma_ref: Optional[ProductDensityOperator] = None,
     **kwargs,
@@ -986,8 +989,13 @@ def variational_quadratic_mfa(
 
     Parameters
     ----------
-    ham : Operator
+    ham : Operator or qutip.Qobj
         The generator of the exact state rho=exp(-ham).
+    system : SystemDescriptor, optional
+        The system. It is used only if ``ham`` is a QuTiP operator, whose
+        tensor factors are the sites of ``system`` in their order. If ``ham``
+        is an :class:`Operator`, ``system`` is ignored and the system is
+        ``ham.system``.
     numfields : int, optional
         The minimal number of *fields* $\phi_a$ to be included in the
         optimization. If there are several generators of the quadratic form
@@ -1028,6 +1036,7 @@ def variational_quadratic_mfa(
         degenerate multiplet.
 
     """
+    ham, system = _as_operator(ham, system)
     sigma_candidate: ProductDensityOperator
     its: int = kwargs.get("its", 1)
     method: Optional[str] = kwargs.get("method", None)
