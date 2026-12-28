@@ -53,8 +53,7 @@ Features
 - **Mean-field and RPA reductions** — self-consistent and variational
   mean-field approximations for Gibbs states of large systems, and reduced
   states of small subsystems with an RPA correction, with Gaussian bosonic
-  states as a building block. These modules are still evolving and their
-  interface may change in future releases.
+  states as a building block.
 - **Matrix product ground states (experimental)** — ground states of
   lattice Hamiltonians stored as matrix product states and computed with a
   built-in two-site DMRG, with the same state interface as Gibbs states.

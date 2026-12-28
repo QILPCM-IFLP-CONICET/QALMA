@@ -60,7 +60,7 @@ Solvers
      closure;
    * reduced states of small subsystems with a random-phase-approximation
      (RPA) correction :cite:p:`Matera2010RPA,Canosa2010SPA`, with Gaussian
-     bosonic states as a building block (experimental);
+     bosonic states as a building block;
    * matrix product ground states of one-dimensional Hamiltonians, computed
      with a built-in two-site DMRG :cite:p:`White1992,Schollwock2011`
      (experimental);
