@@ -15,8 +15,8 @@ from scipy.optimize import minimize as _minimize
 
 from qalma.model import SystemDescriptor
 from qalma.operators import OneBodyOperator, Operator
-from qalma.operators.block import as_operator as _as_operator
 from qalma.operators.arithmetic import SumOperator
+from qalma.operators.block import as_operator as _as_operator
 from qalma.operators.quadratic import (
     QuadraticFormOperator,
     build_quadratic_form_from_operator,
