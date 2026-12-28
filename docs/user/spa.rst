@@ -58,7 +58,7 @@ where :math:`\lambda_\alpha` are the local transition energies and
 :math:`\omega_\alpha^2+\omega_1^2>0`, with :math:`\omega_1=2\pi/\beta` (that
 is, :math:`|\mathrm{Im}\,\beta\omega_\alpha/2|<\pi` for an imaginary energy).
 Where it does not hold, ``log_partition`` emits a
-:class:`~qalma.spa.SPABreakdownWarning` and the result is the saddle point plus
+:class:`~qalma.spa.results.SPABreakdownWarning` and the result is the saddle point plus
 RPA.
 
 When all the modes are kept at their saddle point (no integrated fields) the
@@ -68,7 +68,7 @@ the SPA adds the integral over the dominant fields.
 Entry points
 ------------
 
-:class:`~qalma.spa.SPAGibbsDensityOperator`
+:class:`~qalma.spa.state.SPAGibbsDensityOperator`
    The Gibbs state :math:`e^{-K}/\mathrm{Tr}\,e^{-K}` of a generator
    :math:`K` (for a Hamiltonian, :math:`K=\beta H`). It has the interface of
    the other Gibbs states: ``free_energy``, ``expect``, ``logm``. ``expect``
@@ -78,7 +78,7 @@ Entry points
    partition function and its derivatives, not the density matrix of the
    system.
 
-:class:`~qalma.spa.SPALattice`
+:class:`~qalma.spa.lattice.SPALattice`
    The model itself, at any :math:`\beta`: ``log_partition``,
    ``thermodynamics``, ``expectation`` (one site), ``correlation`` (two
    different sites), the Metropolis ``sample`` of the fields and
