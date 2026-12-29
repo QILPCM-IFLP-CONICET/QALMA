@@ -328,7 +328,7 @@ class RPAGibbsDensityOperator(GibbsDensityOperator):
             Sites to *keep*. All other sites are traced out.
         max_exact_sites : int, optional
             Maximum number of sites of an exact reduction. If ``None``
-            (default), use ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE``.
+            (default), use ``qalma.settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE``.
             ``0`` always uses the approximation, which is needed to evaluate
             the RPA in small systems.
         rpa : bool, optional

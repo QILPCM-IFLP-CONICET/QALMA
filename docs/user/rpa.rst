@@ -10,11 +10,6 @@ RPA reduction of Gibbs states
 Overview
 --------
 
-.. note::
-
-   The RPA reduction is experimental: its interface may change in future
-   releases.
-
 For a Gibbs state :math:`\rho = e^{-K}/Z` of a large system, the reduced
 state on a small subsystem :math:`A` cannot be computed exactly. QALMA
 approximates it with a self-consistent mean field (the default of
@@ -96,7 +91,7 @@ only provides the mean-field reduction.
 
    Reductions that involve at most ``max_exact_sites`` sites are computed
    exactly, and then the RPA is not used. The default is
-   ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` (8 sites), which
+   ``qalma.settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` (8 sites), which
    includes the chain above, so ``max_exact_sites=0`` is needed to see the
    effect of the approximation. The same option is available in
    :meth:`~qalma.operators.states.gibbs.GibbsDensityOperator.partial_trace`.

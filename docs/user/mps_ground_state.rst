@@ -239,6 +239,8 @@ share channels. For the Hubbard model on an open 10x4 lattice, the bond
 dimension is 33. Only the terms on three or more sites given as dense matrices
 keep their own channels.
 
+.. _mps_bring_your_own:
+
 Bringing your own MPS
 ---------------------
 
@@ -447,6 +449,21 @@ Limitations
 * Fermionic models are supported when QALMA maps them to qubits (see
   :ref:`above <mps_fermions>`); the models that it builds without fermionic signs
   keep that approximation.
+
+Hamiltonians with complex terms
+-------------------------------
+
+The DMRG and the contraction of the expectation values do not assume that the
+Hamiltonian is real. As a check, ``test/mps/test_skyrmion_triangular.py``
+builds the spin-1/2 Heisenberg antiferromagnet on the open triangular lattice
+with in-plane Dzyaloshinskii-Moriya interaction and a perpendicular field, the
+model that :cite:t:`Corte2026` solve with DMRG to study quantum
+antiferromagnetic skyrmions, and compares the energy, the magnetization and the
+scalar chirality of the elementary triangles (an operator on three sites) with
+exact diagonalization on a 3 x 3 lattice. The paper uses lattices of
+12 x 12 to 20 x 20 sites, which need much larger bond dimensions than this
+pure NumPy implementation is meant for: for those sizes, bring your own MPS
+(see :ref:`above <mps_bring_your_own>`).
 
 .. seealso::
 

@@ -622,7 +622,7 @@ def test_max_exact_sites_option(monkeypatch):
     assert (mean_field - exact).norm("tr") > 1e-6
     assert (approx - mean_field).norm("tr") > 1e-6
     # the default is read from the settings when the reduction is computed
-    monkeypatch.setattr(settings, "MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE", 0)
+    monkeypatch.setattr(settings, "DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE", 0)
     default = plain_state.partial_trace(sites_a).to_qutip(block)
     assert (default - mean_field).norm("tr") < 1e-10
     with pytest.raises(ValueError):

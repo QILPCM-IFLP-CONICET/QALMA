@@ -108,7 +108,7 @@ def resolve_max_exact_sites(max_exact_sites: Optional[int] = None) -> int:
     ----------
     max_exact_sites : int, optional
         Explicit value. If ``None``, the current value of
-        ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` is used.
+        ``qalma.settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` is used.
 
     Returns
     -------
@@ -121,7 +121,7 @@ def resolve_max_exact_sites(max_exact_sites: Optional[int] = None) -> int:
         If ``max_exact_sites`` is negative.
     """
     if max_exact_sites is None:
-        return int(settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE)
+        return int(settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE)
     if max_exact_sites < 0:
         raise ValueError(f"max_exact_sites must be >= 0, got {max_exact_sites}.")
     return int(max_exact_sites)
@@ -152,7 +152,7 @@ def gibbs_exact_partial_trace(
         Sites of the subsystem to keep.
     max_exact_sites : int, optional
         Maximum number of sites of the exact reductions. If ``None``, use
-        ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE``. ``0`` leaves only
+        ``qalma.settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE``. ``0`` leaves only
         the trivial cases.
 
     Returns
@@ -294,7 +294,7 @@ def gibbs_meanfield_partial_trace(
     max_exact_sites : int, optional
         Reductions involving at most this number of sites are computed
         exactly (see :func:`gibbs_exact_partial_trace`). If ``None``, use
-        ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE``; ``0`` always
+        ``qalma.settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE``; ``0`` always
         uses the mean-field approximation.
 
     Returns
