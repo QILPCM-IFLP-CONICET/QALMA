@@ -134,11 +134,11 @@ def test_unsupported_operators_use_the_generic_evaluation(monkeypatch, caplog):
     system, ham, numfields = _generator("XXZ with field")
     _start_at(monkeypatch, [0.3, 0.6, 0.2])
     reference = compute_free_energy(
-        variational_quadratic_mfa(ham, numfields=numfields), ham
+        variational_quadratic_mfa(ham, numfields=numfields, epsilon=1e-4, n_attempts=2), ham
     )
     _force_generic_evaluation(monkeypatch)
     with caplog.at_level(logging.INFO, logger="qalma.meanfield.variational"):
-        state = variational_quadratic_mfa(ham, numfields=numfields)
+        state = variational_quadratic_mfa(ham, numfields=numfields,epsilon=1e-4, n_attempts=2)
     assert isinstance(state, ProductDensityOperator)
     assert any("generic evaluation" in record.getMessage() for record in caplog.records)
     assert compute_free_energy(state, ham) == pytest.approx(reference, abs=1e-6)
