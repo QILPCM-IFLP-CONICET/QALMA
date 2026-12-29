@@ -28,7 +28,7 @@ jobs:
     - name: Install QALMA with its dependencies
       run: |
         python -m pip install --upgrade pip
-        python -m pip install numpy=2.5.5
+        python -m pip install numpy==2.5.5
         pip install -e ".[plot]" pytest pytest-cov
     - name: Test QALMA
       run: |
@@ -62,6 +62,7 @@ jobs:
     - name: Install QALMA with its dependencies
       run: |
         python -m pip install --upgrade pip
+        python -m pip install numpy==2.5.5
         pip install -e ".[plot]" pytest
     - name: Test QALMA
       run: python -m pytest test
