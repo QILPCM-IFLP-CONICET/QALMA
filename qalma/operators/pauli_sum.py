@@ -155,6 +155,7 @@ def _reduce_rows(
     """Merge equal rows: sort, add the coefficients, keep the largest scale."""
     if len(codes) == 0:
         return codes, coeffs, scale
+    unique: np.ndarray
     if codes.shape[1] == 1:
         unique, inverse = np.unique(codes[:, 0], return_inverse=True)
         unique = unique.reshape(-1, 1)

@@ -481,10 +481,9 @@ def fast_cov_prod_sp(
                     right = cache.right_vector(term_2, overlap)
                 value = left @ right
             if hermitian:
-                disjoint = np.real(mean_1 * means_2[pos_2])
+                result += value - np.real(mean_1 * means_2[pos_2])
             else:
-                disjoint = np.conj(mean_1) * means_2[pos_2]
-            result += value - disjoint
+                result += value - np.conj(mean_1) * means_2[pos_2]
     return float(np.real(result)) if hermitian else complex(result)
 
 

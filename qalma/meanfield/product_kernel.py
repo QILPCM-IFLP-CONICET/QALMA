@@ -566,8 +566,8 @@ class ProductStateKernel:
                 np.zeros((self.n_generators, len(sites), dim, dim), dtype=complex),
                 np.zeros((len(sites), dim, dim), dtype=complex),
             )
-            for pos, site in enumerate(sites):
-                self._where[int(site)] = (dim, pos)
+            for pos, site_id in enumerate(sites):
+                self._where[int(site_id)] = (dim, pos)
 
         def _place(site: int, matrix: np.ndarray) -> Tuple[_SiteGroup, int]:
             if site not in self._where:
@@ -580,11 +580,11 @@ class ProductStateKernel:
             return self._site_groups[dim], pos
 
         for a, generator in enumerate(generators):
-            for site, matrix in generator.items():
-                group, pos = _place(site, np.asarray(matrix))
+            for generator_site, matrix in generator.items():
+                group, pos = _place(int(generator_site), np.asarray(matrix))
                 group.generators[a, pos] += matrix
-        for site, matrix in linear.items():
-            group, pos = _place(site, np.asarray(matrix))
+        for linear_site, matrix in linear.items():
+            group, pos = _place(int(linear_site), np.asarray(matrix))
             group.linear[pos] += matrix
 
     def _build_block_groups(
