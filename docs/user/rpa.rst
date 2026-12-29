@@ -91,7 +91,7 @@ only provides the mean-field reduction.
 
    Reductions that involve at most ``max_exact_sites`` sites are computed
    exactly, and then the RPA is not used. The default is
-   ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` (8 sites), which
+   ``qalma.settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` (8 sites), which
    includes the chain above, so ``max_exact_sites=0`` is needed to see the
    effect of the approximation. The same option is available in
    :meth:`~qalma.operators.states.gibbs.GibbsDensityOperator.partial_trace`.

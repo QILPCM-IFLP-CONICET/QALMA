@@ -28,9 +28,9 @@ For example:
 Other values of :mod:`qalma.settings`
 -------------------------------------
 
-* ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` (8) is read every
+* ``qalma.settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` (8) is read every
   time it is needed, so it can be changed at any moment with
-  ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE = n``
+  ``qalma.settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE = n``
   (see :doc:`states`).
 * The modules copy ``qalma.settings.QALMA_TOLERANCE``,
   ``qalma.settings.DEFAULT_MAX_NUMBER_OF_FIELDS`` (6, the default

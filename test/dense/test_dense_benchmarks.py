@@ -27,7 +27,7 @@ magnitude slower.
 The exact Gibbs cases of more than 8 sites (``DENSE_SITES``, 10 by default)
 build the dense state on purpose, to exercise large matrices. They are not the
 cost of ``partial_trace`` in QALMA: above
-``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` (8 sites) it approximates
+``qalma.settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` (8 sites) it approximates
 the environment with a mean field.
 
 The sizes can be changed through environment variables with comma separated

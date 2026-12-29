@@ -31,7 +31,7 @@ QALMA_TOLERANCE = float(os.environ.get("QALMA_TOLERANCE", "1.0e-14"))
 
 # Mean field approximation parameters.
 DEFAULT_MAX_NUMBER_OF_FIELDS = 6
-MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE = 8
+DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE = 8
 # Size of the quadratic form from which the softest modes are found with a sparse
 # eigensolver instead of a dense diagonalisation.
 SPARSE_EIGENSOLVER_MIN_SIZE = 600

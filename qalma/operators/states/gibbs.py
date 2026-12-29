@@ -315,7 +315,7 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
             Sites to *keep*. All other sites are traced out.
         max_exact_sites : int, optional
             Maximum number of sites of an exact reduction. If ``None``
-            (default), use ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE``.
+            (default), use ``qalma.settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE``.
             ``0`` always uses the mean-field approximation.
 
         Returns
@@ -389,7 +389,7 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
         If not yet normalized, computes :math:`e^{-K}`, normalizes it, and
         stores the free energy. Subsequent calls use the normalized
         generator. For the states of at most
-        ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` sites the matrix
+        ``qalma.settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` sites the matrix
         itself is kept, so the exponential is computed once per state; the
         matrices returned are copies. If ``block`` is a proper subset of all
         system sites, the result is a partial trace over the missing sites.
@@ -419,7 +419,10 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
                 sorted((site for site in all_sites if site not in block))
             )
 
-        if n_kept > 0 and len(all_sites) <= settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE:
+        if (
+            n_kept > 0
+            and len(all_sites) <= settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE
+        ):
             canonical = tuple(sorted(all_sites))
             dense = self._dense_state(canonical)
             if dense is None:
@@ -456,7 +459,7 @@ class GibbsDensityOperator(DensityOperatorMixin, Operator):
         The matrix is kept in the state (see ``_dense_cache``), so the
         exponential of ``-K`` is computed once for the many reductions and
         expectation values of the same state. Only the states of at most
-        ``qalma.settings.MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` sites use it
+        ``qalma.settings.DEFAULT_MAXIMUM_GIBBS_EXACT_PARTIAL_TRACE`` sites use it
         (the memory grows as ``4**sites``). It is recomputed if ``k`` is
         replaced by another operator.
 
