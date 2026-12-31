@@ -19,6 +19,7 @@ MODULES_WITH_EXAMPLES = [
     "qalma.operators.states.basic",
     "qalma.projections.invariants",
     "qalma.projections.symmetries",
+    "qalma.spa.state",
     "qalma.tomography",
     "qalma.utils.convexfit",
     "qalma.utils.inout",

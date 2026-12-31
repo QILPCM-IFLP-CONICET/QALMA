@@ -40,6 +40,7 @@ Subpackage reference
    io
    scalarprod
    meanfield
+   spa
    gaussian
    mps
    projections

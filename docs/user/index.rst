@@ -19,6 +19,7 @@ to build and simulate many-body quantum systems.
    hdf5_format
    meanfield_variational
    rpa
+   spa
    mps_ground_state
    utilities
    configuration
