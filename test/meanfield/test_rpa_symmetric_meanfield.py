@@ -76,3 +76,28 @@ def test_dynamic_rpa_corrects_a_symmetric_mean_field():
     rho_mf = _reduced(state, sites, rpa=False)
     rho_dyn = _reduced(state, sites, dynamic=True)
     assert _distance(rho_dyn, rho_mf) > 1e-4
+
+
+def test_default_meanfield_breaks_the_symmetry():
+    """The default mean field is the symmetry-broken minimum, not a saddle.
+
+    In the XXZ chain in a field, ``variational_quadratic_mfa`` can end on a
+    symmetric stationary point whose free energy is about 0.03 above the
+    minimum found by ``variational_mfa``.
+    """
+    # pylint: disable=import-outside-toplevel
+    from test.meanfield.test_variational_kernel import _generator
+
+    from qalma.meanfield import variational_mfa, variational_quadratic_mfa
+    from qalma.meanfield.variational import compute_free_energy
+
+    _, generator, numfields = _generator("XXZ with field")
+    state = RPAGibbsDensityOperator(generator)
+    free_energy = compute_free_energy(state.meanfield, generator)
+    reference = compute_free_energy(variational_mfa(generator), generator)
+    assert free_energy == pytest.approx(reference, abs=1e-6)
+    np.random.seed(0)
+    plain = compute_free_energy(
+        variational_quadratic_mfa(generator, numfields=numfields), generator
+    )
+    assert free_energy < plain - 1e-2

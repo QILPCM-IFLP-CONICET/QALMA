@@ -15,7 +15,7 @@ from qalma.meanfield.gibbs_partial_trace import (
     gibbs_exact_partial_trace,
     gibbs_meanfield_generator,
 )
-from qalma.meanfield.variational import variational_quadratic_mfa
+from qalma.meanfield.mfa import variational_mfa
 from qalma.model import SystemDescriptor
 from qalma.operators import Operator
 from qalma.operators.basic import LocalOperator
@@ -234,7 +234,7 @@ class RPAGibbsDensityOperator(GibbsDensityOperator):
     def meanfield(self):
         """The self-consistent mean-field state (computed on demand)."""
         if self._meanfield is None:
-            self._meanfield = variational_quadratic_mfa(self.k.flat())
+            self._meanfield = variational_mfa(self.k.flat())
         return self._meanfield
 
     @property
