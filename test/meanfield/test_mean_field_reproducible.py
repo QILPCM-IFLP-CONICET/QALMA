@@ -57,6 +57,9 @@ def test_mean_field_converges_without_warning(caplog):
     assert "failed to converge" not in caplog.text
 
 
+# The model sits close to the instability of the mean field on purpose: it is
+# where the dependence on the seed is largest. The RPA warns about it.
+@pytest.mark.filterwarnings("ignore:The RPA is close to an instability")
 def test_rpa_free_energy_does_not_depend_on_the_seed():
     """The RPA was built on a mean field that changed between calls."""
     generator = _generator(6, 1.5, 2.0)
