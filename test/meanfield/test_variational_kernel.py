@@ -130,21 +130,24 @@ def test_the_kernel_is_used_and_receives_the_derivatives(monkeypatch):
 
 
 def test_unsupported_operators_use_the_generic_evaluation(monkeypatch, caplog):
-    """If the kernel cannot represent the problem the result is the same."""
-    system, ham, numfields = _generator("XXZ with field")
+    """If the kernel cannot represent the problem the result is the same.
+
+    A well-conditioned case is used on purpose. Near a saddle point, such as
+    the XXZ chain in a field started at a symmetric point, the free energy is
+    almost flat, the self-consistent loop stops wherever the rounding noise of
+    the platform leaves it, and the two evaluations end 1e-3 apart on macOS.
+    """
+    _, ham, numfields = _generator("transverse field")
     _start_at(monkeypatch, [0.3, 0.6, 0.2])
     reference = compute_free_energy(
-        variational_quadratic_mfa(ham, numfields=numfields, epsilon=1e-6, n_attempts=4),
-        ham,
+        variational_quadratic_mfa(ham, numfields=numfields), ham
     )
     _force_generic_evaluation(monkeypatch)
     with caplog.at_level(logging.INFO, logger="qalma.meanfield.variational"):
-        state = variational_quadratic_mfa(
-            ham, numfields=numfields, epsilon=1e-6, n_attempts=4
-        )
+        state = variational_quadratic_mfa(ham, numfields=numfields)
     assert isinstance(state, ProductDensityOperator)
     assert any("generic evaluation" in record.getMessage() for record in caplog.records)
-    assert compute_free_energy(state, ham) == pytest.approx(reference, abs=1e-6)
+    assert compute_free_energy(state, ham) == pytest.approx(reference, abs=1e-8)
 
 
 @pytest.mark.parametrize(
