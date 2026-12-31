@@ -201,6 +201,13 @@ API changes and removals
 * ``variational_mfa`` tries four random perturbations by default
   (``n_attempts=4``; it was 1): a single attempt can miss the minimum. It is
   about four times slower.
+* The default mean field of ``RPAGibbsDensityOperator`` and of the partial
+  trace of Gibbs states (``gibbs_meanfield_generator``) is computed with
+  ``variational_mfa`` instead of ``variational_quadratic_mfa``, so the
+  symmetries of the generator are broken at the start. The plain function can
+  stay on a symmetric stationary point that is not a minimum (the XXZ chain in
+  a field: free energy -4.566 instead of -4.595), and the RPA built on it is
+  unstable.
 * The default order of the chain of ``MPSGSOperator`` is now the natural order
   of the site names (``"1[2]"`` before ``"1[10]"``) instead of the
   lexicographic one. This also applies to ``from_mps`` without
