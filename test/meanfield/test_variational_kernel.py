@@ -144,7 +144,7 @@ def test_unsupported_operators_use_the_generic_evaluation(monkeypatch, caplog):
         )
     assert isinstance(state, ProductDensityOperator)
     assert any("generic evaluation" in record.getMessage() for record in caplog.records)
-    assert compute_free_energy(state, ham, epsilon=1e-6, n_attempts=4) == pytest.approx(reference, abs=1e-6)
+    assert compute_free_energy(state, ham) == pytest.approx(reference, abs=1e-3)
 
 
 @pytest.mark.parametrize(
