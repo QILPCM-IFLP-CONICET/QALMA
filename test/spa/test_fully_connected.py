@@ -12,6 +12,10 @@ import pytest
 
 from qalma.spa import SPABreakdownWarning, SPALattice, SPAResult
 
+# The tests use coarse grids to be fast: the warning is expected (and it is
+# checked by ``test_coarse_grid_warns``).
+pytestmark = pytest.mark.filterwarnings("ignore:The grid is coarser")
+
 SX = np.array([[0, 1], [1, 0]]) / 2
 SY = np.array([[0, -1j], [1j, 0]]) / 2
 SZ = np.array([[1, 0], [0, -1]]) / 2

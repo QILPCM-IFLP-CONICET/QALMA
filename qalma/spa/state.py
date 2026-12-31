@@ -66,6 +66,10 @@ class SPAGibbsDensityOperator(GibbsDensityOperator):
     ----------
     k : Operator
         The generator :math:`K`, Hermitian, with terms of one and two sites.
+    system : SystemDescriptor, optional
+        System of the state. By default, the one of ``k``. As in
+        :class:`~qalma.operators.states.gibbs.GibbsDensityOperator`, it is the
+        second positional argument.
     prefactor : float, default=1
         Positive weight :math:`\lambda` of the state.
     rpa : bool, default=True
@@ -75,8 +79,6 @@ class SPAGibbsDensityOperator(GibbsDensityOperator):
     numfields : int, optional
         Number of static fields that are integrated (the modes of largest
         weight). By default all of them.
-    system : SystemDescriptor, optional
-        System of the state. By default, the one of ``k``.
 
     Attributes
     ----------
@@ -89,7 +91,7 @@ class SPAGibbsDensityOperator(GibbsDensityOperator):
     >>> from qalma.spa import SPAGibbsDensityOperator
     >>> system = build_spin_chain(4, field=0.3)
     >>> state = SPAGibbsDensityOperator(
-    ...     system.global_operator("Hamiltonian"), points=11
+    ...     system.global_operator("Hamiltonian"), points=21
     ... )
     >>> bool(state.free_energy < 0)
     True
@@ -98,11 +100,11 @@ class SPAGibbsDensityOperator(GibbsDensityOperator):
     def __init__(
         self,
         k: Operator,
+        system: Optional[SystemDescriptor] = None,
         prefactor: float = 1.0,
         rpa: bool = True,
         points: int = 61,
         numfields: Optional[int] = None,
-        system=None,
     ):
         super().__init__(k, system=system, prefactor=prefactor)
         self.rpa = rpa
@@ -174,7 +176,7 @@ class SPAGibbsDensityOperator(GibbsDensityOperator):
 
     def expect(
         self,
-        obs: Union[Operator, Iterable],
+        obs_objs: Union[Operator, Iterable],
         _local_states: Optional[Dict] = None,
         delta: float = 1e-3,
     ) -> Union[np.ndarray, dict, complex]:
@@ -187,7 +189,7 @@ class SPAGibbsDensityOperator(GibbsDensityOperator):
 
         Parameters
         ----------
-        obs : Operator or dict or sequence
+        obs_objs : Operator or dict or sequence
             The observable, or a dict or a sequence of observables.
         delta : float, default=1e-3
             Step of the finite difference, in the units of :math:`K`.
@@ -203,22 +205,26 @@ class SPAGibbsDensityOperator(GibbsDensityOperator):
             If an observable has terms of three or more sites.
         """
         del _local_states
-        if isinstance(obs, dict):
-            return {name: self.expect(op, delta=delta) for name, op in obs.items()}
-        if isinstance(obs, (tuple, list)):
-            return np.array([self.expect(op, delta=delta) for op in obs])
-        if isinstance(obs, QuadraticFormOperator):
-            obs = obs.as_sum_of_products()
-        obs = cast(Operator, obs).simplify()
-        acts_over = obs.acts_over()
-        if acts_over is not None and len(acts_over) == 0 and hasattr(obs, "prefactor"):
-            return self.prefactor * obs.prefactor
-        if obs.isherm:
-            value: complex = self._hermitian_average(obs, delta)
+        if isinstance(obs_objs, dict):
+            return {name: self.expect(op, delta=delta) for name, op in obs_objs.items()}
+        if isinstance(obs_objs, (tuple, list)):
+            return np.array([self.expect(op, delta=delta) for op in obs_objs])
+        if isinstance(obs_objs, QuadraticFormOperator):
+            obs_objs = obs_objs.as_sum_of_products()
+        obs_objs = cast(Operator, obs_objs).simplify()
+        acts_over = obs_objs.acts_over()
+        if (
+            acts_over is not None
+            and len(acts_over) == 0
+            and hasattr(obs_objs, "prefactor")
+        ):
+            return self.prefactor * obs_objs.prefactor
+        if obs_objs.isherm:
+            value: complex = self._hermitian_average(obs_objs, delta)
         else:
-            adjoint = obs.dag()
-            real = ((obs + adjoint) * 0.5).simplify()
-            imag = ((obs - adjoint) * (-0.5j)).simplify()
+            adjoint = obs_objs.dag()
+            real = ((obs_objs + adjoint) * 0.5).simplify()
+            imag = ((obs_objs - adjoint) * (-0.5j)).simplify()
             value = self._hermitian_average(real, delta) + 1j * self._hermitian_average(
                 imag, delta
             )

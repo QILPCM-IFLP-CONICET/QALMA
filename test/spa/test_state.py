@@ -150,3 +150,18 @@ def test_numfields_option_is_used(ring):
     with pytest.warns(UserWarning, match="degenerate"):
         assert state.spa_result.n_points == 21
     assert np.isfinite(state.free_energy)
+
+
+def test_signature_follows_the_gibbs_operators(ring):
+    """``system`` is the second positional argument and ``obs_objs`` the observable.
+
+    As in ``GibbsDensityOperator`` and ``RPAGibbsDensityOperator``.
+    """
+    system = ring["system"]
+    state = SPAGibbsDensityOperator(ring["k"], system, 2.0, points=POINTS)
+    assert state.system is system
+    assert state.prefactor == pytest.approx(2.0)
+    site_operator = system.site_operator("Sz", sorted(system.sites)[0])
+    assert state.expect(obs_objs=site_operator) == pytest.approx(
+        state.expect(site_operator)
+    )
