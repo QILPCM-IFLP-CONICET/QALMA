@@ -10,9 +10,7 @@ from typing import List, Optional, Tuple
 from qutip import tensor as qutip_tensor
 
 from qalma import settings
-from qalma.meanfield import (
-    variational_quadratic_mfa,
-)
+from qalma.meanfield import variational_mfa
 from qalma.operators import (
     BlockOperator,
     Operator,
@@ -262,7 +260,7 @@ def gibbs_meanfield_generator(
     if terms_boundary:
         # If there are boundary terms, project them
         if sigma_mf is None:
-            sigma_mf = variational_quadratic_mfa(generator)
+            sigma_mf = variational_mfa(generator)
             # pylint: disable=protected-access
             state._meanfield = sigma_mf
 

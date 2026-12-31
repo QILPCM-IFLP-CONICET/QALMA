@@ -132,15 +132,12 @@ def test_the_kernel_is_used_and_receives_the_derivatives(monkeypatch):
 def test_unsupported_operators_use_the_generic_evaluation(monkeypatch, caplog):
     """If the kernel cannot represent the problem the result is the same.
 
-    The transverse-field chain is used because its mean field has a well
-    defined minimum. In the XXZ chain with a field, the start of this test is
-    on a symmetric stationary point that is not a minimum: the free energy
-    decreases slowly along a direction that breaks the symmetry, and in 500
-    self-consistent steps the rounding errors are amplified by a factor that
-    depends on the platform, so the two routes differ by 1e-3 on macOS and
-    1e-7 on Linux.
+    A well-conditioned case is used on purpose. Near a saddle point, such as
+    the XXZ chain in a field started at a symmetric point, the free energy is
+    almost flat, the self-consistent loop stops wherever the rounding noise of
+    the platform leaves it, and the two evaluations end 1e-3 apart on macOS.
     """
-    system, ham, numfields = _generator("transverse field")
+    _, ham, numfields = _generator("transverse field")
     _start_at(monkeypatch, [0.3, 0.6, 0.2])
     reference = compute_free_energy(
         variational_quadratic_mfa(ham, numfields=numfields), ham
